@@ -1,6 +1,18 @@
 {
   "version": 1,
   "skills": {
+    "apple-design-principles": {
+      "source": "gowthamoleti/principlesofgreatdesign",
+      "sourceType": "github",
+      "skillPath": "apple-design-principles/SKILL.md",
+      "computedHash": "6568397520f66ae6745d445842b04e6a8e720b45944bc37029cfc41a29d55542"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "89496d5dd00f4810205f351759594fc2742bf8eea85a2f2b2d1de59f4bd91576"
+    },
     "python-fastapi-development": {
       "source": "sickn33/agentic-awesome-skills",
       "sourceType": "github",
@@ -18,6 +30,12 @@
       "sourceType": "github",
       "skillPath": ".claude/skills/custom/sqlmodel-expert/SKILL.md",
       "computedHash": "1c1522cc9d347eb8dc6aeff240da1f2ba613f0a73e376c5a0922d770e5ce7ebf"
+    },
+    "tanstack-query": {
+      "source": "tanstack-skills/tanstack-skills",
+      "sourceType": "github",
+      "skillPath": "plugins/tanstack-query/skills/tanstack-query/SKILL.md",
+      "computedHash": "b8a0477cd4d7bf8fa54d27f8e64d82388402f0d502591db50a357df5b9995c75"
     },
     "vercel-react-best-practices": {
       "source": "vercel-labs/agent-skills",

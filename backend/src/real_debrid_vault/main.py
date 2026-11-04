@@ -1,14 +1,22 @@
 """
 Real Debrid Vault — FastAPI backend entry point.
 
-Architecture:
-  RealDebridEntry  raw rclone mirror, one row per video file
-  MediaMetadata    enriched from TMDB, FK → RealDebridEntry
-  SyncRun          history of every rclone sync
+Three-layer architecture:
+  RealDebridEntry   raw mirror of the Real-Debrid account (one row per video file)
+  Movie             first-class movie entity, best_entry_id → chosen version
+  MovieVersion      junction: Movie ↔ RealDebridEntry (all versions of a film)
+  MovieMetadata     TMDB enrichment: title, year, poster, runtime, genres, director
 
-Two-step workflow:
-  POST /api/sync     mirror Real-Debrid → RealDebridEntry  (fast, no HTTP)
-  POST /api/extract  enrich new entries with TMDB metadata  (slow, calls TMDB)
+Single sync pipeline:
+  POST /api/sync    atomic: scan library + upsert entries + maintain movie graph
+                    post-commit: TMDB enrichment for new movies (run_enrich)
+
+Auth:
+  POST /api/auth/rd/connect  OAuth device flow → RDConnection in DB
+  GET  /api/auth/rd/me       check connection status
+
+Streaming (Phase 4+):
+  GET  /api/stream/{entry_id}  unrestrict on-demand → 307 to CDN URL
 """
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,12 +26,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from real_debrid_vault.api.auth import router as auth_router
+from real_debrid_vault.api.health import router as health_router
 from real_debrid_vault.api.movies import router as movies_router
+from real_debrid_vault.api.stream import router as stream_router
 from real_debrid_vault.api.playlist import router as playlist_router
 from real_debrid_vault.api.sync import router as sync_router
+from real_debrid_vault.api.tmdb import router as tmdb_router
 from real_debrid_vault.config import get_settings
 from real_debrid_vault.database import init_db
 from real_debrid_vault.logging_config import current_log_file, get_logger, setup_logging
+from real_debrid_vault.middleware.error_handler import register_error_handlers
 from real_debrid_vault.middleware.request_logging import RequestLoggingMiddleware
 
 settings = get_settings()
@@ -89,8 +102,7 @@ async def lifespan(app: FastAPI):
         docs=f"http://localhost:{settings.server_port}/api/docs",
         log_file=str(log_file),
         db=settings.database_url,
-        rclone_remote=settings.rclone_remote,
-        stream_base=settings.stream_base_url,
+        rd_configured=settings.rd_configured,
     )
     yield
     logger.info("shutdown")
@@ -109,18 +121,23 @@ app = FastAPI(
     license_info={"name": "Private"},
 )
 
+register_error_handlers(app)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:8766"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+app.include_router(health_router)
+app.include_router(auth_router)
 app.include_router(movies_router)
+app.include_router(stream_router)
 app.include_router(playlist_router)
 app.include_router(sync_router)
+app.include_router(tmdb_router)
 
 app.mount("/", StaticFiles(directory=str(ROOT), html=False), name="static")
 

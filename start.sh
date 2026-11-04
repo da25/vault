@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# start.sh — bring up the full real_debrid_vault stack
+# start.sh — bring up the real_debrid_vault stack
 # Usage: ./start.sh
 
 set -e
@@ -7,6 +7,9 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 VENV="$ROOT/.venv"
 
 echo "real_debrid_vault — starting services"
+echo ""
+echo "Note: connect your Real-Debrid account at http://localhost:3000"
+echo "      (POST /api/auth/rd/connect if not already connected)"
 echo ""
 
 # ── Backend ────────────────────────────────────────────────────────────────────
@@ -24,5 +27,3 @@ run-logged --label rdv-frontend --background \
 echo ""
 echo "Logs: tail -f ~/.logs/rdv-backend_ts-latest.log"
 echo "      tail -f ~/.logs/rdv-frontend_ts-latest.log"
-echo ""
-echo "Don't forget: serve_realdebrid  (rclone stream server on :8765)"

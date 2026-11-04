@@ -8,7 +8,11 @@ from sqlmodel import SQLModel
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from real_debrid_vault.database import engine
-from real_debrid_vault.models import RealDebridEntry, MediaMetadata, SyncRun  # noqa: F401
+from real_debrid_vault.models import (  # noqa: F401 — registers all table metadata
+    Movie, MovieVersion,
+    RDConnection, RealDebridEntry,
+    SyncRun,
+)
 
 config = context.config
 if config.config_file_name:

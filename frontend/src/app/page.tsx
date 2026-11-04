@@ -1,21 +1,23 @@
-import { Suspense } from "react";
-import { MovieBrowser } from "@/components/MovieBrowser";
-import { Skeleton } from "@/components/ui/skeleton";
+"use client";
 
-function GridSkeleton() {
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 p-6">
-      {Array.from({ length: 18 }).map((_, i) => (
-        <Skeleton key={i} className="aspect-[2/3] rounded-md bg-zinc-800" />
-      ))}
-    </div>
-  );
-}
+import { useState } from "react";
+import { ConnectPage } from "@/components/ConnectPage";
+import { TrailerBrowser } from "@/components/TrailerBrowser";
+import { useQuery } from "@tanstack/react-query";
+import { getRDStatus } from "@/lib/api";
 
 export default function Page() {
-  return (
-    <Suspense fallback={<GridSkeleton />}>
-      <MovieBrowser />
-    </Suspense>
-  );
+  const [forceConnected, setForceConnected] = useState(false);
+
+  const { data: status, isLoading } = useQuery({
+    queryKey: ["rd-status"],
+    queryFn: getRDStatus,
+    retry: false,
+  });
+
+  const connected = forceConnected || status?.connected;
+
+  if (isLoading) return <div className="min-h-screen bg-[#0a0a0a]" />;
+  if (!connected) return <ConnectPage onConnected={() => setForceConnected(true)} />;
+  return <TrailerBrowser />;
 }

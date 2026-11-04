@@ -1,133 +1,180 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
-import { RefreshCw, Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { RotateCcw, ChevronDown } from "lucide-react";
 import type { SyncStatus } from "@/types/movies";
 
 interface HeaderProps {
-  count: number;
   sortBy: "added" | "title";
   onSortChange: (s: "added" | "title") => void;
   searchQuery: string;
   onSearchChange: (s: string) => void;
   syncStatus: SyncStatus | null;
-  onSync: () => Promise<void>;
-  onExtract: () => Promise<void>;
   onRefresh: () => void;
+  onMoviesRefetch: () => void;
 }
 
 export function Header({
-  count,
   sortBy,
   onSortChange,
   searchQuery,
   onSearchChange,
   syncStatus,
-  onSync,
-  onExtract,
   onRefresh,
+  onMoviesRefetch,
 }: HeaderProps) {
-  const isRunning = syncStatus?.status === "running";
-  const prevStatus = useRef(syncStatus?.status);
+  // Running if either phase is active
+  const isRunning =
+    syncStatus?.structural_status === "running" ||
+    syncStatus?.enrich_status === "running";
 
-  // Refetch movies when sync transitions from running → completed
+  const prevStructural = useRef(syncStatus?.structural_status);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [localSearch, setLocalSearch] = useState(searchQuery);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchParams = useSearchParams();
+  const isDev = searchParams.get("developer") === "true";
+
+  // Refetch movies when structural sync transitions running → completed
   useEffect(() => {
-    if (prevStatus.current === "running" && syncStatus?.status === "completed") {
-      onRefresh();
+    if (
+      prevStructural.current === "running" &&
+      syncStatus?.structural_status === "completed"
+    ) {
+      onMoviesRefetch();
     }
-    prevStatus.current = syncStatus?.status;
-  }, [syncStatus?.status, onRefresh]);
+    prevStructural.current = syncStatus?.structural_status;
+  }, [syncStatus?.structural_status, onMoviesRefetch]);
 
-  const handleSync = useCallback(async () => {
-    await onSync();
-  }, [onSync]);
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
 
-  const handleExtract = useCallback(async () => {
-    await onExtract();
-  }, [onExtract]);
+  const handleSearch = useCallback(
+    (value: string) => {
+      setLocalSearch(value);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => onSearchChange(value), 280);
+    },
+    [onSearchChange],
+  );
+
+  // '/' focuses search; Escape blurs
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+      if (e.key === "Escape") inputRef.current?.blur();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
 
   return (
-    <header className="sticky top-0 z-40 bg-[#0a0a0a]/95 backdrop-blur-sm border-b border-zinc-800">
-      <div className="flex items-center justify-between px-6 py-4 gap-4">
-        <div className="flex items-baseline gap-3 shrink-0">
-          <h1 className="text-[15px] font-medium tracking-wide text-zinc-100">
-            Films
-          </h1>
-          <span className="text-[13px] text-zinc-500">{count} films</span>
-          {syncStatus?.added && syncStatus.added > 0 && (
-            <Badge variant="secondary" className="text-[11px] bg-zinc-800 text-zinc-300">
-              +{syncStatus.added} new
-            </Badge>
+    <header className="sticky top-0 z-40 bg-[#0a0a0a]/95 backdrop-blur-sm border-b border-zinc-800/50">
+      <div className="flex items-center gap-3 px-5 h-11">
+        <SortDropdown sortBy={sortBy} onSortChange={onSortChange} />
+
+        <div className="flex-1" />
+
+        {/* Search */}
+        <div className="relative w-64">
+          <input
+            ref={inputRef}
+            value={localSearch}
+            onChange={(e) => handleSearch(e.target.value)}
+            placeholder="Search"
+            className="w-full text-[13px] bg-zinc-900/60 text-zinc-200 placeholder:text-zinc-600 rounded-md px-3 py-1.5 outline-none focus:bg-zinc-900 focus:placeholder:text-zinc-500 transition-colors border border-transparent focus:border-zinc-700"
+          />
+          {!localSearch && (
+            <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-zinc-700 font-mono border border-zinc-800 px-1 py-0.5 rounded pointer-events-none select-none">
+              /
+            </kbd>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Sort toggle */}
-          <div className="flex border border-zinc-800 rounded-md overflow-hidden">
-            <SortButton
-              label="Recent"
-              active={sortBy === "added"}
-              onClick={() => onSortChange("added")}
-            />
-            <SortButton
-              label="A–Z"
-              active={sortBy === "title"}
-              onClick={() => onSortChange("title")}
-            />
-          </div>
-
-          {/* Sync button */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleSync}
+        {/* Sync — developer mode only (?developer=true) */}
+        {isDev && (
+          <button
+            onClick={onRefresh}
             disabled={isRunning}
-            className="text-zinc-400 hover:text-zinc-100 h-8 px-3 gap-1.5"
-            title="Sync from Real-Debrid"
+            title="Refresh library"
+            className="text-zinc-600 hover:text-zinc-300 disabled:opacity-30 transition-colors"
           >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${isRunning ? "animate-spin" : ""}`}
+            <RotateCcw
+              className={`w-[14px] h-[14px] ${isRunning ? "animate-spin" : ""}`}
+              strokeWidth={1.5}
             />
-            <span className="text-[12px]">Sync</span>
-          </Button>
-
-          {/* Extract button */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleExtract}
-            disabled={isRunning}
-            className="text-zinc-400 hover:text-zinc-100 h-8 px-3 gap-1.5"
-            title="Extract TMDB metadata for new entries"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="text-[12px]">Extract</span>
-          </Button>
-
-          {/* Search */}
-          <Input
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search"
-            className="w-44 h-8 text-[13px] bg-transparent border-0 border-b border-zinc-700 rounded-none focus-visible:ring-0 focus-visible:border-zinc-400 placeholder:text-zinc-600"
-          />
-        </div>
+          </button>
+        )}
       </div>
 
       {isRunning && (
-        <div className="h-[2px] bg-zinc-800">
-          <div className="h-full w-1/3 bg-zinc-400 animate-pulse" />
-        </div>
+        <div className="h-px bg-gradient-to-r from-transparent via-zinc-600 to-transparent animate-pulse" />
       )}
     </header>
   );
 }
 
-// Defined at module scope — not inside Header (rule: rerender-no-inline-components)
-function SortButton({
+function SortDropdown({
+  sortBy,
+  onSortChange,
+}: {
+  sortBy: "added" | "title";
+  onSortChange: (s: "added" | "title") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const label = sortBy === "added" ? "Recent" : "A–Z";
+
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1 text-[12px] text-zinc-500 hover:text-zinc-300 transition-colors"
+      >
+        {label}
+        <ChevronDown
+          className={`w-3 h-3 transition-transform ${open ? "rotate-180" : ""}`}
+          strokeWidth={1.5}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-full mt-1.5 bg-zinc-900 border border-zinc-800 rounded-md overflow-hidden shadow-xl z-50 w-32">
+          <DropdownItem
+            label="Recent"
+            active={sortBy === "added"}
+            onClick={() => { onSortChange("added"); setOpen(false); }}
+          />
+          <DropdownItem
+            label="A–Z"
+            active={sortBy === "title"}
+            onClick={() => { onSortChange("title"); setOpen(false); }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DropdownItem({
   label,
   active,
   onClick,
@@ -139,11 +186,8 @@ function SortButton({
   return (
     <button
       onClick={onClick}
-      className={`text-[12px] px-3 py-1.5 transition-colors ${
-        active
-          ? "bg-zinc-800 text-zinc-100"
-          : "text-zinc-500 hover:text-zinc-300"
-      }`}
+      style={{ color: active ? "#f4f4f5" : "#a1a1aa" }}
+      className="w-full text-left px-3 py-2 text-[12px] hover:bg-zinc-800/60"
     >
       {label}
     </button>

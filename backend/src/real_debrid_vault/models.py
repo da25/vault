@@ -1,16 +1,30 @@
 """
 models.py — SQLModel table definitions.
 
-Two-layer design:
-  RealDebridEntry  → raw mirror of the rclone remote. Only structural data
-                     that comes directly from rclone lsjson. No interpretation.
-  MediaMetadata    → enriched data derived from RealDebridEntry (title cleaning
-                     + TMDB lookup). Populated by the extract step, not sync.
-  SyncRun          → history of every rclone sync operation.
+Two-layer architecture:
+  RealDebridEntry  → raw Real-Debrid mirror (Layer 1)
+                     one row per TORRENT FOLDER (not per file)
+                     + parsed fields (Ollama intermediate data)
+  Movie            → canonical film entity (Layer 2)
+                     absorbs TMDB enrichment — one row per unique film
+  MovieVersion     → junction: Movie ↔ RealDebridEntry, with priority ordering
+  SyncRun          → sync operation history
+  RDConnection     → OAuth credentials
 """
+import json
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlmodel import Field, SQLModel
 
 
@@ -19,132 +33,237 @@ def _now() -> datetime:
 
 
 class TimestampMixin(SQLModel):
+    created_at: datetime = Field(
+        sa_column=Column(DateTime, default=_now, nullable=False)
+    )
+    updated_at: datetime = Field(
+        sa_column=Column(DateTime, default=_now, onupdate=_now, nullable=False)
+    )
+
+
+# ── Layer 1: Raw Real-Debrid mirror ───────────────────────────────────────────
+
+class RealDebridEntry(SQLModel, table=True):
+    """
+    One row per TORRENT FOLDER in the Real-Debrid account.
+    Granularity: torrent = version of a film (not individual files inside it).
+    Parsed fields (parsed_*) are Ollama intermediate data, NOT canonical.
+    """
+    __tablename__ = "real_debrid_entry"
+    __table_args__ = (
+        UniqueConstraint("rd_torrent_id", name="uq_entry_rd_torrent_id"),
+    )
+
+    id:             Optional[int] = Field(default=None, primary_key=True)
+    folder_name:    str           = Field(index=True)
+    file_size:      int           = Field(default=0)
+    rd_modified_at: str           = Field(default="")
+
+    # RD API fields
+    rd_torrent_id:  Optional[str] = Field(default=None, index=True)
+
+    # Parsing layer — Ollama parses these from folder_name.
+    # PARSED/INTERMEDIATE data. The UI never reads these directly.
+    # Canonical data lives in movie (after TMDB confirms the match).
+    parsed_title:      Optional[str]   = Field(default=None)
+    parsed_year:       Optional[str]   = Field(default=None)
+    is_movie:          Optional[bool]  = Field(default=None, index=True)
+    edition:           Optional[str]   = Field(default=None)
+    quality:           Optional[str]   = Field(default=None)
+    codec:             Optional[str]   = Field(default=None)
+    parse_confidence:  Optional[float] = Field(default=None)
+
+    is_deleted:     bool          = Field(default=False, index=True)
+    deleted_at:     Optional[datetime] = Field(default=None)
+    last_seen_at:   Optional[datetime] = Field(default=None)
+    sync_count:     int           = Field(default=0)
+    created_at:     datetime      = Field(default_factory=_now)
+    updated_at:     datetime      = Field(default_factory=_now)
+
+
+# ── Layer 2: Canonical film entity ────────────────────────────────────────────
+
+class Movie(SQLModel, table=True):
+    """
+    Canonical film entity. One row per unique film.
+    tmdb_id is the authoritative deduplication key (UNIQUE, NULL until enriched).
+    Absorbs all TMDB enrichment — no separate movie_metadata table needed.
+
+    The 'best' version for streaming is movie_version WHERE priority=1.
+    All versions are accessible via movie_version (ordered by priority 1, 2, 3...).
+    """
+    __tablename__ = "movie"
+    __table_args__ = (
+        UniqueConstraint("tmdb_id", name="uq_movie_tmdb_id"),
+    )
+
+    id:        Optional[int] = Field(default=None, primary_key=True)
+    tmdb_id:   Optional[int] = Field(default=None, index=True)  # NULL until enriched; UNIQUE enforces dedup
+    is_active: bool          = Field(
+        sa_column=Column(Boolean, default=True, nullable=False, index=True)
+    )
+
+    # Parsed working data (from LLM parse of best entry's folder_name)
+    parsed_title: str = Field(default="")
+
+    # TMDB canonical fields — NULL until enriched
+    title:               str            = Field(default="")
+    year:                str            = Field(default="")
+    poster:              str            = Field(default="")
+    overview:            Optional[str]  = Field(default=None)
+    director:            Optional[str]  = Field(default=None)
+    runtime:             Optional[int]  = Field(
+        sa_column=Column(Integer, nullable=True)
+    )
+    genres:              Optional[str]  = Field(default=None)   # JSON: '["Drama","Thriller"]'
+    vote_average:        Optional[float]= Field(
+        sa_column=Column(Float, nullable=True)
+    )
+    tagline:             Optional[str]  = Field(default=None)
+    backdrop_url:        Optional[str]  = Field(default=None)
+    fanart_thumb_url:    Optional[str]  = Field(default=None)  # Fanart.tv moviethumb (horizontal designed poster)
+    youtube_trailer_key: Optional[str]  = Field(default=None)
+    enriched_at:         Optional[datetime] = Field(default=None)
+
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
 
 
-# ── Raw Real-Debrid mirror ─────────────────────────────────────────────────────
-
-class RealDebridEntry(TimestampMixin, table=True):
+class MovieVersion(SQLModel, table=True):
     """
-    One row per video file visible in the rclone remote.
-    Columns map 1-to-1 to what rclone lsjson returns — no cleaning,
-    no interpretation, no external lookups.
-    If Real-Debrid changes its folder structure, only this table is affected.
+    Junction: connects a Movie to every RealDebridEntry that is a version of that film.
+    Each entry belongs to exactly one movie (entry_id UNIQUE).
+
+    priority: 1=best for streaming, 2=second choice, NULL=unranked.
+    Set by LLM ranking pass after all versions of a movie are known.
+    Single-version movies default to priority=1 automatically.
     """
-    __tablename__ = "real_debrid_entry"
+    __tablename__ = "movie_version"
+    __table_args__ = (
+        UniqueConstraint("entry_id", name="uq_movie_version_entry_id"),
+    )
 
-    id:             Optional[int] = Field(default=None, primary_key=True)
-    folder_name:    str           = Field(index=True)    # top-level torrent folder (raw)
-    file_name:      str                                   # video filename inside the folder
-    file_path:      str           = Field(unique=True)   # full path, e.g. torrents/Folder/file.mkv
-    file_size:      int           = Field(default=0)     # bytes, as returned by rclone
-    stream_url:     str           = Field(unique=True)   # http://localhost:8765/{file_path}
-    rd_modified_at: str           = Field(default="")    # rclone ModTime ISO string
-
-    # Soft delete — set when the path disappears from a rclone scan
-    is_deleted:     bool               = Field(default=False, index=True)
-    deleted_at:     Optional[datetime] = Field(default=None)
-
-    # Sync bookkeeping
-    last_seen_at:   Optional[datetime] = Field(default=None)
-    sync_count:     int                = Field(default=0)
-
-
-# ── Extracted / enriched metadata ─────────────────────────────────────────────
-
-class MediaMetadata(TimestampMixin, table=True):
-    """
-    Enriched metadata for a RealDebridEntry, populated by the extract step.
-    One row per entry (1-to-1). Created only after title cleaning + TMDB lookup.
-
-    is_primary marks the recommended stream version when multiple entries
-    resolve to the same TMDB movie (e.g. four versions of Obsession).
-    """
-    __tablename__ = "media_metadata"
-
-    id:           Optional[int] = Field(default=None, primary_key=True)
-    entry_id:     int           = Field(foreign_key="real_debrid_entry.id", unique=True, index=True)
-
-    # Derived from folder_name by title-cleaning heuristics
-    display_title: str = Field(default="", index=True)   # cleaned folder name before TMDB
-
-    # From TMDB (may be empty if lookup failed)
-    title:        str           = Field(default="")
-    year:         str           = Field(default="")
-    poster:       str           = Field(default="")      # https://image.tmdb.org/t/p/w500/...
-    tmdb_id:      Optional[int] = Field(default=None, index=True)
-    overview:     Optional[str] = Field(default=None)
-
-    # When multiple entries share the same tmdb_id, is_primary=True marks the
-    # best streaming version (chosen by stream_score heuristic in extract step).
-    is_primary:   bool     = Field(default=False, index=True)
-
-    extracted_at: datetime = Field(default_factory=_now)
+    id:       Optional[int] = Field(default=None, primary_key=True)
+    movie_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("movie.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    entry_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("real_debrid_entry.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    priority: Optional[int] = Field(default=None)  # 1=best, 2=second, NULL=unranked
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
 
 
-# ── Sync history ───────────────────────────────────────────────────────────────
+# ── Sync history ──────────────────────────────────────────────────────────────
 
-class SyncRun(TimestampMixin, table=True):
-    """One row per rclone sync operation."""
+class SyncRun(SQLModel, table=True):
     __tablename__ = "sync_run"
 
-    id:           Optional[int]      = Field(default=None, primary_key=True)
-    started_at:   datetime           = Field(default_factory=_now)
-    finished_at:  Optional[datetime] = Field(default=None)
-    status:       str                = Field(default="running", index=True)  # running|completed|failed
-    added:        int                = Field(default=0)
-    updated:      int                = Field(default=0)
-    restored:     int                = Field(default=0)
-    soft_deleted: int                = Field(default=0)
-    total_active: int                = Field(default=0)
-    error:        Optional[str]      = Field(default=None)
+    id:                 Optional[int]      = Field(default=None, primary_key=True)
+    started_at:         datetime           = Field(default_factory=_now)
+    finished_at:        Optional[datetime] = Field(default=None)
+    structural_status:  str = Field(default="running", index=True)
+    enrich_status:      str = Field(default="pending", index=True)
+    entries_added:      int = Field(default=0)
+    entries_updated:    int = Field(default=0)
+    entries_deleted:    int = Field(default=0)
+    movies_created:     int = Field(default=0)
+    movies_updated:     int = Field(default=0)
+    movies_deactivated: int = Field(default=0)
+    parsed:             int = Field(default=0)
+    enriched:           int = Field(default=0)
+    enrich_failed:      int = Field(default=0)
+    error:              Optional[str] = Field(default=None)
+    created_at:         datetime = Field(default_factory=_now)
+    updated_at:         datetime = Field(default_factory=_now)
 
 
-# ── Response shapes (no table=True) ───────────────────────────────────────────
+# ── Auth ──────────────────────────────────────────────────────────────────────
 
-class EntryRead(SQLModel):
-    id:             int
-    folder_name:    str
-    file_name:      str
-    file_path:      str
-    file_size:      int
-    stream_url:     str
-    rd_modified_at: str
-    is_deleted:     bool
-    deleted_at:     Optional[datetime]
-    last_seen_at:   Optional[datetime]
-    sync_count:     int
-    created_at:     datetime
-    updated_at:     datetime
+class RDConnection(TimestampMixin, table=True):
+    __tablename__ = "rd_connection"
+
+    id:            Optional[int]       = Field(default=None, primary_key=True)
+    client_id:     str                 = Field(nullable=False)
+    client_secret: str                 = Field(nullable=False)
+    access_token:  str                 = Field(nullable=False)
+    refresh_token: str                 = Field(nullable=False)
+    expires_at:    Optional[datetime]  = Field(default=None)
+    rd_username:   Optional[str]       = Field(default=None)
+    rd_email:      Optional[str]       = Field(default=None)
+    rd_avatar:     Optional[str]       = Field(default=None)
 
 
-class MovieRead(SQLModel):
-    """Joined view: entry + metadata — what the UI consumes."""
-    entry_id:       int
-    folder_name:    str
-    stream_url:     str
-    rd_modified_at: str
-    file_size:      int
-    display_title:  str
-    title:          str
-    year:           str
-    poster:         str
-    tmdb_id:        Optional[int]
-    overview:       Optional[str]
-    is_primary:     bool
-    is_deleted:     bool
+# ── Response shapes ───────────────────────────────────────────────────────────
+
+class MovieResponse(SQLModel):
+    """Flat response — everything the UI needs, single query."""
+    movie_id:            int
+    is_active:           bool
+    version_count:       int
+    stream_url:          str
+    file_size:           int
+    rd_modified_at:      str
+    folder_name:         str
+    parsed_title:        str
+    title:               str
+    year:                str
+    poster:              str
+    tmdb_id:             Optional[int]
+    overview:            Optional[str]
+    director:            Optional[str]
+    runtime:             Optional[int]
+    genres:              list[str]
+    vote_average:        Optional[float]
+    tagline:             Optional[str]
+    backdrop_url:        Optional[str]
+    fanart_thumb_url:    Optional[str]
+    youtube_trailer_key: Optional[str]
 
 
 class SyncRunRead(SQLModel):
-    id:           int
-    started_at:   datetime
-    finished_at:  Optional[datetime]
-    status:       str
-    added:        int
-    updated:      int
-    restored:     int
-    soft_deleted: int
-    total_active: int
-    error:        Optional[str]
-    created_at:   datetime
+    id:                 int
+    started_at:         datetime
+    finished_at:        Optional[datetime]
+    structural_status:  str
+    enrich_status:      str
+    entries_added:      int
+    entries_updated:    int
+    entries_deleted:    int
+    movies_created:     int
+    movies_updated:     int
+    movies_deactivated: int
+    parsed:             int
+    enriched:           int
+    enrich_failed:      int
+    error:              Optional[str]
+    created_at:         datetime
+
+
+class TMDBDetailRead(SQLModel):
+    """Response shape for /api/tmdb/{tmdb_id}."""
+    tmdb_id:             int
+    runtime:             Optional[int]
+    genres:              list[str]
+    vote_average:        Optional[float]
+    tagline:             Optional[str]
+    director:            Optional[str]
+    backdrop_url:        Optional[str]
+    fanart_thumb_url:    Optional[str]
+    youtube_trailer_key: Optional[str]
+    enriched_at:         Optional[datetime]
+
+
+# Alias for frontend type generation compatibility
+MovieRead = MovieResponse

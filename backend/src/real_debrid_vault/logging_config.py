@@ -1,16 +1,9 @@
 """
 logging_config.py — structured logging setup via structlog.
 
-Features:
-  - ConsoleRenderer on TTY (pretty, coloured), JSONRenderer otherwise
-  - Per-run timestamped log file always written as JSON to ~/.logs/
-  - Request IDs bound via contextvars for full request traceability
-  - stdlib logging routed through structlog (captures uvicorn, sqlalchemy, etc.)
-
-Usage:
-    from real_debrid_vault.logging_config import setup_logging, get_logger
-    log_file = setup_logging()          # call once at startup
-    logger = get_logger(__name__)       # per-module logger
+Log directory defaults to ~/.logs in development.
+Override with LOG_DIR env var for containers / production:
+  LOG_DIR=/var/log/real_debrid_vault
 """
 import logging
 import sys
@@ -20,21 +13,23 @@ from pathlib import Path
 
 import structlog
 
-LOG_DIR = Path.home() / ".logs"
 _LOG_FILE: Path | None = None
 
 
-def setup_logging() -> Path:
-    """
-    Configure structlog + stdlib logging.  Returns the log file path.
+def _get_log_dir() -> Path:
+    """Resolve log directory from settings, create if needed."""
+    # Import here to avoid circular import at module level
+    from real_debrid_vault.config import get_settings
+    log_dir = get_settings().log_dir
+    log_dir.mkdir(parents=True, exist_ok=True)
+    return log_dir
 
-    Output:
-      stdout  — ConsoleRenderer (TTY) or JSONRenderer (non-TTY / piped)
-      file    — always JSONRenderer, timestamped per process invocation
-    """
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    run_ts  = datetime.now().strftime("%Y%m%d-%H%M%S")
-    log_file = LOG_DIR / f"rdv-backend_{run_ts}.log"
+
+def setup_logging() -> Path:
+    """Configure structlog + stdlib logging. Returns the log file path."""
+    log_dir  = _get_log_dir()
+    run_ts   = datetime.now().strftime("%Y%m%d-%H%M%S")
+    log_file = log_dir / f"rdv-backend_{run_ts}.log"
 
     global _LOG_FILE
     _LOG_FILE = log_file

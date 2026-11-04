@@ -14,7 +14,6 @@ settings = get_settings()
 
 ROOT          = Path(settings.database_url.replace("sqlite:///", "")).parent
 PLAYLIST_PATH = ROOT / "playlist.m3u8"
-PORT          = settings.server_port
 
 
 class PlaylistItem(BaseModel):
@@ -32,7 +31,8 @@ def _write_m3u8(items: list[PlaylistItem]) -> str:
         lines.append(f"#EXTINF:-1,{item.title}")
         lines.append(item.url)
     PLAYLIST_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return f"http://localhost:{PORT}/playlist.m3u8"
+    # Use public_base_url so the URL works from any client, not just localhost
+    return f"{settings.public_base_url}/playlist.m3u8"
 
 
 def _open_iina(playlist_url: str) -> None:

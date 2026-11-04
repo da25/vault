@@ -1,38 +1,22 @@
-export interface MovieRead {
-  entry_id: number;
-  folder_name: string;
-  stream_url: string;
-  rd_modified_at: string; // "2026-11-03 16:46:15"
-  file_size: number; // bytes
-  display_title: string;
-  title: string;
-  year: string;
-  poster: string; // full TMDB URL or ""
-  tmdb_id: number | null;
-  overview: string | null;
-  is_primary: boolean;
-  is_deleted: boolean;
-}
+/**
+ * types/movies.ts — all frontend types derived from the auto-generated schema.
+ *
+ * DO NOT edit these type definitions by hand.
+ * Regenerate with: npm run generate:api
+ * Check for drift:  npm run check:api-drift
+ */
+import type { components } from "../lib/schema.d.ts";
 
-export interface SyncStatus {
-  id: number;
-  status: "running" | "completed" | "failed";
-  started_at: string;
-  finished_at: string | null;
-  added: number;
-  updated: number;
-  restored: number;
-  soft_deleted: number;
-  total_active: number;
-  error: string | null;
-}
-
-export interface PlayRequest {
-  items: Array<{ title: string; url: string }>;
-}
-
-export interface PlayResponse {
-  ok: boolean;
-  playlist_url: string;
-  count: number;
-}
+export type MovieRead          = components["schemas"]["MovieResponse"];
+export type SyncStatus         = components["schemas"]["SyncRunRead"];
+export type TMDBDetail         = components["schemas"]["TMDBDetailRead"];
+export type ConnectionStatus   = components["schemas"]["ConnectionStatus"];
+export type DeviceCodeResponse = components["schemas"]["DeviceCodeResponse"];
+export type PollResponse       = components["schemas"]["PollResponse"];
+export type PlayRequest        = components["schemas"]["PlayRequest"];
+// PlayResponse is inlined in the play endpoint — derive it from the operation
+export type PlayResponse = NonNullable<
+  components["schemas"]["PlayRequest"] extends unknown
+    ? { ok: boolean; playlist_url: string; count: number }
+    : never
+>;

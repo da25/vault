@@ -1,99 +1,148 @@
+"""
+api/movies.py — Movie browser endpoints.
+
+Reads from merged two-layer schema:
+  Movie (canonical entity with TMDB fields) → MovieVersion (priority-ordered)
+  → RealDebridEntry (best version, where priority=1)
+
+Single join returns everything the UI needs — no second API call.
+"""
 from typing import Annotated, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlmodel import Session, col, select
 
+from real_debrid_vault.config import get_settings
 from real_debrid_vault.database import get_session
-from real_debrid_vault.models import MediaMetadata, MovieRead, RealDebridEntry
+from real_debrid_vault.models import Movie, MovieResponse, MovieVersion, RealDebridEntry
 
-router = APIRouter(prefix="/api/movies", tags=["movies"])
-logger = structlog.get_logger(__name__)
+router   = APIRouter(prefix="/api/movies", tags=["movies"])
+logger   = structlog.get_logger(__name__)
+settings = get_settings()
+
+
+def _stream_url(entry: RealDebridEntry) -> str:
+    """Derive stream URL at query time — always routes through on-demand unrestrict."""
+    return f"{settings.public_base_url}/api/stream/{entry.id}"
+
 
 DbSession = Annotated[Session, Depends(get_session)]
 
 
-@router.get("", response_model=list[MovieRead])
-def list_movies(
-    session:         DbSession,
-    include_deleted: bool                      = False,
-    sort:            Literal["added", "title"] = "added",
-    primary_only:    bool                      = True,
-) -> list[MovieRead]:
-    """
-    Returns the joined view of entries + metadata.
-    By default only primary versions (one per TMDB movie).
-    """
-    query = (
-        select(RealDebridEntry, MediaMetadata)
-        .join(MediaMetadata, MediaMetadata.entry_id == RealDebridEntry.id)
+def _build_response(movie: Movie, entry: RealDebridEntry, version_count: int) -> MovieResponse:
+    return MovieResponse(
+        movie_id            = movie.id,
+        is_active           = movie.is_active,
+        version_count       = version_count or 1,
+        stream_url          = _stream_url(entry),
+        file_size           = entry.file_size,
+        rd_modified_at      = entry.rd_modified_at,
+        folder_name         = entry.folder_name,
+        parsed_title        = movie.parsed_title or entry.folder_name,
+        title               = movie.title or movie.parsed_title or entry.folder_name,
+        year                = movie.year,
+        poster              = movie.poster,
+        tmdb_id             = movie.tmdb_id,
+        overview            = movie.overview,
+        director            = movie.director,
+        runtime             = movie.runtime,
+        genres              = [g.strip() for g in movie.genres.split(",")] if movie.genres else [],
+        vote_average        = movie.vote_average,
+        tagline             = movie.tagline,
+        backdrop_url        = movie.backdrop_url,
+        youtube_trailer_key = movie.youtube_trailer_key,
+        fanart_thumb_url    = movie.fanart_thumb_url,
     )
-    if not include_deleted:
-        query = query.where(RealDebridEntry.is_deleted == False)  # noqa: E712
-    if primary_only:
-        query = query.where(MediaMetadata.is_primary == True)  # noqa: E712
+
+
+@router.get("", response_model=list[MovieResponse])
+def list_movies(
+    session: DbSession,
+    sort:    Literal["added", "title"] = "added",
+) -> list[MovieResponse]:
+    """
+    Returns all active movies. Joins Movie → best MovieVersion (priority=1)
+    → RealDebridEntry. All TMDB data is on Movie directly — no MovieMetadata join.
+    """
+    # Version count subquery
+    vc = (
+        select(MovieVersion.movie_id, func.count(MovieVersion.id).label("vc"))
+        .group_by(MovieVersion.movie_id)
+        .subquery()
+    )
+
+    # Best entry subquery: lowest entry_id among priority=1 versions, one per movie
+    best = (
+        select(MovieVersion.movie_id,
+               func.min(MovieVersion.entry_id).label("entry_id"))
+        .where(MovieVersion.priority == 1)
+        .group_by(MovieVersion.movie_id)
+        .subquery()
+    )
+
+    rows = session.exec(
+        select(Movie, RealDebridEntry, vc.c.vc)
+        .join(best,            best.c.movie_id  == Movie.id)
+        .join(RealDebridEntry, RealDebridEntry.id == best.c.entry_id)
+        .outerjoin(vc,         vc.c.movie_id    == Movie.id)
+        .where(Movie.is_active == True)  # noqa: E712
+    ).all()
 
     if sort == "title":
-        query = query.order_by(MediaMetadata.title)
+        rows = sorted(rows, key=lambda r: r[0].title or "")
     else:
-        query = query.order_by(col(RealDebridEntry.rd_modified_at).desc())
+        rows = sorted(rows, key=lambda r: r[1].rd_modified_at, reverse=True)
 
-    rows = session.exec(query).all()
-    result = [
-        MovieRead(
-            entry_id       = entry.id,
-            folder_name    = entry.folder_name,
-            stream_url     = entry.stream_url,
-            rd_modified_at = entry.rd_modified_at,
-            file_size      = entry.file_size,
-            display_title  = meta.display_title,
-            title          = meta.title,
-            year           = meta.year,
-            poster         = meta.poster,
-            tmdb_id        = meta.tmdb_id,
-            overview       = meta.overview,
-            is_primary     = meta.is_primary,
-            is_deleted     = entry.is_deleted,
-        )
-        for entry, meta in rows
-    ]
-    logger.info("movies.list", count=len(result), sort=sort,
-                include_deleted=include_deleted, primary_only=primary_only)
+    result = [_build_response(movie, entry, vc_count) for movie, entry, vc_count in rows]
+    logger.info("movies.list", count=len(result), sort=sort)
     return result
 
 
-@router.get("/entries", response_model=list[dict])
-def list_entries(session: DbSession, include_deleted: bool = False) -> list[dict]:
-    """Raw RealDebridEntry rows — no metadata join."""
-    query = select(RealDebridEntry)
-    if not include_deleted:
-        query = query.where(RealDebridEntry.is_deleted == False)  # noqa: E712
-    entries = session.exec(query.order_by(col(RealDebridEntry.rd_modified_at).desc())).all()
-    return [e.model_dump() for e in entries]
+@router.get("/{movie_id}", response_model=MovieResponse)
+def get_movie(movie_id: int, session: DbSession) -> MovieResponse:
+    """Single movie by id. Uses priority=1 version for streaming."""
+    movie = session.get(Movie, movie_id)
+    if not movie:
+        raise HTTPException(404, "Movie not found")
 
-
-@router.get("/{entry_id}", response_model=MovieRead)
-def get_movie(entry_id: int, session: DbSession) -> MovieRead:
-    entry = session.get(RealDebridEntry, entry_id)
-    if not entry:
-        raise HTTPException(404, "Entry not found")
-    meta = session.exec(
-        select(MediaMetadata).where(MediaMetadata.entry_id == entry_id)
+    best_mv = session.exec(
+        select(MovieVersion)
+        .where(MovieVersion.movie_id == movie_id, MovieVersion.priority == 1)
     ).first()
-    if not meta:
-        raise HTTPException(404, "Metadata not extracted yet — run POST /api/extract first")
-    return MovieRead(
-        entry_id       = entry.id,
-        folder_name    = entry.folder_name,
-        stream_url     = entry.stream_url,
-        rd_modified_at = entry.rd_modified_at,
-        file_size      = entry.file_size,
-        display_title  = meta.display_title,
-        title          = meta.title,
-        year           = meta.year,
-        poster         = meta.poster,
-        tmdb_id        = meta.tmdb_id,
-        overview       = meta.overview,
-        is_primary     = meta.is_primary,
-        is_deleted     = entry.is_deleted,
-    )
+    if not best_mv:
+        raise HTTPException(404, "No ranked version for this movie — run sync to rank versions")
+
+    entry = session.get(RealDebridEntry, best_mv.entry_id)
+    if not entry:
+        raise HTTPException(404, "Best entry not found")
+
+    vc = session.exec(
+        select(func.count(MovieVersion.id)).where(MovieVersion.movie_id == movie_id)
+    ).one()
+    return _build_response(movie, entry, vc)
+
+
+@router.get("/versions/{movie_id}", response_model=list[dict])
+def get_versions(movie_id: int, session: DbSession) -> list[dict]:
+    """All versions for a movie, ordered by priority (1=best first, NULL last)."""
+    rows = session.exec(
+        select(MovieVersion, RealDebridEntry)
+        .join(RealDebridEntry, RealDebridEntry.id == MovieVersion.entry_id)
+        .where(MovieVersion.movie_id == movie_id)
+        .order_by(MovieVersion.priority.asc().nullslast())
+    ).all()
+    return [
+        {
+            "entry_id":    mv.entry_id,
+            "priority":    mv.priority,
+            "file_size":   entry.file_size,
+            "quality":     entry.quality,
+            "codec":       entry.codec,
+            "edition":     entry.edition,
+            "folder_name": entry.folder_name,
+            "stream_url":  _stream_url(entry),
+        }
+        for mv, entry in rows
+    ]
