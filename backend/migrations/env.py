@@ -1,45 +1,19 @@
 from logging.config import fileConfig
-from pathlib import Path
-import sys
 
 from alembic import context
-from sqlmodel import SQLModel
-
-sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-
 from real_debrid_vault.database import engine
-from real_debrid_vault.models import (  # noqa: F401 — registers all table metadata
-    Movie, MovieVersion,
-    RDConnection, RealDebridEntry,
-    SyncRun,
-)
+from real_debrid_vault.synchronization.models import Base
 
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
 
-target_metadata = SQLModel.metadata
-
-
-def run_migrations_offline() -> None:
-    context.configure(
-        url=str(engine.url),
-        target_metadata=target_metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
-    )
+if context.is_offline_mode():
+    context.configure(url=engine.url, target_metadata=Base.metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()
-
-
-def run_migrations_online() -> None:
+else:
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(connection=connection, target_metadata=Base.metadata)
         with context.begin_transaction():
             context.run_migrations()
-
-
-if context.is_offline_mode():
-    run_migrations_offline()
-else:
-    run_migrations_online()

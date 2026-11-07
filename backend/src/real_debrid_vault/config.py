@@ -1,84 +1,68 @@
-"""
-config.py — All application settings, loaded from environment / .env file.
-
-Environment profiles:
-  development  (default) — SQLite, local Ollama, verbose logging
-  production               — PostgreSQL, cloud Ollama, JSON logs, Secret Manager
-
-Pydantic-settings resolves values in this order (highest wins):
-  1. Environment variables  (PUBLIC_BASE_URL=...)
-  2. .env file              (backend/.env)
-  3. Defaults below
-
-Real-Debrid auth: connect via POST /api/auth/rd/connect (OAuth device flow).
-Tokens are stored in rd_connection DB table, not .env.
-For single-user dev shortcut, set rd_api_token in .env directly.
-"""
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from functools import lru_cache
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
-ROOT = Path(__file__).parent.parent.parent  # backend/
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    # ── Environment ───────────────────────────────────────────────────────────
-    environment: Literal["development", "production"] = "development"
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
-    # ── Server ────────────────────────────────────────────────────────────────
-    server_port:     int  = 8766
-    # Public-facing base URL — used in M3U8 playlist URLs and stream redirects.
-    # In production: https://api.yourdomain.com
-    public_base_url: str  = "http://localhost:8766"
-    cors_origins:    list[str] = ["http://localhost:3000", "http://localhost:8766"]
+    server_port: int = Field(default=8766, ge=1, le=65535)
+    public_base_url: AnyHttpUrl | None = None
+    browser_origins: tuple[str, ...] = ("http://localhost:3000", "http://127.0.0.1:3000")
+    database_url: SecretStr = SecretStr("postgresql+psycopg://vault:vault-local@127.0.0.1:55432/vault")
+    rd_public_client_id: str = "X245A4XAIBGVM"
+    rd_api_token: SecretStr = SecretStr("")
+    tmdb_api_key: SecretStr = SecretStr("")
+    fanart_api_key: SecretStr = SecretStr("")
+    ollama_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:11434")
+    ollama_model: str | None = None
+    ollama_api_key: SecretStr = SecretStr("")
+    iina_enabled: bool = True
+    vault_build_revision: str = Field(default="dev", pattern=r"^(dev|[0-9a-f]{7,64})$")
+    sql_logging: bool = False
+    log_format: Literal["console", "json"] = "console"
 
-    # ── Database ──────────────────────────────────────────────────────────────
-    database_url:    str  = f"sqlite:///{ROOT / 'real_debrid_vault.db'}"
+    @field_validator("database_url")
+    @classmethod
+    def postgres_url(cls, value: SecretStr) -> SecretStr:
+        try:
+            url = make_url(value.get_secret_value())
+        except ArgumentError:
+            raise ValueError("DATABASE_URL must be a PostgreSQL URL") from None
+        if url.drivername != "postgresql+psycopg" or not url.database:
+            raise ValueError("Use a postgresql+psycopg URL with a database name")
+        return value
 
-    # ── Logging ───────────────────────────────────────────────────────────────
-    log_dir:         Path = Path.home() / ".logs"
-
-    # ── Real-Debrid ───────────────────────────────────────────────────────────
-    rd_public_client_id: str = "X245A4XAIBGVM"  # RD open-source public client ID
-    rd_api_token:        str = ""               # personal token (dev shortcut; prefer device flow)
-    # OAuth device flow tokens — set automatically after POST /api/auth/rd/connect
-    rd_access_token:     str = ""
-    rd_refresh_token:    str = ""
-    rd_client_id:        str = ""               # per-device, from device flow exchange
-    rd_client_secret:    str = ""               # per-device, from device flow exchange
-
-    # ── TMDB ──────────────────────────────────────────────────────────────────
-    tmdb_api_key:        str = ""
-    tmdb_poster_base:    str = "https://image.tmdb.org/t/p/w500"
-    tmdb_backdrop_base:  str = "https://image.tmdb.org/t/p/w1280"
-
-    # ── Fanart.tv ─────────────────────────────────────────────────────────────
-    fanart_api_key:      str = ""  # https://fanart.tv — for moviethumb (horizontal movie posters)
-
-    # ── Playback ──────────────────────────────────────────────────────────────
-    iina_cli: Path = Path("/Applications/IINA.app/Contents/MacOS/iina-cli")
-
-    # ── Ollama ────────────────────────────────────────────────────────────────
-    ollama_url:      str = "http://localhost:11434"  # ignored when ollama_api_key is set
-    ollama_model:    str = "gemma4:31b"              # cloud model; "qwen2.5:3b" for local-only
-    ollama_api_key:  str = ""                        # set → routes to ollama.com cloud
-
-    model_config = SettingsConfigDict(
-        env_file=ROOT / ".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+    @field_validator("public_base_url")
+    @classmethod
+    def local_playback_url(cls, url: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        if url is None:
+            return None
+        if (
+            url.host not in {"localhost", "127.0.0.1"}
+            or url.path not in {"", "/"}
+            or url.query
+            or url.fragment
+            or url.username
+            or url.password
+        ):
+            raise ValueError("Playback URL must be a loopback origin")
+        return url
 
     @property
-    def is_production(self) -> bool:
-        return self.environment == "production"
-
-    @property
-    def rd_configured(self) -> bool:
-        """True if any Real-Debrid API credentials exist."""
-        return bool(self.rd_api_token or self.rd_access_token)
+    def playback_origin(self) -> str:
+        return (
+            str(self.public_base_url).rstrip("/")
+            if self.public_base_url
+            else f"http://127.0.0.1:{self.server_port}"
+        )
 
 
 @lru_cache

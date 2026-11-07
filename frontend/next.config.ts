@@ -1,49 +1,23 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
+const backend = new URL(process.env.VAULT_BACKEND_URL ?? "http://127.0.0.1:8766");
+if (!["localhost", "127.0.0.1"].includes(backend.hostname) || backend.protocol !== "http:" || backend.username || backend.password) {
+  throw new Error("VAULT_BACKEND_URL must point to a loopback HTTP origin");
+}
+
+const config: NextConfig = {
+  devIndicators: false,
+  outputFileTracingRoot: process.cwd(),
+  turbopack: { root: process.cwd() },
   async rewrites() {
-    return [
-      {
-        source: "/api/auth/:path*",
-        destination: "http://localhost:8766/api/auth/:path*",
-      },
-      {
-        source: "/api/stream/:path*",
-        destination: "http://localhost:8766/api/stream/:path*",
-      },
-      {
-        source: "/api/tmdb/:path*",
-        destination: "http://localhost:8766/api/tmdb/:path*",
-      },
-      {
-        source: "/api/:path*",
-        destination: "http://localhost:8766/api/:path*",
-      },
-      {
-        source: "/playlist.m3u8",
-        destination: "http://localhost:8766/playlist.m3u8",
-      },
-    ];
+    return [{ source: "/api/:path*", destination: `${backend.origin}/api/:path*` }];
   },
   images: {
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "image.tmdb.org",
-        pathname: "/t/p/**",
-      },
-      {
-        protocol: "https",
-        hostname: "img.youtube.com",
-        pathname: "/vi/**",
-      },
-      {
-        protocol: "https",
-        hostname: "assets.fanart.tv",
-        pathname: "/fanart/**",
-      },
+      { protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" },
+      { protocol: "https", hostname: "assets.fanart.tv", pathname: "/fanart/**" },
     ],
   },
 };
 
-export default nextConfig;
+export default config;

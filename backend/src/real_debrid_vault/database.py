@@ -1,34 +1,28 @@
-import sqlite3 as sqlite3_lib
-from collections.abc import Generator
+from collections.abc import Iterator
 
-from sqlalchemy import event
-from sqlalchemy.engine import Engine
-from sqlmodel import Session, SQLModel, create_engine
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 
 from real_debrid_vault.config import get_settings
+from real_debrid_vault.logging_config import configure_sql_logging
 
-_settings = get_settings()
+database_url = make_url(get_settings().database_url.get_secret_value())
+# Preserve caller options (including isolated test schemas) alongside bounded SQL waits.
+database_url = database_url.update_query_dict(
+    {"options": f"{database_url.query.get('options', '')} -c statement_timeout=30000 -c lock_timeout=5000"}
+)
 engine = create_engine(
-    _settings.database_url,
-    echo=False,
-    connect_args={"check_same_thread": False},
+    database_url,
+    hide_parameters=True,
+    pool_pre_ping=True,
+    pool_timeout=5,
+    connect_args={"connect_timeout": 5},
 )
 
-
-@event.listens_for(Engine, "connect")
-def _set_sqlite_pragmas(dbapi_connection, connection_record):
-    """Enable FK enforcement and WAL mode on every new SQLite connection."""
-    if isinstance(dbapi_connection, sqlite3_lib.Connection):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.close()
+configure_sql_logging(engine)
 
 
-def init_db() -> None:
-    SQLModel.metadata.create_all(engine)
-
-
-def get_session() -> Generator[Session, None, None]:
+def get_session() -> Iterator[Session]:
     with Session(engine) as session:
         yield session

@@ -1,0 +1,31 @@
+/* Shared design roles. See frontend/DESIGN.md for usage. */
+:root {
+  --background: #111114;
+  --foreground: #f4f4f5;
+  --shelf-background: #0a0a0a;
+  --muted-foreground: #b0b0bb;
+  --quiet-foreground: #d4d4d8;
+  --primary: #b6e9dc;
+  --primary-foreground: #142823;
+  --primary-hover: #d0f5ed;
+  --accent-foreground: #a9dfd2;
+  --ring: #99d8c8;
+  --destructive: #ffadad;
+  --border: #494951;
+  --control-surface: #25252a;
+  --control-hover: #34343a;
+  --popover: #242426;
+  --on-media: #fff;
+  --radius-control: 0.55rem;
+  --radius-shelf: 7px;
+  --radius-preview: 12px;
+  --font-ui: system-ui, sans-serif;
+  --shelf-gutter: clamp(12px, 3vw, 40px);
+  --shelf-gap: clamp(10px, 2vw, 32px);
+  --shelf-preview-blur: 3px;
+  --shelf-preview-brightness: .67;
+  --shelf-max-width: 1680px;
+  --duration-feedback: 200ms;
+  --duration-reveal: 300ms;
+  --ease-reveal: cubic-bezier(.2,.76,.25,1);
+}
