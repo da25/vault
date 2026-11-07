@@ -11,12 +11,23 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore", validate_by_name=True)
 
     server_port: int = Field(default=8766, ge=1, le=65535)
+    frontend_port: int = Field(default=3000, ge=1, le=65535)
     public_base_url: AnyHttpUrl | None = None
-    browser_origins: tuple[str, ...] = ("http://localhost:3000", "http://127.0.0.1:3000")
-    database_url: SecretStr = SecretStr("postgresql+psycopg://vault:vault-local@127.0.0.1:55432/vault")
+    browser_origins: tuple[str, ...] = Field(
+        default_factory=lambda values: tuple(
+            f"http://{host}:{values['frontend_port']}" for host in ("localhost", "127.0.0.1")
+        )
+    )
+    postgres_port: int = Field(default=55432, ge=1, le=65535, validation_alias="VAULT_POSTGRES_PORT")
+    database_url: SecretStr = Field(
+        default_factory=lambda values: SecretStr(
+            f"postgresql+psycopg://vault:vault-local@127.0.0.1:{values['postgres_port']}/vault"
+        )
+    )
+    # Shared open-source application ID published at https://api.real-debrid.com/#section/Authentication
     rd_public_client_id: str = "X245A4XAIBGVM"
     rd_api_token: SecretStr = SecretStr("")
     tmdb_api_key: SecretStr = SecretStr("")

@@ -2,12 +2,17 @@
 __pycache__/
 *.pyc
 .python-version
-backend/.env
+# Local credentials in any package; keep only the distributable example templates.
+.env
+.env.*
+!.env.example
 backend/*.db
 backend/*.db-shm
 backend/*.db-wal
 backend/playlist.m3u8
 *.db
+*.db-shm
+*.db-wal
 frontend/node_modules/
 frontend/.next/
 node_modules/
@@ -17,3 +22,9 @@ node_modules/
 .playground/
 
 .local/
+
+# Optional agent skill installations are local developer tooling.
+/.agents/skills/
+/.claude/skills/
+/.agents/.skill-lock.json
+/skills-lock.json

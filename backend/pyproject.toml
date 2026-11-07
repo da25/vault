@@ -2,7 +2,6 @@
 name = "real_debrid_vault"
 version = "0.1.0"
 description = "Real-Debrid library browser — FastAPI backend"
-readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",

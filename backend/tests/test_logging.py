@@ -11,6 +11,35 @@ from real_debrid_vault.synchronization.contracts import SourceEntry
 
 
 class LoggingTests(unittest.TestCase):
+    def test_http_boundary_redacts_without_configured_logging(self):
+        import httpx
+        from real_debrid_vault.providers.http import http_exchange, log_response
+        from structlog.testing import capture_logs
+
+        request = {
+            "headers": {"Authorization": "Bearer boundary-secret"},
+            "params": {"api_key": "key-secret"},
+        }
+        response = httpx.Response(
+            200,
+            json={"access_token": "response-secret", "links": ["https://real-debrid.com/d/private"]},
+        )
+
+        class UpstreamFailure(Exception):
+            def __init__(self):
+                super().__init__("Provider failed")
+                self.body = {"access_token": "error-secret"}
+
+        with capture_logs() as logs:
+            with http_exchange("Fixture", request) as started:
+                log_response(response, started)
+            with self.assertRaises(UpstreamFailure), http_exchange("Fixture", request):
+                raise UpstreamFailure()
+        rendered = json.dumps(logs)
+        for secret in ("boundary-secret", "key-secret", "response-secret", "error-secret", "/d/private"):
+            self.assertNotIn(secret, rendered)
+        self.assertEqual(request["params"]["api_key"], "key-secret")
+
     def test_complete_models_are_preserved(self):
         candidate = SourceEntry(
             source_id="1", name="Unchanged original entry", size_bytes=42, status="downloaded"

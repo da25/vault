@@ -1,4 +1,4 @@
-/* Shared design roles. See frontend/DESIGN.md for usage. */
+/* Shared colors, typography, spacing and motion tokens. */
 :root {
   --background: #111114;
   --foreground: #f4f4f5;

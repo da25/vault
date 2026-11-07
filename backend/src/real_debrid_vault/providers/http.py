@@ -15,6 +15,7 @@ import structlog
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from real_debrid_vault.errors import ProviderError
+from real_debrid_vault.logging_config import serialize
 
 log = structlog.get_logger(__name__)
 
@@ -136,6 +137,8 @@ class ProviderTransport(httpx.AsyncHTTPTransport):
 
 @contextmanager
 def http_exchange(provider: str, request: dict, *, prefix: str = "Provider") -> Generator[float]:
+    # Protect CLI/test callers too, before application logging has been configured.
+    request = serialize(request)
     started = time.monotonic()
     with structlog.contextvars.bound_contextvars(http_request_id=secrets.token_hex(8), provider=provider):
         log.info(f"{prefix} request", request=request)
@@ -145,7 +148,7 @@ def http_exchange(provider: str, request: dict, *, prefix: str = "Provider") -> 
             log.error(
                 f"{prefix} request failed",
                 request=request,
-                error=exc,
+                error=serialize(exc),
                 duration_ms=round((time.monotonic() - started) * 1000, 1),
             )
             raise
@@ -160,7 +163,7 @@ def log_response(
         body = response.text
     log.info(
         f"{prefix} response",
-        response={"status": response.status_code, "headers": dict(response.headers), "body": body},
+        response=serialize({"status": response.status_code, "headers": dict(response.headers), "body": body}),
         duration_ms=round((time.monotonic() - started) * 1000, 1),
     )
 

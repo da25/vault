@@ -35,22 +35,25 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 export VAULT_BUILD_REVISION="${VAULT_BUILD_REVISION:-$(git rev-parse --short=12 HEAD 2>/dev/null || printf dev)}"
-PORT="$("$PYTHON" -c 'from real_debrid_vault.config import get_settings; print(get_settings().server_port)')"
-read -r VAULT_TEMPORAL_HOST VAULT_TEMPORAL_PORT VAULT_TEMPORAL_NAMESPACE < <("$PYTHON" -c '
+read -r VAULT_API_PORT VAULT_FRONTEND_PORT VAULT_TEMPORAL_HOST VAULT_TEMPORAL_PORT VAULT_TEMPORAL_UI_PORT VAULT_TEMPORAL_NAMESPACE < <("$PYTHON" - <<'PYCONFIG'
+from real_debrid_vault.config import get_settings
 from real_debrid_vault.temporal.client import TemporalSettings
+app = get_settings()
 settings = TemporalSettings()
 host, port = settings.address.rsplit(":", 1)
 if host not in {"127.0.0.1", "localhost"} or not 1 <= int(port) <= 65535:
     raise SystemExit("Local startup requires a loopback Temporal address")
-print(host, port, settings.namespace)
-')
+ports = (app.server_port, app.frontend_port, int(port), settings.ui_port)
+if len(set(ports)) != len(ports):
+    raise SystemExit("API, frontend, Temporal RPC and Temporal UI ports must differ")
+print(app.server_port, app.frontend_port, host, port, settings.ui_port, settings.namespace)
+PYCONFIG
+)
 
 # Refuse a second launcher before running migrations or starting any services.
-"$PYTHON" - "$PORT" <<'PY'
+"$PYTHON" - "$VAULT_API_PORT" "$VAULT_FRONTEND_PORT" <<'PY'
 import socket, sys
-ports = (int(sys.argv[1]), 3000)
-if len(set(ports)) != len(ports):
-    raise SystemExit("API and frontend ports must differ")
+ports = tuple(map(int, sys.argv[1:]))
 for port in ports:
     try:
         with socket.socket() as listener:
@@ -74,7 +77,7 @@ PY
 then
   mkdir -p "$ROOT/.local/temporal"
   temporal server start-dev --ip 127.0.0.1 --port "$VAULT_TEMPORAL_PORT" \
-    --ui-ip 127.0.0.1 --ui-port 8233 --namespace "$VAULT_TEMPORAL_NAMESPACE" \
+    --ui-ip 127.0.0.1 --ui-port "$VAULT_TEMPORAL_UI_PORT" --namespace "$VAULT_TEMPORAL_NAMESPACE" \
     --db-filename "$ROOT/.local/temporal/temporal.db" --ui-disable-news-fetch &
   OWNED_PIDS+=("$!")
 fi
@@ -110,17 +113,17 @@ PY
 "$PYTHON" -m real_debrid_vault.temporal.worker &
 WORKER_PID=$!
 OWNED_PIDS+=("$WORKER_PID")
-"$PYTHON" -m uvicorn real_debrid_vault.main:app --host 127.0.0.1 --port "$PORT" --no-access-log --no-proxy-headers &
+"$PYTHON" -m uvicorn real_debrid_vault.main:app --host 127.0.0.1 --port "$VAULT_API_PORT" --no-access-log --no-proxy-headers &
 OWNED_PIDS+=("$!")
 (
   cd "$ROOT/frontend"
-  export VAULT_BACKEND_URL="http://127.0.0.1:$PORT"
-  exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3000
+  export VAULT_BACKEND_URL="http://127.0.0.1:$VAULT_API_PORT"
+  exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$VAULT_FRONTEND_PORT"
 ) &
 OWNED_PIDS+=("$!")
 
 # Announce readiness only once the HTTP services and this Worker's pollers are ready.
-"$PYTHON" - "$PORT" "$WORKER_PID" "${OWNED_PIDS[@]}" <<'PY'
+"$PYTHON" - "$VAULT_API_PORT" "$VAULT_FRONTEND_PORT" "$WORKER_PID" "${OWNED_PIDS[@]}" <<'PY'
 import asyncio, os, sys
 import httpx
 from temporalio.api.workflowservice.v1 import DescribeTaskQueueRequest
@@ -130,18 +133,18 @@ from real_debrid_vault.temporal.client import TemporalSettings, connect
 
 async def ready():
     settings = TemporalSettings()
-    identity = f"vault-worker/{sys.argv[2]}"
+    identity = f"vault-worker/{sys.argv[3]}"
     async with asyncio.timeout(45), httpx.AsyncClient(timeout=2, trust_env=False) as http:
         client = await connect(settings)
         while True:
-            for pid in map(int, sys.argv[3:]):
+            for pid in map(int, sys.argv[4:]):
                 try:
                     os.kill(pid, 0)
                 except ProcessLookupError:
                     raise SystemExit(f"Vault service {pid} exited during startup. See the log.") from None
             try:
                 api = await http.get(f"http://127.0.0.1:{sys.argv[1]}/ready")
-                frontend = await http.get("http://127.0.0.1:3000")
+                frontend = await http.get(f"http://127.0.0.1:{sys.argv[2]}")
                 if api.status_code == frontend.status_code == 200:
                     queues = [await client.workflow_service.describe_task_queue(
                         DescribeTaskQueueRequest(namespace=settings.namespace,
@@ -158,7 +161,7 @@ try:
 except TimeoutError:
     raise SystemExit("Vault startup did not become ready within 45 seconds. See the log.") from None
 PY
-printf '%s\n' 'Vault: http://localhost:3000 | Temporal: http://127.0.0.1:8233'
+printf 'Vault: http://localhost:%s | Temporal: http://127.0.0.1:%s\n' "$VAULT_FRONTEND_PORT" "$VAULT_TEMPORAL_UI_PORT"
 while true; do
   for pid in "${OWNED_PIDS[@]}"; do
     if ! kill -0 "$pid" 2>/dev/null; then

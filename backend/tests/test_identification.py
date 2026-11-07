@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -8,6 +9,7 @@ import httpx
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.messages import ModelRequest, ModelResponse, ThinkingPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
+from real_debrid_vault.config import get_settings
 from real_debrid_vault.errors import AppError, ProviderError
 from real_debrid_vault.identification.agent import IdentifiedCandidate, Unresolved, create_agent, identify
 from real_debrid_vault.identification.service import fetch_media_details
@@ -18,6 +20,16 @@ from real_debrid_vault.synchronization.contracts import EntrySnapshot
 
 
 class IdentificationTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        environment = patch.dict(
+            os.environ,
+            {"TMDB_API_KEY": "fixture-tmdb", "FANART_API_KEY": "", "OLLAMA_API_KEY": "", "RD_API_TOKEN": ""},
+        )
+        environment.start()
+        self.addCleanup(environment.stop)
+        get_settings.cache_clear()
+        self.addCleanup(get_settings.cache_clear)
+
     def context(self, http):
         entry = EntrySnapshot(
             entry_id=uuid4(),
@@ -34,8 +46,8 @@ class IdentificationTests(unittest.IsolatedAsyncioTestCase):
         def respond(request):
             requests.append(request)
             if "/search/" in request.url.path:
-                return httpx.Response(200, json={"results": [{"id": 1136867, "title": "Materialists"}]})
-            return httpx.Response(200, json={"id": 1136867, "title": "Materialists", "runtime": 90})
+                return httpx.Response(200, json={"results": [{"id": 42, "title": "Fixture movie"}]})
+            return httpx.Response(200, json={"id": 42, "title": "Fixture movie", "runtime": 90})
 
         async def scripted(messages, info):
             returned = [
@@ -49,14 +61,14 @@ class IdentificationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("狂野时代", str(messages[0].parts))
                 return ModelResponse(parts=[ToolCallPart("tmdb_search_movie", {"query": "狂野时代"})])
             if len(returned) == 1:
-                return ModelResponse(parts=[ToolCallPart("tmdb_movie_details", {"movie_id": 1136867})])
+                return ModelResponse(parts=[ToolCallPart("tmdb_movie_details", {"movie_id": 42})])
             return ModelResponse(
                 parts=[
                     ToolCallPart(
                         "identify_media",
                         {
                             "media_type": "movie",
-                            "tmdb_id": 1136867,
+                            "tmdb_id": 42,
                             "evidence_summary": "Original title and release history agree",
                             "video_resolution": "1080p",
                         },
@@ -68,8 +80,8 @@ class IdentificationTests(unittest.IsolatedAsyncioTestCase):
             context = self.context(http)
             result = await identify(create_agent(FunctionModel(scripted)), context, "狂野时代.2025.1080p", 12)
         self.assertIsInstance(result, IdentifiedCandidate)
-        self.assertEqual(context.candidates, {("movie", 1136867)})
-        self.assertEqual(context.inspected_movies, {1136867})
+        self.assertEqual(context.candidates, {("movie", 42)})
+        self.assertEqual(context.inspected_movies, {42})
         self.assertEqual(len(requests), 2)
         self.assertNotIn("year", requests[0].url.params)
         self.assertEqual(
@@ -159,29 +171,29 @@ class IdentificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_authoritative_details_map_minimal_display_data(self):
 
         def respond(request):
-            self.assertEqual(request.url.path, "/3/movie/1136867")
+            self.assertEqual(request.url.path, "/3/movie/42")
             return httpx.Response(
                 200,
                 json={
-                    "id": 1136867,
-                    "title": "Materialists",
-                    "imdb_id": "tt30253473",
-                    "release_date": "2025-06-12",
+                    "id": 42,
+                    "title": "Fixture movie",
+                    "imdb_id": "tt0000042",
+                    "release_date": "2024-06-12",
                     "backdrop_path": "/image.jpg",
                     "videos": {
                         "results": [
                             {"key": "unofficial", "site": "YouTube", "type": "Trailer", "official": False},
-                            {"key": "9gjeXsTsxqY", "site": "YouTube", "type": "Trailer", "official": True},
+                            {"key": "fixtureclip", "site": "YouTube", "type": "Trailer", "official": True},
                         ]
                     },
                 },
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
-            media = await fetch_media_details(http, 1136867)
-        self.assertEqual((media.title, media.year, media.imdb_id), ("Materialists", 2025, "tt30253473"))
+            media = await fetch_media_details(http, 42)
+        self.assertEqual((media.title, media.year, media.imdb_id), ("Fixture movie", 2024, "tt0000042"))
         self.assertEqual(media.artwork_url, "https://image.tmdb.org/t/p/w1280/image.jpg")
-        self.assertEqual(media.youtube_trailer_key, "9gjeXsTsxqY")
+        self.assertEqual(media.youtube_trailer_key, "fixtureclip")
 
     async def test_model_logs_full_tool_contracts_without_hidden_thinking(self):
         async def scripted(messages, info):
