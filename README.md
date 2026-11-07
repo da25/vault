@@ -4,6 +4,12 @@ A local media library with horizontal artwork, card-anchored YouTube trailers an
 Real-Debrid playback. FastAPI, Next.js, PostgreSQL 18, Temporal and PydanticAI.
 Currently supports movies; TV playback, collections and multi-user hosting are deferred.
 
+## Layout
+
+- `apps/backend-python/`: Python API, Temporal Worker, migrations and tests.
+- `apps/web/`: shared Next.js UI.
+- Root: development launcher, Compose, Python workspace and CI.
+
 ## Setup
 
 Requires Python 3.12+, uv, Node.js 22+, Docker Compose and the Temporal CLI. The launcher
@@ -12,12 +18,12 @@ for playlist downloads instead. Other operating systems have not been verified.
 
 ```sh
 uv sync --locked --all-packages
-npm --prefix frontend ci
-test -e backend/.env || cp backend/.env.example backend/.env
-chmod 600 backend/.env
+npm --prefix apps/web ci
+test -e apps/backend-python/.env || cp apps/backend-python/.env.example apps/backend-python/.env
+chmod 600 apps/backend-python/.env
 ```
 
-Edit `backend/.env`:
+Edit `apps/backend-python/.env`:
 
 - Set your own `TMDB_API_KEY`, `OLLAMA_MODEL` and `OLLAMA_URL`.
 - Local Ollama defaults to `http://127.0.0.1:11434`. For Ollama Cloud, use
@@ -27,7 +33,7 @@ Edit `backend/.env`:
 - Connect Real-Debrid through the UI; `RD_API_TOKEN` is an optional alternative.
 
 ```sh
-docker compose --env-file backend/.env up -d --wait postgres
+docker compose --env-file apps/backend-python/.env up -d --wait postgres
 ./start.sh
 ```
 
@@ -40,7 +46,7 @@ account credentials. Stop old Workers before migrating.
 
 ## Configuration
 
-Set values in `backend/.env` or export them; exported values take precedence.
+Set values in `apps/backend-python/.env` or export them; exported values take precedence.
 
 | Setting | Default |
 |---|---|
@@ -64,8 +70,8 @@ Set values in `backend/.env` or export them; exported values take precedence.
   in [Real-Debrid's documentation](https://api.real-debrid.com/#section/Authentication), not
   an account token. Account-bound credentials must remain private.
 - Optional `TEMPORAL_EXECUTION_CONFIG` points to a secret-free policy JSON; use the same policy
-  for API and Worker. Other settings live in `backend/src/real_debrid_vault/config.py` and
-  `backend/src/real_debrid_vault/temporal/client.py`.
+  for API and Worker. Other settings live in `apps/backend-python/src/real_debrid_vault/config.py` and
+  `apps/backend-python/src/real_debrid_vault/temporal/client.py`.
 
 ## Operation and limits
 
@@ -111,15 +117,15 @@ synthetic upstreams; `VAULT_TEST_DATABASE_URL` can select a separate test databa
 .venv/bin/ruff format --check .
 .venv/bin/ty check
 bash -n start.sh
-.venv/bin/python -m unittest discover -s backend/tests -v
-npm --prefix frontend run check:api-drift
-npm --prefix frontend run typecheck
-npm --prefix frontend run lint
-npm --prefix frontend test
-npm --prefix frontend run build
+.venv/bin/python -m unittest discover -s apps/backend-python/tests -v
+npm --prefix apps/web run check:api-drift
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run lint
+npm --prefix apps/web test
+npm --prefix apps/web run build
 ```
 
-Regenerate API types with `npm --prefix frontend run generate:api`; no running API is needed.
+Regenerate API types with `npm --prefix apps/web run generate:api`; no running API is needed.
 
 ## Optional agent skills
 

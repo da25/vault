@@ -1218,7 +1218,7 @@ wheels = [
 [[package]]
 name = "real-debrid-vault"
 version = "0.1.0"
-source = { editable = "backend" }
+source = { editable = "apps/backend-python" }
 dependencies = [
     { name = "alembic" },
     { name = "cachetools" },

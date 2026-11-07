@@ -105,15 +105,15 @@ class LauncherConfigurationTests(unittest.TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
 
-        project = Path(__file__).resolve().parents[2]
+        project = Path(__file__).resolve().parents[3]
         with TemporaryDirectory() as folder:
             root = Path(folder)
             shutil.copyfile(project / "start.sh", root / "start.sh")
             (root / "start.sh").chmod(0o755)
             (root / ".venv").symlink_to(project / ".venv", target_is_directory=True)
-            (root / "frontend/node_modules/.bin").mkdir(parents=True)
-            (root / "frontend/node_modules/.bin/next").write_text("#!/bin/sh\nexit 99\n")
-            (root / "frontend/node_modules/.bin/next").chmod(0o755)
+            (root / "apps/web/node_modules/.bin").mkdir(parents=True)
+            (root / "apps/web/node_modules/.bin/next").write_text("#!/bin/sh\nexit 99\n")
+            (root / "apps/web/node_modules/.bin/next").chmod(0o755)
             (root / "temporal").write_text("#!/bin/sh\nexit 99\n")
             (root / "temporal").chmod(0o755)
             env = {

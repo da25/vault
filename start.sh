@@ -6,8 +6,8 @@ export PYDANTIC_AI_NO_BANNER=1
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 PYTHON="$ROOT/.venv/bin/python"
-if [[ ! -x "$PYTHON" || ! -x "$ROOT/frontend/node_modules/.bin/next" ]]; then
-  printf '%s\n' 'Install dependencies with uv sync --all-packages and (cd frontend && npm ci).' >&2
+if [[ ! -x "$PYTHON" || ! -x "$ROOT/apps/web/node_modules/.bin/next" ]]; then
+  printf '%s\n' 'Install dependencies with uv sync --all-packages and (cd apps/web && npm ci).' >&2
   exit 1
 fi
 if ! command -v temporal >/dev/null 2>&1; then
@@ -64,7 +64,7 @@ for port in ports:
 PY
 
 # This is the explicit development schema cutover. The migration preserves OAuth credentials.
-(cd "$ROOT/backend" && "$PYTHON" -m alembic upgrade head)
+(cd "$ROOT/apps/backend-python" && "$PYTHON" -m alembic upgrade head)
 
 if ! "$PYTHON" - "$VAULT_TEMPORAL_HOST" "$VAULT_TEMPORAL_PORT" <<'PY'
 import socket, sys
@@ -116,7 +116,7 @@ OWNED_PIDS+=("$WORKER_PID")
 "$PYTHON" -m uvicorn real_debrid_vault.main:app --host 127.0.0.1 --port "$VAULT_API_PORT" --no-access-log --no-proxy-headers &
 OWNED_PIDS+=("$!")
 (
-  cd "$ROOT/frontend"
+  cd "$ROOT/apps/web"
   export VAULT_BACKEND_URL="http://127.0.0.1:$VAULT_API_PORT"
   exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$VAULT_FRONTEND_PORT"
 ) &
