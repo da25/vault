@@ -1,0 +1,92 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: vault
+          POSTGRES_USER: vault
+          POSTGRES_PASSWORD: vault-local
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U vault -d vault"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --locked --all-packages
+      - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
+      - run: bash -n start.sh
+      - run: .venv/bin/ty check
+      - name: Verify PostgreSQL migrations
+        working-directory: backend
+        run: |
+          ../.venv/bin/alembic upgrade head
+          ../.venv/bin/alembic check
+          ../.venv/bin/alembic downgrade -1
+          ../.venv/bin/alembic upgrade head
+      - name: Backend integration and Workflow replay tests
+        env:
+          PYDANTIC_AI_NO_BANNER: "1"
+          PYTHONASYNCIODEBUG: "1"
+        run: .venv/bin/python -m unittest discover -s backend/tests -v
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run check:api-drift && npm run typecheck && npm run lint && npm test && npm run build
+        working-directory: frontend
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for secrets
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git --redact --log-opts=--all /repo
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - name: Audit locked Python dependencies
+        run: |
+          uv export --locked --all-packages --no-emit-workspace --no-hashes -o "$RUNNER_TEMP/vault-requirements.txt"
+          uvx pip-audit==2.10.1 --no-deps --disable-pip -r "$RUNNER_TEMP/vault-requirements.txt"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Audit the checked-in npm lockfile
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  all-green:
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [checks, security]
+    steps:
+      - env:
+          CHECKS: ${{ needs.checks.result }}
+          SECURITY: ${{ needs.security.result }}
+        run: test "$CHECKS" = success && test "$SECURITY" = success
