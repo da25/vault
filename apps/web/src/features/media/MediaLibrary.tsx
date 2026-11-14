@@ -139,9 +139,7 @@ export function MediaLibrary({ connections, onDisconnected, onAddConnection }: {
   const empty = !mediaQuery.isPending && !mediaQuery.error && !items.length;
   const runProblem = latest?.execution_status === "FAILED" || latest?.execution_status === "TIMED_OUT" || latest?.execution_status === "TERMINATED"
     ? "Sync stopped before finishing. Check the Worker log, then sync again."
-    : latest?.result === "completed_with_errors"
-      ? "Some entries could not be processed. Sync again to retry them."
-      : undefined;
+    : undefined;
   const problem = sync.error || cancel.error || disconnect.error || syncStatus.error || runProblem;
 
   return (
