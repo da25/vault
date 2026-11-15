@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: media-library
+  profiles:
+    default: local
+  flyway:
+    locations: classpath:db/migration
+  docker:
+    compose:
+      enabled: false
+
+server:
+  address: 127.0.0.1
