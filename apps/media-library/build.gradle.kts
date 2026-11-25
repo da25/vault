@@ -35,6 +35,7 @@ val codegenUrl = providers.environmentVariable("CODEGEN_JDBC_URL")
 val codegenUser = providers.environmentVariable("CODEGEN_JDBC_USER").getOrElse("myuser")
 val codegenPassword = providers.environmentVariable("CODEGEN_JDBC_PASSWORD").getOrElse("secret")
 val flywayMigration = configurations.create("flywayMigration")
+val temporalVersion = "1.40.0"
 
 dependencies {
     jooqCodegen("org.postgresql:postgresql")
@@ -50,6 +51,10 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("io.github.oshai:kotlin-logging-jvm:8.0.7")
+    implementation("io.temporal:temporal-spring-boot-starter:$temporalVersion") {
+        // The starter includes its embedded test server; keep that out of the deployed application.
+        exclude(group = "io.temporal", module = "temporal-testing")
+    }
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
     implementation("tools.jackson.module:jackson-module-kotlin")
     developmentOnly("org.springframework.boot:spring-boot-devtools")
@@ -65,6 +70,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("com.tngtech.archunit:archunit:1.5.1")
+    testImplementation("io.temporal:temporal-testing:$temporalVersion")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

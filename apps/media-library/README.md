@@ -165,6 +165,46 @@ these commands. DevTools, Compose support and the existing HTTP request walkthro
 remain available. Integration tests continue to use disposable PostgreSQL and a synthetic
 provider; batch checks after a coherent change rather than restarting after each edit.
 
+## Temporal foundation (opt-in)
+
+The official `temporal-spring-boot-starter` supplies connection/client lifecycle and
+worker registration. No custom Temporal configuration class or worker launcher is needed.
+The ordinary local profile still needs only PostgreSQL. To also start the local Temporal
+development service and enable its client, use:
+
+```sh
+docker compose --profile temporal up -d --wait
+./gradlew bootRun --args='--spring.profiles.active=local,temporal'
+```
+
+Temporal listens on loopback port 7233 and its UI on
+[http://localhost:8233](http://localhost:8233). `TEMPORAL_PORT` and `TEMPORAL_UI_PORT`
+override the host ports. The optional `temporal` Spring profile selects the matching
+Compose profile; settings live in `src/main/resources/application-temporal.yaml`.
+Use the native `SPRING_TEMPORAL_CONNECTION_TARGET` and `SPRING_TEMPORAL_NAMESPACE`
+properties to select another service/namespace. Activating `temporal` alone does not
+activate `local`; use both for the documented Compose/database setup.
+
+The development service uses a SQLite file on the `temporal-data` Docker volume, so
+ordinary container restarts retain history. `docker compose down` retains that volume;
+`down -v` destroys it. This single-node development server is not a production deployment.
+Its history is separate from application PostgreSQL and Flyway migrations.
+
+This foundation does not yet register production Workflows/Activities, start inventory
+sync, or add a sync endpoint. No background scan begins on startup. The next inventory
+slice must define connection-scoped ownership, idempotent writes and fencing before
+enabling deletion after a successful full scan. Workflow history should contain compact
+identifiers/progress, never provider credentials or full inventory pages.
+
+Tests use Temporal's embedded test environment, exercising the starter's Spring wiring,
+an Activity retry and replay without repeating the Activity. The synthetic smoke workflow
+exists only in test sources. The embedded test server is excluded from the runtime
+starter dependency and added explicitly to the test classpath. These tests do not prove
+process-crash recovery of the future inventory scan; that requires its own integration tests.
+
+References: [Spring integration](https://docs.temporal.io/develop/java/integrations/spring-boot-integration),
+[local server and persistence](https://docs.temporal.io/cli/setup-cli).
+
 ## Device sign-in API
 
 This is a backend slice. The existing React app is not wired to these endpoints yet.

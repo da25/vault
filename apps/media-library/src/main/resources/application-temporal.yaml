@@ -1,0 +1,10 @@
+# Opt in with local,temporal. Normal login/connection development needs only PostgreSQL.
+spring:
+  temporal:
+    connection:
+      target: 127.0.0.1:${TEMPORAL_PORT:7233}
+    namespace: default
+  docker:
+    compose:
+      profiles:
+        active: temporal

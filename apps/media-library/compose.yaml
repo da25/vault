@@ -15,3 +15,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  temporal:
+    image: 'temporalio/temporal:1.10.1'
+    profiles: [temporal]
+    command: ['server', 'start-dev', '--ip', '0.0.0.0', '--db-filename', '/home/temporal/temporal.db']
+    ports:
+      - '127.0.0.1:${TEMPORAL_PORT:-7233}:7233'
+      - '127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8233'
+    volumes:
+      - temporal-data:/home/temporal
+    labels:
+      org.springframework.boot.ignore: true
+    healthcheck:
+      test: ['CMD', 'temporal', 'operator', 'cluster', 'health', '--address', '127.0.0.1:7233']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  temporal-data:
