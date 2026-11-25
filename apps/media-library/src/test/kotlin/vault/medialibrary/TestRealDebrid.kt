@@ -14,8 +14,10 @@ internal class TestRealDebrid {
     val issuedTokens = ConcurrentHashMap<String, Long>()
     val credentialsCalls = AtomicInteger()
     val tokenCalls = AtomicInteger()
+    val redirectCalls = AtomicInteger()
     @Volatile var userFailure = false
     @Volatile var invalidVerificationUrl = false
+    @Volatile var redirectDeviceStart = false
     private val sequence = AtomicInteger()
     val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base = "http://127.0.0.1:${server.address.port}"
@@ -26,12 +28,23 @@ internal class TestRealDebrid {
             var status = 200
             val body: Any = when (exchange.requestURI.path) {
                 "/oauth/device/code" -> {
-                    val query = parameters(exchange.requestURI.rawQuery)
-                    check(query["client_id"] == "public-test-client" && query["new_credentials"] == "yes")
-                    val n = sequence.incrementAndGet()
-                    devices["device-$n"] = Device(n)
-                    mapOf("device_code" to "device-$n", "user_code" to "CODE-$n", "interval" to 1,
-                        "expires_in" to 300, "verification_url" to if (invalidVerificationUrl) "https://evil.example/device" else "https://real-debrid.com/device")
+                    if (redirectDeviceStart) {
+                        status = 302
+                        exchange.responseHeaders.set("Location", "$base/redirect-target")
+                        emptyMap<String, String>()
+                    } else {
+                        val query = parameters(exchange.requestURI.rawQuery)
+                        check(query["client_id"] == "public-test-client" && query["new_credentials"] == "yes")
+                        val n = sequence.incrementAndGet()
+                        devices["device-$n"] = Device(n)
+                        mapOf("device_code" to "device-$n", "user_code" to "CODE-$n", "interval" to 1,
+                            "expires_in" to 300, "verification_url" to if (invalidVerificationUrl) "https://evil.example/device" else "https://real-debrid.com/device")
+                    }
+                }
+                "/redirect-target" -> {
+                    redirectCalls.incrementAndGet()
+                    status = 500
+                    emptyMap<String, String>()
                 }
                 "/oauth/device/credentials" -> {
                     credentialsCalls.incrementAndGet()

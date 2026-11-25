@@ -25,6 +25,7 @@ import vault.medialibrary.realdebrid.ConnectionCredentials
 import vault.medialibrary.realdebrid.DeviceLoginRepository
 import vault.medialibrary.realdebrid.LoginStateCodec
 import vault.medialibrary.realdebrid.RealDebridSettings
+import vault.medialibrary.realdebrid.LoginConflict
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -37,6 +38,7 @@ import kotlin.test.*
 @SpringBootTest(properties = [
     "spring.docker.compose.enabled=false", "server.servlet.session.cookie.secure=false",
     "app.real-debrid.allowed-account-ids=42,84", "app.real-debrid.client-id=public-test-client",
+    "app.real-debrid.login-lease=37s",
     "app.real-debrid.encryption-key=test-encryption-key"
 ])
 @ActiveProfiles("test")
@@ -48,12 +50,15 @@ class MediaLibraryApplicationTests {
     @Autowired lateinit var codec: LoginStateCodec
     @Autowired lateinit var json: JsonMapper
     @Autowired lateinit var postgres: PostgreSQLContainer
+    @Autowired lateinit var settings: RealDebridSettings
 
     @BeforeEach
     fun resetDisposableDatabase() {
         jdbc.execute("TRUNCATE app_user, debrid_login, spring_session CASCADE")
         provider.userFailure = false
         provider.invalidVerificationUrl = false
+        provider.redirectDeviceStart = false
+        provider.redirectCalls.set(0)
         provider.credentialsCalls.set(0)
         provider.tokenCalls.set(0)
     }
@@ -72,9 +77,12 @@ class MediaLibraryApplicationTests {
     fun `invalid encryption keys explain the required configuration without exposing the value`() {
         for (key in listOf("\${CONNECTION_ENCRYPTION_KEY}", "AA==")) {
             val error = assertFailsWith<IllegalArgumentException> {
-                LoginStateCodec(RealDebridSettings(encryptionKey = key), json)
+                LoginStateCodec(RealDebridSettings(
+                    clientId = settings.clientId, encryptionKey = key, oauthUrl = settings.oauthUrl,
+                    restUrl = settings.restUrl, loginLease = settings.loginLease
+                ), json)
             }
-            assertEquals("CONNECTION_ENCRYPTION_KEY must be a base64-encoded 32-byte key", error.message)
+            assertEquals("app.real-debrid.encryption-key must be a base64-encoded 32-byte key", error.message)
             assertFalse(error.message!!.contains(key))
         }
     }
@@ -203,6 +211,14 @@ class MediaLibraryApplicationTests {
     }
 
     @Test
+    fun `configured HTTP client does not follow provider redirects`() {
+        provider.redirectDeviceStart = true
+        assertEquals(502, Browser().start().response.status)
+        assertEquals(0, provider.redirectCalls.get())
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM debrid_login", Int::class.java))
+    }
+
+    @Test
     fun `database leases admit only one poll and fence stale requests`() {
         Browser().start()
         ready()
@@ -212,11 +228,15 @@ class MediaLibraryApplicationTests {
             assertEquals(1, claims.size)
         }
         val old = attempts.find(id)!!
+        assertEquals(settings.loginLease.toMillis() - old.interval * 1000L, jdbc.queryForObject(
+            "SELECT (EXTRACT(EPOCH FROM lease_until - next_poll_at) * 1000)::bigint FROM debrid_login WHERE id = ?",
+            Long::class.java, id
+        ))
         jdbc.execute("UPDATE debrid_login SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second', next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'")
         val current = assertNotNull(attempts.claim(id))
         assertNotEquals(old.leaseId, current.leaseId)
         val state = codec.decode(old.state!!, vault.medialibrary.realdebrid.LoginState::class.java)
-        assertFailsWith<org.springframework.web.server.ResponseStatusException> { attempts.checkpoint(old, state) }
+        assertFailsWith<LoginConflict> { attempts.checkpoint(old, state) }
         attempts.release(old)
         assertEquals(current.leaseId, attempts.find(id)!!.leaseId)
     }

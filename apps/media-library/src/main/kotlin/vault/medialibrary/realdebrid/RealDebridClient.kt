@@ -5,16 +5,11 @@ import jakarta.validation.Validator
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
-import org.springframework.http.HttpStatus
-import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
-import org.springframework.web.server.ResponseStatusException
 import java.net.URI
-import java.net.http.HttpClient
-import java.time.Duration
 
 // Secret-bearing wire objects deliberately do not generate toString().
 class DeviceCode(
@@ -41,11 +36,8 @@ class RealDebridUser(@get:Positive val id: Long, @get:NotBlank val username: Str
 
 @Component
 class RealDebridClient(settings: RealDebridSettings, builder: RestClient.Builder, private val validator: Validator) {
-    private val factory = JdkClientHttpRequestFactory(HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build())
-        .apply { setReadTimeout(Duration.ofSeconds(10)) }
-    private val oauth = builder.clone().requestFactory(factory).baseUrl(settings.oauthUrl.toString()).build()
-    private val rest = builder.clone().requestFactory(factory).baseUrl(settings.restUrl.toString()).build()
+    private val oauth = builder.clone().baseUrl(settings.oauthUrl.toString()).build()
+    private val rest = builder.clone().baseUrl(settings.restUrl.toString()).build()
     private val clientId = settings.clientId
 
     fun start(): DeviceCode {
@@ -53,7 +45,7 @@ class RealDebridClient(settings: RealDebridSettings, builder: RestClient.Builder
             .queryParam("client_id", clientId).queryParam("new_credentials", "yes").build() }
             .retrieve().body<DeviceCode>())
         if (device.verificationUrl.scheme != "https" || device.verificationUrl.host !in setOf("real-debrid.com", "www.real-debrid.com")) {
-            throw ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid Real-Debrid verification URL")
+            throw ProviderFailure("Invalid Real-Debrid verification URL")
         }
         return device
     }
@@ -63,7 +55,7 @@ class RealDebridClient(settings: RealDebridSettings, builder: RestClient.Builder
         .exchange { _, response ->
             // Real-Debrid returns 403 while device approval is pending.
             if (response.statusCode.value() == 403) null
-            else if (response.statusCode.isError) throw ResponseStatusException(HttpStatus.BAD_GATEWAY, "Real-Debrid authorization failed; start again")
+            else if (response.statusCode.isError) throw ProviderFailure("Real-Debrid authorization failed; start again")
             else checked(response.bodyTo(DeviceCredentials::class.java))
         }
 
@@ -76,7 +68,7 @@ class RealDebridClient(settings: RealDebridSettings, builder: RestClient.Builder
         }
         return checked(oauth.post().uri("token").body(form).retrieve().body(Tokens::class.java)).also {
             if (!it.tokenType.equals("Bearer", ignoreCase = true)) {
-                throw ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unsupported Real-Debrid token type")
+                throw ProviderFailure("Unsupported Real-Debrid token type")
             }
         }
     }
@@ -86,7 +78,7 @@ class RealDebridClient(settings: RealDebridSettings, builder: RestClient.Builder
 
     private fun <T : Any> checked(value: T?): T {
         if (value == null || validator.validate(value).isNotEmpty()) {
-            throw ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid Real-Debrid response")
+            throw ProviderFailure("Invalid Real-Debrid response")
         }
         return value
     }

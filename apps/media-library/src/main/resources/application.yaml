@@ -6,13 +6,18 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 10s
+      redirects: dont-follow
   flyway:
     locations: classpath:db/migration
   docker:
     compose:
       enabled: false
   session:
-    timeout: ${APP_SESSION_TIMEOUT:7d}
+    timeout: 7d
     jdbc:
       initialize-schema: never
 
@@ -24,11 +29,13 @@ server:
         http-only: true
         secure: true
         same-site: lax
-        max-age: ${APP_SESSION_TIMEOUT:7d}
+        max-age: ${spring.session.timeout}
 
 app:
   real-debrid:
     # Public client ID explicitly published by Real-Debrid for open-source apps.
-    client-id: ${REAL_DEBRID_CLIENT_ID:X245A4XAIBGVM}
-    allowed-account-ids: ${REAL_DEBRID_ALLOWED_ACCOUNT_IDS:}
-    encryption-key: ${CONNECTION_ENCRYPTION_KEY}
+    client-id: X245A4XAIBGVM
+    oauth-url: https://api.real-debrid.com/oauth/v2/
+    rest-url: https://api.real-debrid.com/rest/1.0/
+    allowed-account-ids: []
+    login-lease: 60s

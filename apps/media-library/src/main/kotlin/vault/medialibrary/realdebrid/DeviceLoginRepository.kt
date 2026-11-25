@@ -2,10 +2,8 @@ package vault.medialibrary.realdebrid
 
 import org.jooq.DSLContext
 import org.jooq.Record
-import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.web.server.ResponseStatusException
 import vault.medialibrary.identity.AppUser
 import vault.medialibrary.identity.UserRepository
 import java.time.Instant
@@ -24,10 +22,15 @@ class LoginAttempt(
 class ConnectionCredentials(val client: DeviceCredentials, val tokens: Tokens, val expiresAt: Instant)
 
 @Repository
-class DeviceLoginRepository(private val dsl: DSLContext, private val users: UserRepository, private val codec: LoginStateCodec) {
-    fun accountId(userId: UUID): Long = requireNotNull(dsl.fetchOne(
+class DeviceLoginRepository(
+    private val dsl: DSLContext,
+    private val users: UserRepository,
+    private val codec: LoginStateCodec,
+    private val settings: RealDebridSettings
+) {
+    fun accountId(userId: UUID): Long? = dsl.fetchOne(
         "SELECT account_id FROM debrid_connection WHERE user_id = ?", userId
-    )?.get("account_id", Long::class.java))
+    )?.get("account_id", Long::class.java)
 
     fun find(id: UUID): LoginAttempt? = dsl.fetchOne(
         "SELECT * FROM debrid_login WHERE id = ? AND expires_at > CURRENT_TIMESTAMP", id
@@ -49,17 +52,17 @@ class DeviceLoginRepository(private val dsl: DSLContext, private val users: User
     // A database lease prevents concurrent requests or pods from redeeming the same code.
     // No database transaction remains open during a provider request.
     fun claim(id: UUID): LoginAttempt? = dsl.fetchOne("""
-        UPDATE debrid_login SET lease_id = uuidv7(), lease_until = CURRENT_TIMESTAMP + INTERVAL '60 seconds',
+        UPDATE debrid_login SET lease_id = uuidv7(), lease_until = CURRENT_TIMESTAMP + (? * INTERVAL '1 millisecond'),
             next_poll_at = CURRENT_TIMESTAMP + (poll_interval * INTERVAL '1 second')
         WHERE id = ? AND user_id IS NULL AND expires_at > CURRENT_TIMESTAMP
             AND next_poll_at <= CURRENT_TIMESTAMP AND (lease_until IS NULL OR lease_until <= CURRENT_TIMESTAMP)
         RETURNING *
-    """, id)?.let(::attempt)
+    """, settings.loginLease.toMillis(), id)?.let(::attempt)
 
     fun checkpoint(attempt: LoginAttempt, state: LoginState) {
         val changed = dsl.execute("UPDATE debrid_login SET state = ? WHERE id = ? AND lease_id = ? AND lease_until > CURRENT_TIMESTAMP",
             codec.encode(state), attempt.id, attempt.leaseId)
-        if (changed != 1) throw ResponseStatusException(HttpStatus.CONFLICT, "Login attempt changed; retry")
+        if (changed != 1) throw LoginConflict()
     }
 
     fun release(attempt: LoginAttempt) {
@@ -82,7 +85,7 @@ class DeviceLoginRepository(private val dsl: DSLContext, private val users: User
             UPDATE debrid_login SET user_id = ?, state = NULL, lease_id = NULL, lease_until = NULL
             WHERE id = ? AND lease_id = ? AND lease_until > CURRENT_TIMESTAMP AND expires_at > CURRENT_TIMESTAMP
         """, local.id, attempt.id, attempt.leaseId)
-        if (changed != 1) throw ResponseStatusException(HttpStatus.CONFLICT, "Login attempt changed; retry")
+        if (changed != 1) throw LoginConflict()
         return local
     }
 

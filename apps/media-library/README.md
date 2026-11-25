@@ -10,26 +10,46 @@ application registration, or personal API token is required. We use the
 [open-source device flow documented by Real-Debrid](https://api.real-debrid.com/#section/Authentication).
 Its published public client ID is a configurable default, not a private credential.
 
-The local profile also reads `.local/application-secrets.properties` from this
+The local profile also reads `.local/application-secrets.yaml` from this
 project's working directory through Spring Boot's configuration import. This file
 is ignored by Git and should be readable only by its owner. Keep it across restarts.
 Environment variables can still override its values.
 
-Provide these **private environment values** in IntelliJ's Spring Boot run
-configuration, or put them in that private properties file:
+Create that private file with the following structure, replacing the placeholder
+with a key generated once using `openssl rand -base64 32`:
 
-- `CONNECTION_ENCRYPTION_KEY`: a base64-encoded 32-byte random key. Generate it once
-  with `openssl rand -base64 32`, store it outside Git, and keep it across restarts.
-  Losing or replacing it makes saved connections and pending logins unreadable.
-  All replicas using one database need the same key. Key rotation is not implemented.
-- `REAL_DEBRID_ALLOWED_ACCOUNT_IDS`: comma-separated numeric Real-Debrid account IDs.
-  Empty denies everyone. After approval, an unlisted account receives a 403 naming
-  its own account ID; the operator can add that ID and restart, then retry completion.
+```yaml
+app:
+  real-debrid:
+    encryption-key: "<base64-encoded 32-byte key>"
+    allowed-account-ids: []
+```
+
+Keep the same key across restarts. Losing or replacing it makes saved connections
+and pending logins unreadable. All replicas using one database need the same key.
+Key rotation is not implemented. Keep this file owner-readable only (`chmod 600`).
+
+The allowlist contains numeric Real-Debrid account IDs. Empty denies everyone.
+After approval, an unlisted account receives a 403 naming its own account ID; the
+operator can add that ID and restart, then retry completion.
+
+Spring's standard environment overrides also work, including
+`APP_REALDEBRID_ENCRYPTIONKEY`, `APP_REALDEBRID_ALLOWEDACCOUNTIDS` (comma-separated),
+and `APP_REALDEBRID_CLIENTID`. These names follow Spring's relaxed-binding rule:
+replace dots with underscores, remove hyphens, and uppercase. The earlier aliases
+`CONNECTION_ENCRYPTION_KEY` and `REAL_DEBRID_ALLOWED_ACCOUNT_IDS` are no longer used.
 
 The allowlist uses provider account IDs, not email addresses or usernames. Existing
 sessions are checked against the current allowlist on each protected request.
 Never put real credentials in Git, shell history, HTTP request files, or logs.
 There is no automatic `.env` loading.
+
+Shared runtime defaults live in `src/main/resources/application.yaml`; local
+datasource, Compose, and cookie overrides live in `application-local.yaml`.
+`spring.http.clients` controls outbound connect/read timeouts and redirects through
+Boot's configured `RestClient.Builder`. `app.real-debrid.login-lease` controls the
+database polling lease as a duration, for example `60s`. Provider URLs and the public
+client ID are configured in YAML and bound through validated configuration properties.
 
 From this directory:
 
@@ -42,6 +62,8 @@ Flyway applies migrations at application startup. jOOQ generation currently runs
 before compilation and requires the database to be running **and already migrated**.
 For a fresh database or new migrations, use IntelliJ's Flyway migrate action before
 compiling. Generated Kotlin code belongs under `build/`, not in Git.
+Gradle code generation is a separate process: it uses `SPRING_DATASOURCE_*` overrides
+and `POSTGRES_PORT` for its local URL, not Spring's runtime YAML loader.
 
 ## Device sign-in API
 
@@ -74,7 +96,8 @@ Sign-in endpoints admit anonymous sessions only; log out before changing account
 
 The application session uses Spring Session JDBC. Its HttpOnly, SameSite=Lax cookie
 is persistent; the default lifetime/inactivity timeout is seven days, configurable
-with `APP_SESSION_TIMEOUT`. After session expiry or logout, authorizing the same
+with `SPRING_SESSION_TIMEOUT`. The cookie max age references that same setting.
+After session expiry or logout, authorizing the same
 Real-Debrid account signs in to the same local user. Merely closing and reopening
 an app does not disconnect Real-Debrid.
 
@@ -109,6 +132,14 @@ of upstream token validity; refresh and provider health checks are later slices.
 The encryption uses Spring Security's AES-256-GCM implementation with random IVs.
 Secrets never appear in API responses or application principals. Keep transport,
 logs, database backups, and the encryption key appropriately protected.
+
+The login service owns provider exchange and database checkpoints. Its controller
+handles HTTP results and the session-bound attempt ID. A focused security adapter
+establishes the session using Spring's session-authentication strategy and context
+repository. Controllers receive a typed principal containing local user/account IDs;
+account admission is enforced by one policy during login and subsequent requests.
+Sessions created before this typed-principal change must sign in again. Saved
+connections remain intact. No custom servlet filter or password-based login is added.
 
 ## Other environments
 

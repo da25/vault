@@ -4,6 +4,8 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpStatus
 import org.springframework.security.authorization.AuthenticatedAuthorizationManager
+import org.springframework.security.authorization.AuthorizationDecision
+import org.springframework.security.authorization.AuthorizationManager
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.web.SecurityFilterChain
@@ -18,7 +20,7 @@ import org.springframework.security.web.csrf.CsrfAuthenticationStrategy
 import org.springframework.security.web.csrf.CsrfTokenRepository
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository
 import org.springframework.security.web.savedrequest.NullRequestCache
-import vault.medialibrary.realdebrid.RealDebridSettings
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -33,16 +35,19 @@ class SecurityConfiguration {
         CompositeSessionAuthenticationStrategy(listOf(ChangeSessionIdAuthenticationStrategy(), CsrfAuthenticationStrategy(csrf)))
 
     @Bean
-    fun securityFilterChain(http: HttpSecurity, contexts: SecurityContextRepository, tokens: CsrfTokenRepository, settings: RealDebridSettings): SecurityFilterChain {
-        val allowed = settings.allowedAccountIds.map { "REAL_DEBRID_$it" }.toTypedArray()
+    fun securityFilterChain(http: HttpSecurity, contexts: SecurityContextRepository, tokens: CsrfTokenRepository, access: AccountAccessPolicy): SecurityFilterChain {
+        val allowedAccount = AuthorizationManager<RequestAuthorizationContext> { authentication, _ ->
+            val current = authentication.get()
+            val principal = current?.principal as? AppPrincipal
+            AuthorizationDecision(current?.isAuthenticated == true && principal != null && access.allows(principal.accountId))
+        }
         http {
             authorizeHttpRequests {
                 authorize("/error", permitAll)
                 authorize("/actuator/health", permitAll)
                 authorize("/api/auth/csrf", permitAll)
                 authorize("/api/auth/real-debrid/**", AuthenticatedAuthorizationManager.anonymous())
-                if (allowed.isEmpty()) authorize(anyRequest, denyAll)
-                else authorize(anyRequest, hasAnyAuthority(*allowed))
+                authorize(anyRequest, allowedAccount)
             }
             csrf { csrfTokenRepository = tokens }
             securityContext { securityContextRepository = contexts }

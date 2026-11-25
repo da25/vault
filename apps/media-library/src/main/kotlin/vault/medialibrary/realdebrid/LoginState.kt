@@ -17,7 +17,7 @@ class LoginState(
 @Component
 class LoginStateCodec(settings: RealDebridSettings, private val json: JsonMapper) {
     private val encryptor = encryptionKey(settings.encryptionKey).let { key ->
-        require(key.size == 32) { "CONNECTION_ENCRYPTION_KEY must be a base64-encoded 32-byte key" }
+        require(key.size == 32) { "app.real-debrid.encryption-key must be a base64-encoded 32-byte key" }
         AesGcmBytesEncryptor.withSecretKey(SecretKeySpec(key, "AES")).build()
     }
 
@@ -27,6 +27,6 @@ class LoginStateCodec(settings: RealDebridSettings, private val json: JsonMapper
     private fun encryptionKey(value: String): ByteArray = try {
         Base64.getDecoder().decode(value)
     } catch (_: IllegalArgumentException) {
-        throw IllegalArgumentException("CONNECTION_ENCRYPTION_KEY must be a base64-encoded 32-byte key")
+        throw IllegalArgumentException("app.real-debrid.encryption-key must be a base64-encoded 32-byte key")
     }
 }

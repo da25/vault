@@ -1,6 +1,6 @@
 spring:
   config:
-    import: optional:file:./.local/application-secrets.properties
+    import: optional:file:./.local/application-secrets.yaml
   datasource:
     url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:64345}/mydatabase
     username: myuser

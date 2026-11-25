@@ -66,7 +66,7 @@ jooq {
 		jdbc {
 			driver = "org.postgresql.Driver"
 			url = providers.environmentVariable("SPRING_DATASOURCE_URL")
-				.getOrElse("jdbc:postgresql://127.0.0.1:64345/mydatabase")
+				.getOrElse("jdbc:postgresql://127.0.0.1:${providers.environmentVariable("POSTGRES_PORT").getOrElse("64345")}/mydatabase")
 			user = providers.environmentVariable("SPRING_DATASOURCE_USERNAME")
 				.getOrElse("myuser")
 			password = providers.environmentVariable("SPRING_DATASOURCE_PASSWORD")
