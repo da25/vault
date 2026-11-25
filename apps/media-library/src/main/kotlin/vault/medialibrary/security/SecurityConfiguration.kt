@@ -9,6 +9,7 @@ import org.springframework.security.authorization.AuthorizationManager
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext
 import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy
@@ -20,7 +21,6 @@ import org.springframework.security.web.csrf.CsrfAuthenticationStrategy
 import org.springframework.security.web.csrf.CsrfTokenRepository
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository
 import org.springframework.security.web.savedrequest.NullRequestCache
-import org.springframework.security.web.access.intercept.RequestAuthorizationContext
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -32,14 +32,23 @@ class SecurityConfiguration {
 
     @Bean
     fun sessionAuthenticationStrategy(csrf: CsrfTokenRepository): SessionAuthenticationStrategy =
-        CompositeSessionAuthenticationStrategy(listOf(ChangeSessionIdAuthenticationStrategy(), CsrfAuthenticationStrategy(csrf)))
+        CompositeSessionAuthenticationStrategy(
+            listOf(ChangeSessionIdAuthenticationStrategy(), CsrfAuthenticationStrategy(csrf)),
+        )
 
     @Bean
-    fun securityFilterChain(http: HttpSecurity, contexts: SecurityContextRepository, tokens: CsrfTokenRepository, access: AccountAccessPolicy): SecurityFilterChain {
+    fun securityFilterChain(
+        http: HttpSecurity,
+        contexts: SecurityContextRepository,
+        tokens: CsrfTokenRepository,
+        access: AccountAccessPolicy,
+    ): SecurityFilterChain {
         val allowedAccount = AuthorizationManager<RequestAuthorizationContext> { authentication, _ ->
             val current = authentication.get()
             val principal = current?.principal as? AppPrincipal
-            AuthorizationDecision(current?.isAuthenticated == true && principal != null && access.allows(principal.accountId))
+            AuthorizationDecision(
+                current?.isAuthenticated == true && principal != null && access.allows(principal.accountId),
+            )
         }
         http {
             authorizeHttpRequests {

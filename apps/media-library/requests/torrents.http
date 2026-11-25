@@ -1,0 +1,27 @@
+# Run after device-login.http. These requests use the existing authenticated SESSION cookie.
+@base = http://localhost:8080
+
+### Select one of the signed-in user's saved connections
+GET {{base}}/api/connections
+
+> {%
+    client.test("A saved connection is available", function () {
+        client.assert(response.status === 200, "Sign in first using device-login.http");
+        client.assert(Array.isArray(response.body) && response.body.length > 0, "No saved connection");
+        client.global.set("connection_id", response.body[0].id);
+    });
+%}
+
+### Read one bounded page; this does not start a sync or save torrent inventory
+GET {{base}}/api/connections/{{connection_id}}/torrents?page=1&limit=100
+
+> {%
+    client.test("Torrent page is returned without private links", function () {
+        client.assert(response.status === 200, "Expected 200; inspect ProblemDetail on failure");
+        client.assert(Array.isArray(response.body.entries), "Expected entries");
+        client.assert(response.body.entries.length <= 100, "Response exceeded the requested limit");
+        for (const entry of response.body.entries) {
+            client.assert(!("links" in entry), "Private links must not be exposed");
+        }
+    });
+%}

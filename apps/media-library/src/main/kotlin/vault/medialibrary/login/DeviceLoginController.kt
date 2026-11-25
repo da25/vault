@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid
+package vault.medialibrary.login
 
 import jakarta.servlet.http.HttpSession
 import org.springframework.http.ResponseEntity
@@ -38,9 +38,13 @@ class DeviceLoginController(private val login: DeviceLoginService, private val s
     fun complete(
         @SessionAttribute(name = ATTEMPT, required = false) attemptId: UUID?,
         session: HttpSession,
-        exchange: ServletWebRequest
+        exchange: ServletWebRequest,
     ): ResponseEntity<AppUser> = when (val result = login.complete(attemptId)) {
-        is LoginCompletion.Pending -> ResponseEntity.accepted().header("Retry-After", result.retryAfter.toString()).build()
+        is LoginCompletion.Pending -> ResponseEntity.accepted().header(
+            "Retry-After",
+            result.retryAfter.toString(),
+        ).build()
+
         is LoginCompletion.SignedIn -> {
             signIn.establish(result.principal, exchange)
             session.removeAttribute(ATTEMPT)

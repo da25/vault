@@ -4,78 +4,36 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
-import vault.medialibrary.realdebrid.DeviceLoginService
-import jakarta.servlet.http.Cookie
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.context.annotation.Import
-import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.MvcResult
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import org.testcontainers.postgresql.PostgreSQLContainer
-import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.realdebrid.ConnectionCredentials
-import vault.medialibrary.realdebrid.DeviceLoginRepository
-import vault.medialibrary.realdebrid.LoginStateCodec
-import vault.medialibrary.realdebrid.RealDebridSettings
-import vault.medialibrary.realdebrid.AwaitingApproval
-import vault.medialibrary.realdebrid.Approved
-import vault.medialibrary.realdebrid.Authorized
-import vault.medialibrary.realdebrid.DeviceCredentials
-import vault.medialibrary.realdebrid.RealDebridUser
-import vault.medialibrary.realdebrid.Tokens
-import vault.medialibrary.realdebrid.LoginConflict
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
+import vault.medialibrary.credentials.ConnectionCredentials
+import vault.medialibrary.credentials.CredentialCodec
+import vault.medialibrary.credentials.CredentialSettings
+import vault.medialibrary.login.Approved
+import vault.medialibrary.login.Authorized
+import vault.medialibrary.login.AwaitingApproval
+import vault.medialibrary.login.DeviceLoginService
+import vault.medialibrary.login.LoginConflict
+import vault.medialibrary.provider.realdebrid.DeviceCredentials
+import vault.medialibrary.provider.realdebrid.RealDebridUser
+import vault.medialibrary.provider.realdebrid.Tokens
 import java.util.UUID
 import java.util.concurrent.Executors
-import kotlin.test.*
+import kotlin.test.assertContains
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-@Import(TestcontainersConfiguration::class)
-@SpringBootTest(properties = [
-    "spring.docker.compose.enabled=false", "server.servlet.session.cookie.secure=false",
-    "app.real-debrid.allowed-account-ids=42,84", "app.real-debrid.client-id=public-test-client",
-    "app.real-debrid.login-lease=37s",
-    "app.real-debrid.encryption-key=test-encryption-key"
-])
-@ActiveProfiles("test")
-@AutoConfigureMockMvc
-class MediaLibraryApplicationTests {
-    @Autowired lateinit var mvc: MockMvc
-    @Autowired lateinit var jdbc: JdbcTemplate
-    @Autowired lateinit var attempts: DeviceLoginRepository
-    @Autowired lateinit var codec: LoginStateCodec
-    @Autowired lateinit var json: JsonMapper
-    @Autowired lateinit var postgres: PostgreSQLContainer
-    @Autowired lateinit var settings: RealDebridSettings
-
-    @BeforeEach
-    fun resetDisposableDatabase() {
-        jdbc.execute("TRUNCATE app_user, debrid_login, spring_session CASCADE")
-        provider.userFailure = false
-        provider.invalidVerificationUrl = false
-        provider.redirectDeviceStart = false
-        provider.redirectCalls.set(0)
-        provider.credentialsCalls.set(0)
-        provider.tokenCalls.set(0)
-    }
-
+internal class DeviceLoginTests : ApplicationIntegrationTest() {
     @Test
     fun `only health and CSRF bootstrap are public`() {
         assertEquals(200, mvc.perform(get("/actuator/health")).andReturn().response.status)
@@ -90,10 +48,7 @@ class MediaLibraryApplicationTests {
     fun `invalid encryption keys explain the required configuration without exposing the value`() {
         for (key in listOf("\${CONNECTION_ENCRYPTION_KEY}", "AA==")) {
             val error = assertFailsWith<IllegalArgumentException> {
-                LoginStateCodec(RealDebridSettings(
-                    clientId = settings.clientId, encryptionKey = key, oauthUrl = settings.oauthUrl,
-                    restUrl = settings.restUrl, loginLease = settings.loginLease
-                ), json)
+                CredentialCodec(CredentialSettings(encryptionKey = key), json)
             }
             assertEquals("app.real-debrid.encryption-key must be a base64-encoded 32-byte key", error.message)
             assertFalse(error.message!!.contains(key))
@@ -124,8 +79,23 @@ class MediaLibraryApplicationTests {
         assertTrue(credentials.tokens.refreshToken.startsWith("refresh-"))
         assertNotNull(credentials.expiresAt)
         assertEquals(7, jdbc.queryForObject("SELECT id FROM debrid_connection", UUID::class.java)!!.version())
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM debrid_login WHERE state IS NOT NULL", Int::class.java))
-        assertEquals(403, browser.request(post("/logout").header("X-CSRF-TOKEN", requireNotNull(oldCsrf)), csrf = false).response.status)
+        assertEquals(
+            0,
+            jdbc.queryForObject(
+                "SELECT count(*) FROM debrid_login WHERE state IS NOT NULL",
+                Int::class.java,
+            ),
+        )
+        assertEquals(
+            403,
+            browser.request(
+                post("/logout").header(
+                    "X-CSRF-TOKEN",
+                    requireNotNull(oldCsrf),
+                ),
+                csrf = false,
+            ).response.status,
+        )
         browser.csrf()
         assertEquals(204, browser.request(post("/logout")).response.status)
         assertEquals(401, browser.request(get("/api/me")).response.status)
@@ -145,7 +115,7 @@ class MediaLibraryApplicationTests {
         val cipher = jdbc.queryForObject("SELECT state FROM debrid_login", ByteArray::class.java)!!
         cipher[cipher.lastIndex] = (cipher.last().toInt() xor 1).toByte()
         assertFailsWith<IllegalStateException> {
-            codec.decode(cipher, vault.medialibrary.realdebrid.LoginState::class.java)
+            codec.decode(cipher, vault.medialibrary.login.LoginState::class.java)
         }
     }
 
@@ -241,14 +211,27 @@ class MediaLibraryApplicationTests {
             assertEquals(1, claims.size)
         }
         val old = attempts.find(id)!!
-        assertEquals(settings.loginLease.toMillis() - old.interval * 1000L, jdbc.queryForObject(
-            "SELECT (EXTRACT(EPOCH FROM lease_until - next_poll_at) * 1000)::bigint FROM debrid_login WHERE id = ?",
-            Long::class.java, id
-        ))
-        jdbc.execute("UPDATE debrid_login SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second', next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'")
+        assertEquals(
+            settings.loginLease.toMillis() - old.interval * 1000L,
+            jdbc.queryForObject(
+                """
+            SELECT (EXTRACT(EPOCH FROM lease_until - next_poll_at) * 1000)::bigint
+            FROM debrid_login WHERE id = ?
+            """,
+                Long::class.java,
+                id,
+            ),
+        )
+        jdbc.execute(
+            """
+            UPDATE debrid_login
+            SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second',
+                next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'
+        """,
+        )
         val current = assertNotNull(attempts.claim(id))
         assertNotEquals(old.leaseId, current.leaseId)
-        val state = codec.decode(old.state!!, vault.medialibrary.realdebrid.LoginState::class.java)
+        val state = codec.decode(old.state!!, vault.medialibrary.login.LoginState::class.java)
         assertFailsWith<LoginConflict> { attempts.checkpoint(old, state) }
         attempts.release(old)
         assertEquals(current.leaseId, attempts.find(id)!!.leaseId)
@@ -258,16 +241,16 @@ class MediaLibraryApplicationTests {
     fun `all persisted stages round trip with stable names and old attempts expire clearly`() {
         Browser().start()
         val id = jdbc.queryForObject("SELECT id FROM debrid_login", UUID::class.java)!!
-        val waiting = codec.loginState(attempts.find(id)!!.state!!) as AwaitingApproval
+        val waiting = loginStates.decode(attempts.find(id)!!.state!!) as AwaitingApproval
         val credentials = DeviceCredentials("synthetic-client", "synthetic-secret")
         val tokens = Tokens("synthetic-access", "synthetic-refresh", 3600, "Bearer")
         val expiry = java.time.Instant.now().plusSeconds(3600)
         for ((state, stage) in listOf(
             waiting to "awaiting_approval",
             Approved(waiting.device, credentials) to "approved",
-            Authorized(waiting.device, credentials, tokens, expiry) to "authorized"
+            Authorized(waiting.device, credentials, tokens, expiry) to "authorized",
         )) {
-            val restored = codec.loginState(codec.encode(state))
+            val restored = loginStates.decode(codec.encode(state))
             assertEquals(stage, json.readTree(json.writeValueAsBytes(restored))["stage"].asString())
             assertEquals(state.javaClass, restored.javaClass)
             assertEquals(waiting.device.deviceCode, restored.device.deviceCode)
@@ -294,9 +277,18 @@ class MediaLibraryApplicationTests {
         ready()
         val id = jdbc.queryForObject("SELECT id FROM debrid_login WHERE user_id IS NULL", UUID::class.java)!!
         val stale = attempts.claim(id)!!
-        val waiting = codec.loginState(stale.state!!) as AwaitingApproval
-        val state = Authorized(waiting.device, DeviceCredentials("replacement", "replacement-secret"),
-            Tokens("replacement-access", "replacement-refresh", 3600, "Bearer"), java.time.Instant.now().plusSeconds(3600))
+        val waiting = loginStates.decode(stale.state!!) as AwaitingApproval
+        val state = Authorized(
+            waiting.device,
+            DeviceCredentials("replacement", "replacement-secret"),
+            Tokens(
+                "replacement-access",
+                "replacement-refresh",
+                3600,
+                "Bearer",
+            ),
+            java.time.Instant.now().plusSeconds(3600),
+        )
         jdbc.update("UPDATE debrid_login SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?", id)
         for (accountId in listOf(42L, 84L)) {
             assertFailsWith<LoginConflict> {
@@ -304,7 +296,13 @@ class MediaLibraryApplicationTests {
             }
             assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM app_user", Int::class.java))
             assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM debrid_connection", Int::class.java))
-            assertContentEquals(original, jdbc.queryForObject("SELECT credentials FROM debrid_connection", ByteArray::class.java))
+            assertContentEquals(
+                original,
+                jdbc.queryForObject(
+                    "SELECT credentials FROM debrid_connection",
+                    ByteArray::class.java,
+                ),
+            )
             assertNull(attempts.find(id)!!.userId)
         }
     }
@@ -333,8 +331,10 @@ class MediaLibraryApplicationTests {
             assertEquals(1, events.count { it.message == "Device token checkpoint saved" })
             assertTrue(events.all { event -> event.keyValuePairs.any { it.key == "attemptId" } })
             val output = events.joinToString { "${it.formattedMessage} ${it.keyValuePairs}" }
-            for (secret in listOf(code, "device-", "client-", "secret-", "access-", "refresh-",
-                "PRIVATE_UPSTREAM_BODY", "user-42@example.test", "Bearer", browser.cookie!!.value)) {
+            for (secret in listOf(
+                code, "device-", "client-", "secret-", "access-", "refresh-",
+                "PRIVATE_UPSTREAM_BODY", "user-42@example.test", "Bearer", browser.cookie!!.value,
+            )) {
                 assertFalse(output.contains(secret), "Sensitive value leaked into login events")
             }
             assertTrue(events.all { it.throwableProxy == null })
@@ -368,110 +368,5 @@ class MediaLibraryApplicationTests {
         val firstId = json.readTree(first.request(get("/api/me")).response.contentAsString)["id"].asString()
         val secondId = json.readTree(second.request(get("/api/me")).response.contentAsString)["id"].asString()
         assertNotEquals(firstId, secondId)
-    }
-
-    @Test
-    fun `connection summaries are scoped to the signed-in user and never include credentials`() {
-        val first = Browser()
-        val second = Browser()
-        assertEquals(200, first.login(42).response.status)
-        assertEquals(200, second.login(84).response.status)
-
-        for ((browser, accountId) in listOf(first to 42L, second to 84L)) {
-            val connectionId = jdbc.queryForObject(
-                "SELECT id FROM debrid_connection WHERE account_id = ?", UUID::class.java, accountId
-            )!!
-            val result = browser.request(get("/api/connections"))
-            assertEquals(200, result.response.status)
-            assertEquals(
-                json.readTree("""[{"id":"$connectionId","accountId":$accountId,"provider":"real_debrid"}]"""),
-                json.readTree(result.response.contentAsString)
-            )
-        }
-    }
-
-    @Test
-    fun `caller cannot select another users connections through a query parameter`() {
-        val owner = Browser()
-        val stranger = Browser()
-        assertEquals(200, owner.login(42).response.status)
-        val otherLogin = stranger.login(84)
-        assertEquals(200, otherLogin.response.status)
-        val otherUserId = json.readTree(otherLogin.response.contentAsString)["id"].asString()
-        val own = owner.request(get("/api/connections"))
-        val attempted = owner.request(get("/api/connections").param("userId", otherUserId))
-        assertEquals(200, attempted.response.status)
-        assertEquals(json.readTree(own.response.contentAsString), json.readTree(attempted.response.contentAsString))
-    }
-
-    @Test
-    fun `pending approval and authenticated sessions survive restart and policy changes apply`() {
-        val browser = Browser()
-        val start = browser.start()
-        val code = json.readTree(start.response.contentAsString)["userCode"].asString()
-        provider.approve(code)
-        ready()
-        val client = HttpClient.newHttpClient()
-        val arguments = arrayOf(
-            "--server.port=0", "--spring.docker.compose.enabled=false",
-            "--spring.datasource.url=${postgres.jdbcUrl}", "--spring.datasource.username=${postgres.username}",
-            "--spring.datasource.password=${postgres.password}", "--server.servlet.session.cookie.secure=false",
-            "--app.real-debrid.oauth-url=${provider.base}/oauth/", "--app.real-debrid.rest-url=${provider.base}/rest/",
-            "--app.real-debrid.client-id=public-test-client",
-            "--app.real-debrid.encryption-key=test-encryption-key", "--logging.level.root=WARN"
-        )
-        var cookie = browser.cookie!!.value
-        var userId: String? = null
-        for ((index, allowed) in listOf("42", "42", "84").withIndex()) {
-            SpringApplicationBuilder(MediaLibraryApplication::class.java).profiles("test")
-                .run(*arguments, "--app.real-debrid.allowed-account-ids=$allowed").use { application ->
-                    val port = application.environment.getRequiredProperty("local.server.port")
-                    val uri = "http://127.0.0.1:$port"
-                    val builder = HttpRequest.newBuilder(URI(uri + if (index == 0) "/api/auth/real-debrid/complete" else "/api/me"))
-                        .header("Cookie", "SESSION=$cookie")
-                    if (index == 0) builder.header("X-CSRF-TOKEN", browser.token!!).POST(HttpRequest.BodyPublishers.noBody()) else builder.GET()
-                    val result = client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
-                    assertEquals(if (index == 2) 403 else 200, result.statusCode(), result.body())
-                    if (index == 0) {
-                        userId = json.readTree(result.body())["id"].asString()
-                        cookie = result.headers().allValues("set-cookie").single { it.startsWith("SESSION=") }
-                            .substringAfter("SESSION=").substringBefore(';')
-                    } else if (index == 1) assertContains(result.body(), userId!!)
-                }
-        }
-    }
-
-    private fun ready() = jdbc.execute("UPDATE debrid_login SET next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'")
-
-    private inner class Browser {
-        var cookie: Cookie? = null
-        var token: String? = null
-        fun csrf(): MvcResult = request(get("/api/auth/csrf"), csrf = false).also {
-            token = json.readTree(it.response.contentAsString)["token"].asString()
-        }
-        fun start(): MvcResult { csrf(); return request(post("/api/auth/real-debrid/start")) }
-        fun complete(): MvcResult = request(post("/api/auth/real-debrid/complete"))
-        fun login(id: Long = 42): MvcResult {
-            val result = start()
-            provider.approve(json.readTree(result.response.contentAsString)["userCode"].asString(), id)
-            ready()
-            return complete()
-        }
-        fun request(builder: MockHttpServletRequestBuilder, csrf: Boolean = true): MvcResult {
-            cookie?.let { builder.cookie(it) }
-            if (csrf) token?.let { builder.header("X-CSRF-TOKEN", it) }
-            return mvc.perform(builder).andReturn().also { it.response.getCookie("SESSION")?.let { value -> cookie = value } }
-        }
-    }
-
-    companion object {
-        private val provider = TestRealDebrid()
-        @JvmStatic @DynamicPropertySource
-        fun properties(registry: DynamicPropertyRegistry) {
-            registry.add("app.real-debrid.oauth-url") { "${provider.base}/oauth/" }
-            registry.add("app.real-debrid.rest-url") { "${provider.base}/rest/" }
-        }
-        @JvmStatic @AfterAll
-        fun stopProvider() = provider.server.stop(0)
     }
 }

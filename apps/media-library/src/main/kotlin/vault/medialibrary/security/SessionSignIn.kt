@@ -12,14 +12,18 @@ import org.springframework.web.context.request.ServletWebRequest
 @Component
 class SessionSignIn(
     private val contexts: SecurityContextRepository,
-    private val sessions: SessionAuthenticationStrategy
+    private val sessions: SessionAuthenticationStrategy,
 ) {
     private val holder = SecurityContextHolder.getContextHolderStrategy()
 
     fun establish(principal: AppPrincipal, exchange: ServletWebRequest) {
         val request = exchange.request
         val response = requireNotNull(exchange.response)
-        val authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, AuthorityUtils.NO_AUTHORITIES)
+        val authentication = UsernamePasswordAuthenticationToken.authenticated(
+            principal,
+            null,
+            AuthorityUtils.NO_AUTHORITIES,
+        )
         sessions.onAuthentication(authentication, request, response)
         val context = holder.createEmptyContext().apply { this.authentication = authentication }
         holder.context = context

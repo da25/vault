@@ -11,6 +11,9 @@ spring:
       connect-timeout: 5s
       read-timeout: 10s
       redirects: dont-follow
+    serviceclient:
+      realdebrid:
+        base-url: https://api.real-debrid.com/rest/1.0/
   flyway:
     locations: classpath:db/migration
   docker:
@@ -36,12 +39,17 @@ app:
     # Public client ID explicitly published by Real-Debrid for open-source apps.
     client-id: X245A4XAIBGVM
     oauth-url: https://api.real-debrid.com/oauth/v2/
-    rest-url: https://api.real-debrid.com/rest/1.0/
     allowed-account-ids: []
     login-lease: 60s
+    refresh-lease: 60s
 
 # Boot provides structured JSON directly; no additional logging encoder is needed.
 logging:
+  group:
+    debrid:
+      - vault.medialibrary.login
+      - vault.medialibrary.connection
+      - vault.medialibrary.provider.realdebrid
   structured:
     format:
       console: logstash

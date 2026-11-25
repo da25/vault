@@ -2,10 +2,9 @@ package vault.medialibrary.security
 
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Component
-import vault.medialibrary.realdebrid.RealDebridSettings
 
 @Component
-class AccountAccessPolicy(private val settings: RealDebridSettings) {
+class AccountAccessPolicy(private val settings: AccountAccessSettings) {
     fun allows(accountId: Long): Boolean = accountId in settings.allowedAccountIds
 
     fun requireAllowed(accountId: Long) {

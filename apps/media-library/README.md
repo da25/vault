@@ -48,8 +48,13 @@ Shared runtime defaults live in `src/main/resources/application.yaml`; local
 datasource, Compose, and cookie overrides live in `application-local.yaml`.
 `spring.http.clients` controls outbound connect/read timeouts and redirects through
 Boot's configured `RestClient.Builder`. `app.real-debrid.login-lease` controls the
-database polling lease as a duration, for example `60s`. Provider URLs and the public
+database polling lease as a duration, for example `60s`. The OAuth URL and public
 client ID are configured in YAML and bound through validated configuration properties.
+Ordinary REST calls use Spring's declarative `RealDebridApi`, registered through
+`@ImportHttpServices`. Its base URL is `spring.http.serviceclient.realdebrid.base-url`
+(environment override: `SPRING_HTTP_SERVICECLIENT_REALDEBRID_BASEURL`), replacing
+`app.real-debrid.rest-url`. The client group inherits the global timeouts and redirect
+policy. OAuth's special pending-approval response remains explicit in `RealDebridClient`.
 
 ## Build and database setup
 
@@ -120,6 +125,46 @@ References: [official jOOQ Gradle plugin](https://www.jooq.org/doc/latest/manual
 [jOOQ migration task ordering](https://www.jooq.org/doc/latest/manual/code-generation/codegen-execution/codegen-gradle/codegen-gradle-data-change-management/),
 [Flyway Gradle plugin](https://documentation.red-gate.com/fd/gradle-task-277579364.html).
 
+## Code boundaries
+
+- `provider.realdebrid` owns provider HTTP contracts, wire models, response validation and
+  authorization failure classification. Services call named authorize/refresh operations and
+  handle typed provider failures instead of interpreting HTTP codes or grant parameters.
+  It does not depend on login, connection orchestration, encryption, controllers or persistence.
+- `login` owns device-login state and orchestration; `connection` owns saved-connection access
+  and refresh. `credentials` owns shared encrypted JSON and the persisted credential shape.
+- `security` owns session admission; `identity` owns local identities; `web` translates feature
+  and provider failures into HTTP ProblemDetails. Root application configuration wires the clients.
+
+Configuration types live with their consumers. Existing `app.real-debrid.*` keys are retained,
+including the encryption key and allowlist, so local files and environment overrides stay valid.
+The provider settings bind only the public client ID and OAuth URL. Credentials, admission,
+login leases and refresh leases have separate settings. Spring's property scanning registers them.
+
+Test-only ArchUnit rules enforce acyclic feature packages and the provider's outbound boundary.
+No runtime module framework or extra gateway interface is introduced. Integration tests are grouped
+into login, connection and session-persistence suites sharing one cached Spring context and
+Spring-managed test resources. Provider calls still cross the synthetic HTTP boundary.
+
+## Developer workflow
+
+Formatting uses Spotless with ktlint's IntelliJ style: four-space Kotlin indentation,
+120 columns, LF line endings and explicit imports. `.editorconfig` supplies shared
+IDE settings; YAML keeps two-space indentation. Only this backend's Kotlin source and
+Gradle scripts are formatted; generated sources and legacy applications are excluded.
+
+```sh
+./gradlew spotlessApply  # Format source and Gradle scripts; no database needed
+./gradlew spotlessCheck  # Check formatting; also included in ./gradlew check/build
+```
+
+Run these same tasks from IntelliJ's Gradle tool window. IntelliJ reads `.editorconfig`
+automatically; ktlint remains the authoritative check because its full rules are not
+identical to the IDE formatter. No IDE plugin or settings change is required to run
+these commands. DevTools, Compose support and the existing HTTP request walkthroughs
+remain available. Integration tests continue to use disposable PostgreSQL and a synthetic
+provider; batch checks after a coherent change rather than restarting after each edit.
+
 ## Device sign-in API
 
 This is a backend slice. The existing React app is not wired to these endpoints yet.
@@ -156,6 +201,46 @@ After session expiry or logout, authorizing the same
 Real-Debrid account signs in to the same local user. Merely closing and reopening
 an app does not disconnect Real-Debrid.
 
+## Read a saved connection's torrents
+
+`GET /api/connections/{id}/torrents?page=1&limit=100` reads exactly one page from
+Real-Debrid using the authenticated user's saved connection. Try `requests/torrents.http`
+after signing in. `page` starts at 1; `limit` is 1–5000 (default 100). The response contains
+`entries` and an optional `totalCount` from `X-Total-Count`. That count does not guarantee
+a stable snapshot across pages. An empty page is returned as an empty `entries` array.
+
+Entries retain the provider's ID, original filename, hash, byte size, host, progress,
+status, added timestamp, and optional ended timestamp. Private download links, OAuth
+credentials and tokens are excluded. Unknown/other-user connection IDs return the same
+404 before credentials are decoded or any provider call is made. Invalid pagination
+returns 400; anonymous callers receive 401.
+
+This is a read-only inventory preview: it does not save torrents, perform a full scan,
+delete rows, classify media, invoke an LLM, or start Temporal. The later sync will enforce
+the downloaded-only invariant before writing inventory; this preview shows provider status.
+
+Expired access tokens are refreshed before the read. A provider 401 on an apparently valid
+token permits one refresh and one repeat of the read; there is no unbounded retry loop.
+Real-Debrid's documented refresh uses its device grant with the refresh token in `code`.
+Rotated access/refresh tokens and expiry are saved encrypted before the torrent request.
+
+Refresh is serialized through expiring PostgreSQL lease columns on `debrid_connection`.
+A lease ID fences expired workers; a ciphertext comparison also prevents an older refresh
+from overwriting credentials saved by a concurrent sign-in. Provider calls happen outside
+transactions. `app.real-debrid.refresh-lease` defaults to `60s`; keep it longer than the
+configured HTTP request timeouts. A worker dying releases its claim through lease expiry.
+
+A concurrent refresh or stale save returns 409 with `Retry-After: 1` and ProblemDetail type
+`urn:media-library:connection-busy`. Rejected refresh credentials or a second resource 401
+return 409 with type `urn:media-library:connection-reauthorization-required`; sign in again.
+Temporary provider failures and malformed responses return sanitized 502 responses. Failed
+refreshes preserve saved credentials and release the caller's lease. A crash after the
+provider rotates a refresh token but before our database saves it can require reapproval;
+the remote exchange and our commit cannot be made atomic. No persistent retry schedule is added.
+
+Provider contract: [Real-Debrid API](https://api.real-debrid.com/) (GET `/torrents` and
+"Get a new access token from a refresh token"). Tests use the synthetic provider only.
+
 ## Persistence and failure behavior
 
 `GET /api/connections` returns only the signed-in user's saved connections, with
@@ -164,7 +249,7 @@ an app does not disconnect Real-Debrid.
 credentials, or exposing tokens. Ownership comes from the authenticated session;
 clients cannot select another user. Anonymous requests receive 401. Try it after
 sign-in with `requests/connections.http`. A saved connection is not a live check
-of upstream token validity; refresh and provider health checks are later slices.
+of upstream token validity; the torrent-page endpoint refreshes credentials when needed.
 
 - PostgreSQL generates local entity IDs as UUIDv7. Spring Session retains its own
   native framework schema/IDs.
@@ -220,14 +305,18 @@ accounts. Docker is required for tests; compilation also requires the developmen
 database described above.
 
 `/media` remains an authenticated database demonstration, not a user-owned library.
-React integration, private media ownership, inventory sync, playback, and automatic
-refresh of saved credentials during provider operations are subsequent slices.
+React integration, private media ownership, inventory sync and playback are subsequent slices.
 
 ## Application logs
 
+Application code uses `kotlin-logging` with file-level `KotlinLogging.logger {}`
+loggers, lazy logging blocks and structured `payload` fields. SLF4J and Boot's Logback
+backend remain underneath; no custom logging wrapper or compiler plugin is involved.
+Logback-specific inspection stays in logging tests only.
+
 Spring Boot writes structured JSON to the console. Device-login events include the
 attempt ID, checkpoints, completion duration and failure category. Ordinary deferred
-polls are DEBUG-level. Set `LOGGING_LEVEL_VAULT_MEDIALIBRARY_REALDEBRID=DEBUG` to see them.
+polls are DEBUG-level. Set `LOGGING_LEVEL_DEBRID=DEBUG` to see them.
 Codes, tokens, credentials, cookies, profiles and provider exception details are not
 logged. Keep framework HTTP/body/SQL-bind tracing disabled when using real accounts.
 To also retain rotating local logs, set `LOGGING_FILE_NAME` to an ignored/private path.

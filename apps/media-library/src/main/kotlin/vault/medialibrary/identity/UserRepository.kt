@@ -22,15 +22,14 @@ class UserRepository(private val dsl: DSLContext) {
         return AppUser(requireNotNull(id), email, displayName)
     }
 
-    fun find(id: java.util.UUID): AppUser? =
-        dsl.select(APP_USER.ID, APP_USER.EMAIL, APP_USER.DISPLAY_NAME)
-            .from(APP_USER)
-            .where(APP_USER.ID.eq(id))
-            .fetchOne { row ->
-                AppUser(
-                    id = requireNotNull(row[APP_USER.ID]),
-                    email = requireNotNull(row[APP_USER.EMAIL]),
-                    displayName = row[APP_USER.DISPLAY_NAME]
-                )
-            }
+    fun find(id: java.util.UUID): AppUser? = dsl.select(APP_USER.ID, APP_USER.EMAIL, APP_USER.DISPLAY_NAME)
+        .from(APP_USER)
+        .where(APP_USER.ID.eq(id))
+        .fetchOne { row ->
+            AppUser(
+                id = requireNotNull(row[APP_USER.ID]),
+                email = requireNotNull(row[APP_USER.EMAIL]),
+                displayName = row[APP_USER.DISPLAY_NAME],
+            )
+        }
 }
