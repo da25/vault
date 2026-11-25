@@ -51,19 +51,74 @@ Boot's configured `RestClient.Builder`. `app.real-debrid.login-lease` controls t
 database polling lease as a duration, for example `60s`. Provider URLs and the public
 client ID are configured in YAML and bound through validated configuration properties.
 
-From this directory:
+## Build and database setup
+
+From this directory, start the local development database before building:
 
 ```sh
 docker compose up -d --wait postgres
+./gradlew build
 ./gradlew bootRun
 ```
 
-Flyway applies migrations at application startup. jOOQ generation currently runs
-before compilation and requires the database to be running **and already migrated**.
-For a fresh database or new migrations, use IntelliJ's Flyway migrate action before
-compiling. Generated Kotlin code belongs under `build/`, not in Git.
-Gradle code generation is a separate process: it uses `SPRING_DATASOURCE_*` overrides
-and `POSTGRES_PORT` for its local URL, not Spring's runtime YAML loader.
+We use the **official jOOQ and Flyway Gradle plugins**. Compilation depends on
+`jooqCodegen`, which depends on `flywayMigrate`:
+
+```text
+Running development/build PostgreSQL → Flyway migrations → jOOQ generation → compilation
+```
+
+`./gradlew jooqCodegen` applies pending migrations to the configured build database,
+then generates Kotlin sources under `build/generated-sources/jooq`. A running PostgreSQL
+18 database is a developer prerequisite; it does not need to be manually migrated first.
+Gradle does not start or stop Docker. Spring Boot's Compose support starts local services
+when the application starts, but cannot start the database before the initial compilation.
+Generated sources remain uncommitted. Do not hand-edit them or edit applied migrations.
+
+By default, build tools use the same local database as `application-local.yaml`:
+`127.0.0.1:${POSTGRES_PORT:-64345}/mydatabase`, with public local development credentials
+`myuser` / `secret`. For a separate build database, set:
+
+| Environment variable | Purpose |
+|---|---|
+| `CODEGEN_JDBC_URL` | JDBC URL of the development/build database |
+| `CODEGEN_JDBC_USER` | Database username |
+| `CODEGEN_JDBC_PASSWORD` | Database password |
+
+These are build-tool settings, not Spring application properties. Gradle does not load
+Spring's YAML or private authentication configuration. `SPRING_DATASOURCE_*` selects the
+application's runtime database and deliberately does not redirect build migrations.
+Never point `CODEGEN_JDBC_*` at a production database. The PostgreSQL driver is managed
+by Spring Boot's BOM for both generation and runtime; there is no separate driver pin.
+The Flyway Gradle plugin version currently matches Boot's managed Flyway engine version;
+keep these aligned when upgrading. The jOOQ plugin and runtime versions should likewise
+remain aligned, including Flyway's PostgreSQL module on the Gradle plugin classpath.
+Flyway clean is disabled.
+
+This intentionally favors the official plugins and a documented database prerequisite
+over a custom Java generator or automatic disposable code-generation database. Testcontainers
+remains in integration tests. Migration files are generation inputs; Flyway checks the target
+database on each invocation, while unchanged generation inputs can reuse generated sources.
+Use `./gradlew jooqCodegen --rerun-tasks` if the build database was manually changed.
+
+The current Flyway plugin emits a Gradle API deprecation warning on Gradle 9.7.
+The build works on this version; revisit plugin compatibility before upgrading to Gradle 10.
+
+### Packaging, deployment, and upgrades
+
+A release build generates and compiles jOOQ classes against a controlled build database
+at the target migration version. The application jar contains the compiled classes and
+Flyway SQL migrations; it requires neither jOOQ generation nor Testcontainers at runtime.
+
+Currently, Spring Boot runs Flyway against the runtime datasource during startup, before
+the application is ready. A migration failure prevents startup. For upgrades, add new
+versioned migration files and preserve compatibility with any application versions that
+may overlap during deployment. A separate deployment migration job and restricted runtime
+database role can be introduced when we design deployment; they are not implemented here.
+
+References: [official jOOQ Gradle plugin](https://www.jooq.org/doc/latest/manual/code-generation/codegen-execution/codegen-gradle/),
+[jOOQ migration task ordering](https://www.jooq.org/doc/latest/manual/code-generation/codegen-execution/codegen-gradle/codegen-gradle-data-change-management/),
+[Flyway Gradle plugin](https://documentation.red-gate.com/fd/gradle-task-277579364.html).
 
 ## Device sign-in API
 
@@ -123,6 +178,8 @@ of upstream token validity; refresh and provider health checks are later slices.
 - Client credentials and issued tokens are checkpointed before the next provider
   call. A transient user-profile failure can retry without redeeming the code again.
   User/connection writes and the completion receipt commit atomically.
+  Pending state uses stable named stages; attempts from before that format change must
+  be canceled and restarted (410). Saved connection credentials are unchanged.
 - Provider calls happen outside database transactions. Expired attempt rows are
   removed when a new attempt is created; completed attempts erase their secret state.
 - A process dying after Real-Debrid issues a token but before PostgreSQL saves the
@@ -159,8 +216,18 @@ default; configure deployment routing deliberately.
 Tests use a synthetic loopback Real-Debrid service and disposable PostgreSQL. They
 exercise actual HTTP contracts, CSRF/session rotation, encrypted storage, allowlist
 checks, database leases, retries, logout, and restarts. They do not contact real
-accounts. Docker and the jOOQ generation prerequisite above still apply.
+accounts. Docker is required for tests; compilation also requires the development/build
+database described above.
 
 `/media` remains an authenticated database demonstration, not a user-owned library.
 React integration, private media ownership, inventory sync, playback, and automatic
 refresh of saved credentials during provider operations are subsequent slices.
+
+## Application logs
+
+Spring Boot writes structured JSON to the console. Device-login events include the
+attempt ID, checkpoints, completion duration and failure category. Ordinary deferred
+polls are DEBUG-level. Set `LOGGING_LEVEL_VAULT_MEDIALIBRARY_REALDEBRID=DEBUG` to see them.
+Codes, tokens, credentials, cookies, profiles and provider exception details are not
+logged. Keep framework HTTP/body/SQL-bind tracing disabled when using real accounts.
+To also retain rotating local logs, set `LOGGING_FILE_NAME` to an ignored/private path.

@@ -1,5 +1,12 @@
 package vault.medialibrary
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
+import vault.medialibrary.realdebrid.DeviceLoginService
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
@@ -25,6 +32,12 @@ import vault.medialibrary.realdebrid.ConnectionCredentials
 import vault.medialibrary.realdebrid.DeviceLoginRepository
 import vault.medialibrary.realdebrid.LoginStateCodec
 import vault.medialibrary.realdebrid.RealDebridSettings
+import vault.medialibrary.realdebrid.AwaitingApproval
+import vault.medialibrary.realdebrid.Approved
+import vault.medialibrary.realdebrid.Authorized
+import vault.medialibrary.realdebrid.DeviceCredentials
+import vault.medialibrary.realdebrid.RealDebridUser
+import vault.medialibrary.realdebrid.Tokens
 import vault.medialibrary.realdebrid.LoginConflict
 import java.net.URI
 import java.net.http.HttpClient
@@ -239,6 +252,111 @@ class MediaLibraryApplicationTests {
         assertFailsWith<LoginConflict> { attempts.checkpoint(old, state) }
         attempts.release(old)
         assertEquals(current.leaseId, attempts.find(id)!!.leaseId)
+    }
+
+    @Test
+    fun `all persisted stages round trip with stable names and old attempts expire clearly`() {
+        Browser().start()
+        val id = jdbc.queryForObject("SELECT id FROM debrid_login", UUID::class.java)!!
+        val waiting = codec.loginState(attempts.find(id)!!.state!!) as AwaitingApproval
+        val credentials = DeviceCredentials("synthetic-client", "synthetic-secret")
+        val tokens = Tokens("synthetic-access", "synthetic-refresh", 3600, "Bearer")
+        val expiry = java.time.Instant.now().plusSeconds(3600)
+        for ((state, stage) in listOf(
+            waiting to "awaiting_approval",
+            Approved(waiting.device, credentials) to "approved",
+            Authorized(waiting.device, credentials, tokens, expiry) to "authorized"
+        )) {
+            val restored = codec.loginState(codec.encode(state))
+            assertEquals(stage, json.readTree(json.writeValueAsBytes(restored))["stage"].asString())
+            assertEquals(state.javaClass, restored.javaClass)
+            assertEquals(waiting.device.deviceCode, restored.device.deviceCode)
+            if (restored is Authorized) {
+                assertEquals(tokens.accessToken, restored.tokens.accessToken)
+                assertEquals(expiry, restored.tokensExpireAt)
+            }
+        }
+        val browser = Browser()
+        browser.start()
+        val legacy = codec.encode(mapOf("device" to waiting.device))
+        jdbc.update("UPDATE debrid_login SET state = ?", legacy)
+        ready()
+        assertEquals(410, browser.complete().response.status)
+        assertEquals(0, provider.tokenCalls.get())
+    }
+
+    @Test
+    fun `stale completion rolls back both new identity and existing connection updates`() {
+        val existing = Browser()
+        assertEquals(200, existing.login(42).response.status)
+        val original = jdbc.queryForObject("SELECT credentials FROM debrid_connection", ByteArray::class.java)!!
+        Browser().start()
+        ready()
+        val id = jdbc.queryForObject("SELECT id FROM debrid_login WHERE user_id IS NULL", UUID::class.java)!!
+        val stale = attempts.claim(id)!!
+        val waiting = codec.loginState(stale.state!!) as AwaitingApproval
+        val state = Authorized(waiting.device, DeviceCredentials("replacement", "replacement-secret"),
+            Tokens("replacement-access", "replacement-refresh", 3600, "Bearer"), java.time.Instant.now().plusSeconds(3600))
+        jdbc.update("UPDATE debrid_login SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?", id)
+        for (accountId in listOf(42L, 84L)) {
+            assertFailsWith<LoginConflict> {
+                attempts.complete(stale, RealDebridUser(accountId, "synthetic", "synthetic@example.invalid"), state)
+            }
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM app_user", Int::class.java))
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM debrid_connection", Int::class.java))
+            assertContentEquals(original, jdbc.queryForObject("SELECT credentials FROM debrid_connection", ByteArray::class.java))
+            assertNull(attempts.find(id)!!.userId)
+        }
+    }
+
+    @Test
+    fun `login events correlate checkpoints and failures without exposing secrets`() {
+        val logger = LoggerFactory.getLogger(DeviceLoginService::class.java) as Logger
+        val previousLevel = logger.level
+        logger.level = Level.INFO
+        val capture = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(capture)
+        try {
+            val browser = Browser()
+            val start = browser.start()
+            val code = json.readTree(start.response.contentAsString)["userCode"].asString()
+            provider.approve(code)
+            provider.userFailure = true
+            ready()
+            assertEquals(502, browser.complete().response.status)
+            provider.userFailure = false
+            ready()
+            assertEquals(200, browser.complete().response.status)
+            val events = capture.list
+            assertTrue(events.any { it.message == "Device login attempt failed" })
+            assertTrue(events.any { it.message == "Device login committed" })
+            assertEquals(1, events.count { it.message == "Device token checkpoint saved" })
+            assertTrue(events.all { event -> event.keyValuePairs.any { it.key == "attemptId" } })
+            val output = events.joinToString { "${it.formattedMessage} ${it.keyValuePairs}" }
+            for (secret in listOf(code, "device-", "client-", "secret-", "access-", "refresh-",
+                "PRIVATE_UPSTREAM_BODY", "user-42@example.test", "Bearer", browser.cookie!!.value)) {
+                assertFalse(output.contains(secret), "Sensitive value leaked into login events")
+            }
+            assertTrue(events.all { it.throwableProxy == null })
+        } finally {
+            logger.detachAppender(capture)
+            capture.stop()
+            logger.level = previousLevel
+        }
+    }
+
+    @Test
+    fun `database rejects inconsistent attempt and lease pairs`() {
+        Browser().start()
+        assertFailsWith<DataIntegrityViolationException> {
+            jdbc.execute("UPDATE debrid_login SET state = NULL")
+        }
+        assertFailsWith<DataIntegrityViolationException> {
+            jdbc.execute("UPDATE debrid_login SET lease_id = uuidv7()")
+        }
+        assertFailsWith<DataIntegrityViolationException> {
+            jdbc.execute("UPDATE debrid_login SET lease_until = CURRENT_TIMESTAMP")
+        }
     }
 
     @Test

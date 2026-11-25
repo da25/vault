@@ -39,3 +39,9 @@ app:
     rest-url: https://api.real-debrid.com/rest/1.0/
     allowed-account-ids: []
     login-lease: 60s
+
+# Boot provides structured JSON directly; no additional logging encoder is needed.
+logging:
+  structured:
+    format:
+      console: logstash

@@ -1,9 +1,16 @@
+// Flyway loads database support from the Gradle plugin classloader.
+buildscript {
+	repositories { mavenCentral() }
+	dependencies { classpath("org.flywaydb:flyway-database-postgresql:12.4.0") }
+}
+
 plugins {
 	kotlin("jvm") version "2.4.21"
 	kotlin("plugin.spring") version "2.4.21"
 	id("org.springframework.boot") version "4.1.2"
 	id("io.spring.dependency-management") version "1.1.7"
 	id("org.jooq.jooq-codegen-gradle") version "3.21.9"
+	id("org.flywaydb.flyway") version "12.4.0"
 }
 
 group = "vault"
@@ -20,8 +27,16 @@ repositories {
 	mavenCentral()
 }
 
+// Build tools use an explicit development/build database, separate from deployment settings.
+val codegenUrl = providers.environmentVariable("CODEGEN_JDBC_URL")
+	.getOrElse("jdbc:postgresql://127.0.0.1:${providers.environmentVariable("POSTGRES_PORT").getOrElse("64345")}/mydatabase")
+val codegenUser = providers.environmentVariable("CODEGEN_JDBC_USER").getOrElse("myuser")
+val codegenPassword = providers.environmentVariable("CODEGEN_JDBC_PASSWORD").getOrElse("secret")
+val flywayMigration = configurations.create("flywayMigration")
+
 dependencies {
-	jooqCodegen("org.postgresql:postgresql:42.7.14")
+	jooqCodegen("org.postgresql:postgresql")
+	add(flywayMigration.name, "org.postgresql:postgresql")
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-jooq")
@@ -61,23 +76,30 @@ tasks.withType<Test> {
 	useJUnitPlatform()
 }
 
+flyway {
+	url = codegenUrl
+	user = codegenUser
+	password = codegenPassword
+	locations = arrayOf("filesystem:src/main/resources/db/migration")
+	// SQL migrations need drivers, not application classes (which depend on generation).
+	configurations = arrayOf(flywayMigration.name)
+	cleanDisabled = true
+}
+
 jooq {
 	configuration {
 		jdbc {
 			driver = "org.postgresql.Driver"
-			url = providers.environmentVariable("SPRING_DATASOURCE_URL")
-				.getOrElse("jdbc:postgresql://127.0.0.1:${providers.environmentVariable("POSTGRES_PORT").getOrElse("64345")}/mydatabase")
-			user = providers.environmentVariable("SPRING_DATASOURCE_USERNAME")
-				.getOrElse("myuser")
-			password = providers.environmentVariable("SPRING_DATASOURCE_PASSWORD")
-				.getOrElse("secret")
+			url = codegenUrl
+			user = codegenUser
+			password = codegenPassword
 		}
 		generator {
 			name = "org.jooq.codegen.KotlinGenerator"
 			database {
 				name = "org.jooq.meta.postgres.PostgresDatabase"
 				inputSchema = "public"
-				includes = "media|app_user|debrid_connection"
+				includes = "media|app_user|debrid_connection|debrid_login"
 			}
 			generate {
 				isDaos = true
@@ -87,12 +109,15 @@ jooq {
 			}
 			target {
 				packageName = "vault.medialibrary.jooq"
-				directory = layout.buildDirectory
-					.dir("generated-sources/jooq")
-					.get().asFile.absolutePath
+				directory = layout.buildDirectory.dir("generated-sources/jooq").get().asFile.absolutePath
 			}
 		}
 	}
+}
+
+tasks.named("jooqCodegen") {
+	dependsOn(tasks.named("flywayMigrate"))
+	inputs.dir("src/main/resources/db/migration").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 kotlin.sourceSets.named("main") {

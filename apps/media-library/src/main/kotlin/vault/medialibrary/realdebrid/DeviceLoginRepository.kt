@@ -2,12 +2,14 @@ package vault.medialibrary.realdebrid
 
 import org.jooq.DSLContext
 import org.jooq.Record
+import org.jooq.impl.DSL.currentOffsetDateTime
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import vault.medialibrary.identity.AppUser
 import vault.medialibrary.identity.UserRepository
+import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
+import vault.medialibrary.jooq.tables.references.DEBRID_LOGIN
 import java.time.Instant
-import java.time.OffsetDateTime
 import java.util.UUID
 
 class LoginAttempt(
@@ -28,25 +30,24 @@ class DeviceLoginRepository(
     private val codec: LoginStateCodec,
     private val settings: RealDebridSettings
 ) {
-    fun accountId(userId: UUID): Long? = dsl.fetchOne(
-        "SELECT account_id FROM debrid_connection WHERE user_id = ?", userId
-    )?.get("account_id", Long::class.java)
+    fun accountId(userId: UUID): Long? = dsl.select(DEBRID_CONNECTION.ACCOUNT_ID).from(DEBRID_CONNECTION)
+        .where(DEBRID_CONNECTION.USER_ID.eq(userId)).fetchOne(DEBRID_CONNECTION.ACCOUNT_ID)
 
-    fun find(id: UUID): LoginAttempt? = dsl.fetchOne(
-        "SELECT * FROM debrid_login WHERE id = ? AND expires_at > CURRENT_TIMESTAMP", id
-    )?.let(::attempt)
+    fun find(id: UUID): LoginAttempt? = dsl.selectFrom(DEBRID_LOGIN)
+        .where(DEBRID_LOGIN.ID.eq(id).and(DEBRID_LOGIN.EXPIRES_AT.gt(currentOffsetDateTime())))
+        .fetchOne()?.let(::attempt)
 
     fun cancel(id: UUID) {
-        dsl.execute("DELETE FROM debrid_login WHERE id = ? AND user_id IS NULL", id)
+        dsl.deleteFrom(DEBRID_LOGIN).where(DEBRID_LOGIN.ID.eq(id).and(DEBRID_LOGIN.USER_ID.isNull)).execute()
     }
 
     fun create(device: DeviceCode): LoginAttempt {
-        dsl.execute("DELETE FROM debrid_login WHERE expires_at <= CURRENT_TIMESTAMP")
+        dsl.deleteFrom(DEBRID_LOGIN).where(DEBRID_LOGIN.EXPIRES_AT.le(currentOffsetDateTime())).execute()
         return attempt(requireNotNull(dsl.fetchOne("""
             INSERT INTO debrid_login (state, expires_at, poll_interval, next_poll_at)
             VALUES (?, CURRENT_TIMESTAMP + (? * INTERVAL '1 second'), ?, CURRENT_TIMESTAMP + (? * INTERVAL '1 second'))
             RETURNING *
-        """, codec.encode(LoginState(device)), device.expiresIn, device.interval, device.interval)))
+        """, codec.encode(AwaitingApproval(device)), device.expiresIn, device.interval, device.interval)))
     }
 
     // A database lease prevents concurrent requests or pods from redeeming the same code.
@@ -60,8 +61,10 @@ class DeviceLoginRepository(
     """, settings.loginLease.toMillis(), id)?.let(::attempt)
 
     fun checkpoint(attempt: LoginAttempt, state: LoginState) {
-        val changed = dsl.execute("UPDATE debrid_login SET state = ? WHERE id = ? AND lease_id = ? AND lease_until > CURRENT_TIMESTAMP",
-            codec.encode(state), attempt.id, attempt.leaseId)
+        val changed = dsl.update(DEBRID_LOGIN).set(DEBRID_LOGIN.STATE, codec.encode(state))
+            .where(DEBRID_LOGIN.ID.eq(attempt.id).and(DEBRID_LOGIN.LEASE_ID.eq(attempt.leaseId))
+                .and(DEBRID_LOGIN.LEASE_UNTIL.gt(currentOffsetDateTime())))
+            .execute()
         if (changed != 1) throw LoginConflict()
     }
 
@@ -74,25 +77,31 @@ class DeviceLoginRepository(
     }
 
     @Transactional
-    fun complete(attempt: LoginAttempt, user: RealDebridUser, state: LoginState): AppUser {
+    fun complete(attempt: LoginAttempt, user: RealDebridUser, state: Authorized): AppUser {
         val local = users.upsert("https://real-debrid.com", user.id.toString(), user.email, user.username)
-        dsl.execute("""
-            INSERT INTO debrid_connection (user_id, account_id, credentials) VALUES (?, ?, ?)
-            ON CONFLICT (account_id) DO UPDATE SET credentials = EXCLUDED.credentials
-        """, local.id, user.id, codec.encode(ConnectionCredentials(
-            requireNotNull(state.credentials), requireNotNull(state.tokens), requireNotNull(state.tokensExpireAt))))
-        val changed = dsl.execute("""
-            UPDATE debrid_login SET user_id = ?, state = NULL, lease_id = NULL, lease_until = NULL
-            WHERE id = ? AND lease_id = ? AND lease_until > CURRENT_TIMESTAMP AND expires_at > CURRENT_TIMESTAMP
-        """, local.id, attempt.id, attempt.leaseId)
+        dsl.insertInto(DEBRID_CONNECTION)
+            .set(DEBRID_CONNECTION.USER_ID, local.id)
+            .set(DEBRID_CONNECTION.ACCOUNT_ID, user.id)
+            .set(DEBRID_CONNECTION.CREDENTIALS, codec.encode(ConnectionCredentials(
+                state.credentials, state.tokens, state.tokensExpireAt)))
+            .onConflict(DEBRID_CONNECTION.ACCOUNT_ID).doUpdate()
+            .set(DEBRID_CONNECTION.CREDENTIALS, org.jooq.impl.DSL.excluded(DEBRID_CONNECTION.CREDENTIALS))
+            .execute()
+        val changed = dsl.update(DEBRID_LOGIN)
+            .set(DEBRID_LOGIN.USER_ID, local.id)
+            .setNull(DEBRID_LOGIN.STATE).setNull(DEBRID_LOGIN.LEASE_ID).setNull(DEBRID_LOGIN.LEASE_UNTIL)
+            .where(DEBRID_LOGIN.ID.eq(attempt.id).and(DEBRID_LOGIN.LEASE_ID.eq(attempt.leaseId))
+                .and(DEBRID_LOGIN.LEASE_UNTIL.gt(currentOffsetDateTime()))
+                .and(DEBRID_LOGIN.EXPIRES_AT.gt(currentOffsetDateTime())))
+            .execute()
         if (changed != 1) throw LoginConflict()
         return local
     }
 
     private fun attempt(row: Record) = LoginAttempt(
-        requireNotNull(row.get("id", UUID::class.java)), row.get("state", ByteArray::class.java),
-        requireNotNull(row.get("expires_at", OffsetDateTime::class.java)).toInstant(),
-        requireNotNull(row.get("poll_interval", Int::class.java)), row.get("user_id", UUID::class.java),
-        row.get("lease_id", UUID::class.java)
+        requireNotNull(row[DEBRID_LOGIN.ID]), row[DEBRID_LOGIN.STATE],
+        requireNotNull(row[DEBRID_LOGIN.EXPIRES_AT]).toInstant(),
+        requireNotNull(row[DEBRID_LOGIN.POLL_INTERVAL]), row[DEBRID_LOGIN.USER_ID],
+        row[DEBRID_LOGIN.LEASE_ID]
     )
 }

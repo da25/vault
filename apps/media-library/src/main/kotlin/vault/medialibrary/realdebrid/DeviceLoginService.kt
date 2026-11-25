@@ -1,5 +1,6 @@
 package vault.medialibrary.realdebrid
 
+import org.slf4j.LoggerFactory
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
 import vault.medialibrary.identity.AppUser
@@ -26,17 +27,23 @@ class DeviceLoginService(
     private val users: UserRepository,
     private val access: AccountAccessPolicy
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun start(existingAttemptId: UUID?): StartedLogin {
         val attempt = existingAttemptId?.let(attempts::find) ?: attempts.create(provider.start())
         if (attempt.userId != null) throw LoginConflict("Complete the existing login first")
-        val state = codec.decode(requireNotNull(attempt.state), LoginState::class.java)
+        val state = codec.loginState(requireNotNull(attempt.state))
+        log.atInfo().addKeyValue("attemptId", attempt.id).log("Device login instructions ready")
         return StartedLogin(attempt.id, DeviceInstructions(
             state.device.userCode, state.device.verificationUrl, attempt.expiresAt, attempt.interval
         ))
     }
 
     fun cancel(attemptId: UUID?) {
-        attemptId?.let(attempts::cancel)
+        attemptId?.let {
+            attempts.cancel(it)
+            log.atInfo().addKeyValue("attemptId", it).log("Pending device login canceled")
+        }
     }
 
     fun complete(attemptId: UUID?): LoginCompletion {
@@ -46,31 +53,55 @@ class DeviceLoginService(
             val user = users.find(userId) ?: throw AccessDeniedException("Local identity no longer exists")
             val accountId = attempts.accountId(userId) ?: throw AccessDeniedException("Connection no longer exists")
             access.requireAllowed(accountId)
+            log.atDebug().addKeyValue("attemptId", id).log("Device login completion receipt reused")
             return signedIn(user, accountId)
         }
-        val attempt = attempts.claim(id) ?: return LoginCompletion.Pending(saved.interval)
+        val attempt = attempts.claim(id) ?: run {
+            log.atDebug().addKeyValue("attemptId", id).addKeyValue("retryAfter", saved.interval).log("Device login poll deferred")
+            return LoginCompletion.Pending(saved.interval)
+        }
+        log.atDebug().addKeyValue("attemptId", id).log("Device login poll claimed")
         try {
-            var state = codec.decode(requireNotNull(attempt.state), LoginState::class.java)
-            if (state.credentials == null) {
-                val credentials = provider.credentials(state.device.deviceCode)
-                    ?: return LoginCompletion.Pending(attempt.interval)
-                state = LoginState(state.device, credentials)
-                attempts.checkpoint(attempt, state)
+            val started = System.nanoTime()
+            val state = codec.loginState(requireNotNull(attempt.state))
+            val authorized = when (state) {
+                is Authorized -> state
+                is Approved -> authorize(attempt, state)
+                is AwaitingApproval -> {
+                    val credentials = provider.credentials(state.device.deviceCode)
+                        ?: return LoginCompletion.Pending(attempt.interval)
+                    val approved = Approved(state.device, credentials)
+                    attempts.checkpoint(attempt, approved)
+                    log.atInfo().addKeyValue("attemptId", id).log("Device approval checkpoint saved")
+                    authorize(attempt, approved)
+                }
             }
-            if (state.tokens == null) {
-                val tokens = provider.tokens(requireNotNull(state.credentials), state.device.deviceCode)
-                state = LoginState(state.device, state.credentials, tokens, Instant.now().plusSeconds(tokens.expiresIn))
-                attempts.checkpoint(attempt, state)
-            }
-            if (!requireNotNull(state.tokensExpireAt).isAfter(Instant.now())) {
+            if (!authorized.tokensExpireAt.isAfter(Instant.now())) {
                 throw LoginExpired("Login token expired; cancel this attempt and start again")
             }
-            val user = provider.user(requireNotNull(state.tokens).accessToken)
+            val user = provider.user(authorized.tokens.accessToken)
             access.requireAllowed(user.id)
-            return signedIn(attempts.complete(attempt, user, state), user.id)
+            val result = signedIn(attempts.complete(attempt, user, authorized), user.id)
+            log.atInfo().addKeyValue("attemptId", id)
+                .addKeyValue("durationMs", (System.nanoTime() - started) / 1_000_000)
+                .log("Device login committed")
+            return result
+        } catch (error: Exception) {
+            // Exception text/cause can contain provider URLs, credentials or personal profile data.
+            log.atWarn().addKeyValue("attemptId", id).addKeyValue("failureType", error.javaClass.simpleName)
+                .log("Device login attempt failed")
+            throw error
         } finally {
             attempts.release(attempt)
         }
+    }
+
+    private fun authorize(attempt: LoginAttempt, state: Approved): Authorized {
+        val tokens = provider.tokens(state.credentials, state.device.deviceCode)
+        val authorized = Authorized(state.device, state.credentials, tokens, Instant.now().plusSeconds(tokens.expiresIn))
+        attempts.checkpoint(attempt, authorized)
+        log.atInfo().addKeyValue("attemptId", attempt.id).log("Device token checkpoint saved")
+        return authorized
     }
 
     private fun signedIn(user: AppUser, accountId: Long): LoginCompletion.SignedIn {
