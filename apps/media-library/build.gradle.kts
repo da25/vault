@@ -77,7 +77,7 @@ jooq {
 			database {
 				name = "org.jooq.meta.postgres.PostgresDatabase"
 				inputSchema = "public"
-				includes = "media|app_user"
+				includes = "media|app_user|debrid_connection"
 			}
 			generate {
 				isDaos = true

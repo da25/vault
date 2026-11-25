@@ -1,0 +1,16 @@
+# Run after completing device-login.http, using its authenticated SESSION cookie.
+@base = http://localhost:8080
+
+### List only the signed-in user's saved connections
+GET {{base}}/api/connections
+
+> {%
+    client.test("Only connection summaries are returned", function () {
+        client.assert(response.status === 200, "Expected 200; sign in first using device-login.http");
+        client.assert(Array.isArray(response.body), "Expected a connection list");
+        for (const connection of response.body) {
+            client.assert(Object.keys(connection).sort().join(",") === "accountId,id,provider",
+                "Connection response must contain only id, accountId, and provider");
+        }
+    });
+%}

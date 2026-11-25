@@ -61,7 +61,7 @@ class MediaLibraryApplicationTests {
     @Test
     fun `only health and CSRF bootstrap are public`() {
         assertEquals(200, mvc.perform(get("/actuator/health")).andReturn().response.status)
-        for (path in listOf("/api/me", "/media", "/v3/api-docs")) {
+        for (path in listOf("/api/me", "/api/connections", "/media", "/v3/api-docs")) {
             assertEquals(401, mvc.perform(get(path)).andReturn().response.status)
         }
         assertEquals(200, Browser().csrf().response.status)
@@ -230,6 +230,40 @@ class MediaLibraryApplicationTests {
         val firstId = json.readTree(first.request(get("/api/me")).response.contentAsString)["id"].asString()
         val secondId = json.readTree(second.request(get("/api/me")).response.contentAsString)["id"].asString()
         assertNotEquals(firstId, secondId)
+    }
+
+    @Test
+    fun `connection summaries are scoped to the signed-in user and never include credentials`() {
+        val first = Browser()
+        val second = Browser()
+        assertEquals(200, first.login(42).response.status)
+        assertEquals(200, second.login(84).response.status)
+
+        for ((browser, accountId) in listOf(first to 42L, second to 84L)) {
+            val connectionId = jdbc.queryForObject(
+                "SELECT id FROM debrid_connection WHERE account_id = ?", UUID::class.java, accountId
+            )!!
+            val result = browser.request(get("/api/connections"))
+            assertEquals(200, result.response.status)
+            assertEquals(
+                json.readTree("""[{"id":"$connectionId","accountId":$accountId,"provider":"real_debrid"}]"""),
+                json.readTree(result.response.contentAsString)
+            )
+        }
+    }
+
+    @Test
+    fun `caller cannot select another users connections through a query parameter`() {
+        val owner = Browser()
+        val stranger = Browser()
+        assertEquals(200, owner.login(42).response.status)
+        val otherLogin = stranger.login(84)
+        assertEquals(200, otherLogin.response.status)
+        val otherUserId = json.readTree(otherLogin.response.contentAsString)["id"].asString()
+        val own = owner.request(get("/api/connections"))
+        val attempted = owner.request(get("/api/connections").param("userId", otherUserId))
+        assertEquals(200, attempted.response.status)
+        assertEquals(json.readTree(own.response.contentAsString), json.readTree(attempted.response.contentAsString))
     }
 
     @Test

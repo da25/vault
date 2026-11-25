@@ -80,6 +80,14 @@ an app does not disconnect Real-Debrid.
 
 ## Persistence and failure behavior
 
+`GET /api/connections` returns only the signed-in user's saved connections, with
+`id` (the local UUID), `accountId` (the Real-Debrid account ID), and `provider`
+(`real_debrid`). It reads PostgreSQL without contacting Real-Debrid, decrypting
+credentials, or exposing tokens. Ownership comes from the authenticated session;
+clients cannot select another user. Anonymous requests receive 401. Try it after
+sign-in with `requests/connections.http`. A saved connection is not a live check
+of upstream token validity; refresh and provider health checks are later slices.
+
 - PostgreSQL generates local entity IDs as UUIDv7. Spring Session retains its own
   native framework schema/IDs.
 - `app_user` stores the local user and provider identity (`issuer`, `subject`).
