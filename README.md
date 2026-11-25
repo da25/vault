@@ -6,6 +6,7 @@ Currently supports movies; TV playback, collections and multi-user hosting are d
 
 ## Layout
 
+- `apps/media-library/`: independent Kotlin/Spring Boot backend; see its [setup guide](apps/media-library/README.md).
 - `apps/backend-python/`: Python API, Temporal Worker, migrations and tests.
 - `apps/web/`: shared Next.js UI.
 - Root: development launcher, Compose, Python workspace and CI.

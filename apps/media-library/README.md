@@ -1,27 +1,127 @@
-# Media Library
+# Media Library backend
 
-Independent Kotlin/Spring Boot application using Java 25, Gradle, PostgreSQL,
-Flyway and generated jOOQ DAOs.
+Independent Kotlin/Spring Boot backend. Requires Java 25 and Docker for local
+PostgreSQL 18. It does not start the Python backend or the shared frontend.
 
-## Local development
+## Local configuration
 
-Run commands from `apps/media-library`.
+Real-Debrid is the initial application identity. No Google, Supabase, new OAuth
+application registration, or personal API token is required. We use the
+[open-source device flow documented by Real-Debrid](https://api.real-debrid.com/#section/Authentication).
+Its published public client ID is a configurable default, not a private credential.
 
-1. Start PostgreSQL with `docker compose up -d`.
-2. Before the first build, apply `src/main/resources/db/migration` to this database
-   using Flyway (for example, IntelliJ’s Flyway integration). jOOQ code generation
-   reads the existing schema; it does not apply migrations. Subsequent application
-   starts also run Flyway automatically.
-3. Run `./gradlew bootRun`.
-4. Open `http://127.0.0.1:8080/media` or `/actuator/health`.
+The local profile also reads `.local/application-secrets.properties` from this
+project's working directory through Spring Boot's configuration import. This file
+is ignored by Git and should be readable only by its owner. Keep it across restarts.
+Environment variables can still override its values.
 
-The local database defaults are `127.0.0.1:64345/mydatabase`, user `myuser`,
-password `secret`. These are public development defaults. `POSTGRES_PORT` changes
-Compose’s published port and the local application URL. Set
-`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and
-`SPRING_DATASOURCE_PASSWORD` for another database, including during code generation.
-Use an explicit Spring profile other than `local` to disable local Compose startup.
-Do not use development credentials for a remote database.
+Provide these **private environment values** in IntelliJ's Spring Boot run
+configuration, or put them in that private properties file:
 
-Generated sources and build output stay under `build/` and are not committed.
-`./gradlew build` regenerates jOOQ sources and compiles the application.
+- `CONNECTION_ENCRYPTION_KEY`: a base64-encoded 32-byte random key. Generate it once
+  with `openssl rand -base64 32`, store it outside Git, and keep it across restarts.
+  Losing or replacing it makes saved connections and pending logins unreadable.
+  All replicas using one database need the same key. Key rotation is not implemented.
+- `REAL_DEBRID_ALLOWED_ACCOUNT_IDS`: comma-separated numeric Real-Debrid account IDs.
+  Empty denies everyone. After approval, an unlisted account receives a 403 naming
+  its own account ID; the operator can add that ID and restart, then retry completion.
+
+The allowlist uses provider account IDs, not email addresses or usernames. Existing
+sessions are checked against the current allowlist on each protected request.
+Never put real credentials in Git, shell history, HTTP request files, or logs.
+There is no automatic `.env` loading.
+
+From this directory:
+
+```sh
+docker compose up -d --wait postgres
+./gradlew bootRun
+```
+
+Flyway applies migrations at application startup. jOOQ generation currently runs
+before compilation and requires the database to be running **and already migrated**.
+For a fresh database or new migrations, use IntelliJ's Flyway migrate action before
+compiling. Generated Kotlin code belongs under `build/`, not in Git.
+
+## Device sign-in API
+
+This is a backend slice. The existing React app is not wired to these endpoints yet.
+An IntelliJ HTTP Client walkthrough lives in `requests/device-login.http`.
+Run its requests individually, pausing for browser approval after Start. Its status
+assertions report failures in IntelliJ's Tests tab; a 202 response is pending, not
+a successful sign-in. Logout and cancellation live in separate `requests/logout.http`
+and `requests/cancel-login.http` files, so running the login walkthrough does not
+also log out or cancel the attempt.
+
+1. `GET /api/auth/csrf` establishes a browser session and returns `headerName` and
+   `token`. Send that header and the session cookie on all modifying requests.
+2. `POST /api/auth/real-debrid/start` returns `userCode`, `verificationUrl`,
+   `expiresAt`, and polling `interval` in seconds. Repeating it in the same browser
+   reuses an active attempt. The device code remains on the backend.
+3. Open the returned Real-Debrid URL, enter the code, and approve the application.
+4. `POST /api/auth/real-debrid/complete` returns **202** with `Retry-After` while
+   pending or throttled, **410** when the attempt is absent/expired, **403** for an
+   account outside the operator's allowlist, or **200** with the local user on success.
+5. After success, use `GET /api/me`. Keep the new session cookie returned at login.
+   Fetch `/api/auth/csrf` again before further writes because login rotates CSRF tokens.
+6. `POST /logout`, with the current CSRF token, returns **204** and invalidates the
+   application session. It does not delete the saved Real-Debrid connection or revoke
+   authorization at Real-Debrid.
+
+`DELETE /api/auth/real-debrid` cancels this browser's pending attempt, returning 204.
+Use it before starting over after a provider error. It does not revoke upstream approval.
+Sign-in endpoints admit anonymous sessions only; log out before changing accounts.
+
+The application session uses Spring Session JDBC. Its HttpOnly, SameSite=Lax cookie
+is persistent; the default lifetime/inactivity timeout is seven days, configurable
+with `APP_SESSION_TIMEOUT`. After session expiry or logout, authorizing the same
+Real-Debrid account signs in to the same local user. Merely closing and reopening
+an app does not disconnect Real-Debrid.
+
+## Persistence and failure behavior
+
+- PostgreSQL generates local entity IDs as UUIDv7. Spring Session retains its own
+  native framework schema/IDs.
+- `app_user` stores the local user and provider identity (`issuer`, `subject`).
+  The subject is the Real-Debrid account ID; email/display name are profile data.
+- `debrid_connection` links that user to one Real-Debrid account and stores encrypted
+  client credentials, access/refresh tokens, and access-token expiry.
+- `debrid_login` holds encrypted, expiring device attempts. Only its ID is stored in
+  the browser's server-side session. A short database lease prevents overlapping
+  redemptions; stale lease holders cannot finish or overwrite a newer claim.
+- Client credentials and issued tokens are checkpointed before the next provider
+  call. A transient user-profile failure can retry without redeeming the code again.
+  User/connection writes and the completion receipt commit atomically.
+- Provider calls happen outside database transactions. Expired attempt rows are
+  removed when a new attempt is created; completed attempts erase their secret state.
+- A process dying after Real-Debrid issues a token but before PostgreSQL saves the
+  response can require a new approval. We cannot make the remote exchange and our
+  database commit one atomic transaction.
+
+The encryption uses Spring Security's AES-256-GCM implementation with random IVs.
+Secrets never appear in API responses or application principals. Keep transport,
+logs, database backups, and the encryption key appropriately protected.
+
+## Other environments
+
+Select an explicit profile (for example `SPRING_PROFILES_ACTIVE=production`) and
+supply `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and
+`SPRING_DATASOURCE_PASSWORD`, plus the authentication settings above. Compose is
+only enabled by the default local profile. Local cookies allow HTTP; other profiles
+require HTTPS at the browser-facing endpoint. The server binds to loopback by
+default; configure deployment routing deliberately.
+
+## Verification and scope
+
+```sh
+./gradlew test
+```
+
+Tests use a synthetic loopback Real-Debrid service and disposable PostgreSQL. They
+exercise actual HTTP contracts, CSRF/session rotation, encrypted storage, allowlist
+checks, database leases, retries, logout, and restarts. They do not contact real
+accounts. Docker and the jOOQ generation prerequisite above still apply.
+
+`/media` remains an authenticated database demonstration, not a user-owned library.
+React integration, private media ownership, inventory sync, playback, and automatic
+refresh of saved credentials during provider operations are subsequent slices.

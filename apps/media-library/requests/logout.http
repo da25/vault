@@ -1,0 +1,31 @@
+# Run this separately when you intend to log out. Saved Real-Debrid credentials remain.
+@base = http://localhost:8080
+
+### 1. Refresh CSRF after login rotated the token
+GET {{base}}/api/auth/csrf
+
+> {%
+    client.test("CSRF bootstrap succeeds", function () {
+        client.assert(response.status === 200, "Expected 200 from CSRF bootstrap");
+    });
+    if (response.status === 200) client.global.set("csrf", response.body.token);
+%}
+
+### 2. Log out
+POST {{base}}/logout
+X-CSRF-TOKEN: {{csrf}}
+
+> {%
+    client.test("Logout succeeds", function () {
+        client.assert(response.status === 204, "Expected 204 from logout");
+    });
+%}
+
+### 3. Confirm the session no longer authenticates
+GET {{base}}/api/me
+
+> {%
+    client.test("Logged-out session is rejected", function () {
+        client.assert(response.status === 401, "Expected 401 after logout");
+    });
+%}

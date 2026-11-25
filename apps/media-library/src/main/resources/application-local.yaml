@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:./.local/application-secrets.properties
   datasource:
     url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:64345}/mydatabase
     username: myuser
@@ -6,3 +8,9 @@ spring:
   docker:
     compose:
       enabled: true
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
