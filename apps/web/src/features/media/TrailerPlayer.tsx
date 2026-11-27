@@ -88,13 +88,13 @@ export function TrailerPlayer({ videoId, title, positions }: {
         onError={() => setState("unavailable")}
       />
       {state === "retry" && (
-        <button type="button" className="entry-chip trailer-recovery"
+        <button type="button" className="sym-pill trailer-recovery"
           onClick={() => { if (player.current) start(player.current, true); }}>
-          <Play aria-hidden="true" /> Play trailer
+          <Play size={12} fill="currentColor" aria-hidden="true" /> Play trailer
         </button>
       )}
       {state === "unavailable" && (
-        <a className="entry-chip trailer-recovery"
+        <a className="sym-pill trailer-recovery"
           href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
           target="_blank" rel="noreferrer">Watch trailer on YouTube</a>
       )}

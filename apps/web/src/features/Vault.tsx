@@ -1,7 +1,7 @@
 "use client";
 
 import { RequestError } from "@/features/RequestError";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout } from "@/lib/client";
 import { MediaLibrary } from "./media/MediaLibrary";
@@ -16,19 +16,25 @@ import {
 import { ConnectView } from "./connection/ConnectView";
 
 function SignInView() {
-  const loginFailed =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("login") === "failed";
+  const [loginFailed, setLoginFailed] = useState(false);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("login") === "failed") {
+      queueMicrotask(() => setLoginFailed(true));
+    }
+  }, []);
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-lg place-content-center px-6 text-center">
-      <p className="eyebrow">Personal media library</p>
-      <h1 className="mt-3 text-4xl font-semibold tracking-tight">Real Debrid Vault</h1>
-      <div className="mt-7 space-y-5">
-        <p className="muted">Sign in with Google to connect your debrid accounts and browse your media.</p>
-        <a className="action primary" href="/oauth2/authorization/google">Sign in with Google</a>
-      </div>
-      {loginFailed && <RequestError className="error mt-5" error="Sign-in failed. Make sure your Google account has a verified email and try again." />}
+    <main className="vault-gate">
+      <h1 className="vault-gate-title">Real Debrid Vault</h1>
+      <p className="vault-gate-copy">Sign in with Google to connect your debrid accounts and browse your library.</p>
+      <a className="sym-play-primary mt-1" href="/oauth2/authorization/google">Sign in with Google</a>
+      {loginFailed && (
+        <RequestError
+          className="vault-gate-error"
+          error="Sign-in failed. Make sure your Google account has a verified email and try again."
+        />
+      )}
     </main>
   );
 }
@@ -60,11 +66,11 @@ export function Vault() {
     onSuccess: refreshAuth,
   });
 
-  if (me.isPending) return <main className="p-8 muted" role="status">Opening Vault…</main>;
+  if (me.isPending) return <main className="vault-gate" role="status"><p className="vault-gate-copy">Opening Vault…</p></main>;
   if (me.error) return (
-    <main className="space-y-3 p-8">
-      <RequestError className="error" error={me.error} />
-      <button className="action" onClick={() => me.refetch()}>Retry connection</button>
+    <main className="vault-gate">
+      <RequestError className="vault-gate-error" error={me.error} />
+      <button type="button" className="sym-pill" onClick={() => me.refetch()}>Retry</button>
     </main>
   );
 
@@ -72,11 +78,11 @@ export function Vault() {
     return <SignInView />;
   }
 
-  if (connections.isPending) return <main className="p-8 muted" role="status">Opening Vault…</main>;
+  if (connections.isPending) return <main className="vault-gate" role="status"><p className="vault-gate-copy">Opening Vault…</p></main>;
   if (connections.error) return (
-    <main className="space-y-3 p-8">
-      <RequestError className="error" error={connections.error} />
-      <button className="action" onClick={() => connections.refetch()}>Retry connection</button>
+    <main className="vault-gate">
+      <RequestError className="vault-gate-error" error={connections.error} />
+      <button type="button" className="sym-pill" onClick={() => connections.refetch()}>Retry</button>
     </main>
   );
 

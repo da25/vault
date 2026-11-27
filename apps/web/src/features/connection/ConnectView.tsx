@@ -65,6 +65,8 @@ export function ConnectView({ onConnected, onBack, onSignOut }: {
           return;
         } else {
           requireSuccess(result);
+          // Immediately trigger a fresh sync for every newly linked connection (1st or Nth).
+          void api.POST("/api/sync").catch(() => {});
           onConnected();
           return;
         }
@@ -85,28 +87,50 @@ export function ConnectView({ onConnected, onBack, onSignOut }: {
   const failure = problem || start.error || cancel.error;
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-lg place-content-center px-6 text-center">
-      <p className="eyebrow">Personal media library</p>
-      <h1 className="mt-3 text-4xl font-semibold tracking-tight">Real Debrid Vault</h1>
+    <main className="vault-gate">
+      <h1 className="vault-gate-title">Real Debrid Vault</h1>
       {device ? (
-        <div className="mt-8 space-y-5">
-          <p>Open Real-Debrid and enter this code.</p>
-          <p className="font-mono text-3xl tracking-widest">{device.userCode}</p>
-          <a className="action primary" href={device.verificationUrl} target="_blank" rel="noreferrer">Open Real-Debrid ↗</a>
-          <p role="status" className="muted">Waiting for approval…</p>
-          <button className="action" onClick={() => { cancel.mutate(device.id); setDevice(undefined); }}>Cancel</button>
-        </div>
+        <>
+          <p className="vault-gate-copy">Open Real-Debrid and enter this code.</p>
+          <p className="vault-gate-code">{device.userCode}</p>
+          <div className="mt-1 flex items-center gap-2.5">
+            <a className="sym-play-primary" href={device.verificationUrl} target="_blank" rel="noreferrer">
+              Open Real-Debrid ↗
+            </a>
+            <button
+              type="button"
+              className="sym-pill"
+              onClick={() => { cancel.mutate(device.id); setDevice(undefined); }}
+            >
+              Cancel
+            </button>
+          </div>
+          <p role="status" className="vault-gate-copy">Waiting for approval…</p>
+        </>
       ) : (
-        <div className="mt-7 space-y-5">
-          <p className="muted">Connect your account to browse your media, watch trailers, and play your debrid entries.</p>
-          <button className="action primary" disabled={start.isPending || cancel.isPending} onClick={() => { setProblem(undefined); start.mutate(); }}>
-            {start.isPending ? "Requesting a code…" : "Connect Real-Debrid"}
-          </button>
-        </div>
+        <>
+          <p className="vault-gate-copy">
+            Connect your Real-Debrid account to browse your library, watch trailers, and play directly.
+          </p>
+          <div className="mt-1 flex items-center gap-2.5">
+            <button
+              type="button"
+              className="sym-play-primary"
+              disabled={start.isPending || cancel.isPending}
+              onClick={() => { setProblem(undefined); start.mutate(); }}
+            >
+              {start.isPending ? "Requesting code…" : "Connect Real-Debrid"}
+            </button>
+            {onBack && (
+              <button type="button" className="sym-pill" onClick={onBack}>Back</button>
+            )}
+            {onSignOut && !onBack && (
+              <button type="button" className="sym-pill" onClick={onSignOut}>Sign out</button>
+            )}
+          </div>
+        </>
       )}
-      {onBack && !device && <button className="action mt-5" onClick={onBack}>Back to library</button>}
-      {onSignOut && !onBack && !device && <button className="action mt-5" onClick={onSignOut}>Sign out</button>}
-      {failure && <RequestError className="error mt-5" error={failure} />}
+      {failure && <RequestError className="vault-gate-error" error={failure} />}
     </main>
   );
 }

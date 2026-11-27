@@ -2,71 +2,90 @@
 
 import { RequestError } from "@/features/RequestError";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Play } from "lucide-react";
 import { api, unwrap } from "@/lib/client";
 import { feedback } from "./feedback";
-import { mediaKey, debridEntriesQuery } from "./queries";
+import { PillScroller } from "./PillScroller";
+import { launchInPlayer, type PlayerHandler } from "./players";
+import { debridEntriesQuery } from "./queries";
 
 function sizeLabel(bytes: number): string {
-  const gib = bytes / 1024 ** 3;
-  return gib >= 1 ? `${gib.toFixed(1)} GiB` : `${Math.round(bytes / 1024 ** 2)} MiB`;
+  const gb = bytes / 1_000_000_000;
+  if (gb >= 10) return `${gb.toFixed(1)} GB`;
+  if (gb >= 1) return `${gb.toFixed(2)} GB`;
+  return `${Math.round(bytes / 1_000_000)} MB`;
 }
 
-export function DebridEntryPicker({ mediaId, sound }: { mediaId: string; sound: boolean }) {
+export function DebridEntryPicker({
+  mediaId,
+  sound,
+  player,
+  onHoverControlsChange,
+}: {
+  mediaId: string;
+  sound: boolean;
+  player: PlayerHandler;
+  onHoverControlsChange?: (hovering: boolean) => void;
+}) {
   const entries = useQuery(debridEntriesQuery(mediaId));
-  const sizes = useQuery({
-    queryKey: [...mediaKey, "entry-sizes", mediaId],
-    queryFn: async ({ signal }) => unwrap(await api.GET("/api/media/{id}/entry-sizes", {
-      params: { path: { id: mediaId } }, signal,
-    })),
-    enabled: !!entries.data?.length,
-    staleTime: 2 * 60_000,
-    retry: false,
-  });
   const play = useMutation({
-    mutationFn: async (body: { entryId: string; fileId?: number }) =>
-      unwrap(await api.POST("/api/playback", { body })),
+    mutationFn: async (entryId: string) =>
+      unwrap(await api.POST("/api/playback", { body: { entryId } })),
+    onSuccess: (result) => {
+      launchInPlayer(player, result.streamUrl);
+    },
   });
-  const selectedEntry = play.variables?.entryId;
-  const measured = new Map(sizes.data?.map((item) => [item.entryId, item.bytes]));
-  const pick = (entryId: string, fileId?: number) => {
+
+  const pick = (entryId: string) => {
     feedback(sound, "play");
-    play.mutate({ entryId, fileId });
+    play.mutate(entryId);
   };
 
+  const list = entries.data ?? [];
+
   return (
-    <div className="trailer-entries" aria-label="Play a connected entry">
-      {entries.isPending && <span role="status">Finding entries…</span>}
-      {entries.error && <button className="entry-chip" onClick={() => entries.refetch()}>Retry entries</button>}
-      {entries.data?.length === 0 && <span role="status">No connected entries</span>}
+    <div
+      className="cinema-bottom-bar cinema-stage-chrome"
+      aria-label="Play a connected entry"
+      onPointerEnter={() => onHoverControlsChange?.(true)}
+      onPointerLeave={() => onHoverControlsChange?.(false)}
+    >
+      {entries.error && (
+        <button type="button" className="sym-pill" onClick={() => entries.refetch()}>
+          Retry
+        </button>
+      )}
       {play.error && <RequestError className="trailer-status" error={play.error} />}
-      {play.data?.status === "ready" && (
-        <a className="entry-chip" href={play.data.playlistUrl}>Download playlist</a>
+      {list.length > 0 && (
+        <PillScroller label="Available copies" itemCount={list.length} className="w-full">
+          {list.map((entry, index) => {
+            const size = entry.sizeBytes > 0 ? sizeLabel(entry.sizeBytes) : null;
+            const opening = play.isPending && play.variables === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                className={index === 0 ? "sym-play-primary" : "sym-pill"}
+                title={entry.name}
+                aria-label={`Play ${entry.name}`}
+                disabled={play.isPending}
+                onClick={() => pick(entry.id)}
+              >
+                <Play size={12} fill="currentColor" aria-hidden="true" />
+                {opening ? (
+                  <span>…</span>
+                ) : (
+                  <>
+                    {entry.videoResolution && <span>{entry.videoResolution}</span>}
+                    {size && <span className={index === 0 ? "text-black/55" : "text-white/55"}>{size}</span>}
+                    {!entry.videoResolution && !size && <span>{index + 1}</span>}
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </PillScroller>
       )}
-      {play.data?.status === "choose_file" && selectedEntry !== undefined && (
-        <div className="entry-row" aria-label="Choose a video file">
-          {play.data.files.map((file) => (
-            <button className="entry-chip entry-file" key={file.id} disabled={play.isPending}
-              onClick={() => pick(selectedEntry, file.id)}>
-              {file.path.split("/").at(-1)} · {sizeLabel(file.bytes)}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="entry-row">
-        {entries.data?.map((entry, index) => {
-          const bytes = measured.get(entry.id);
-          const label = bytes != null ? sizeLabel(bytes) : entry.sizeBytes ? `Total ${sizeLabel(entry.sizeBytes)}` : null;
-          const caption = [entry.videoResolution, label].filter(Boolean).join(" · ") || `Entry ${index + 1}`;
-          const opening = play.isPending && play.variables?.entryId === entry.id;
-          return (
-            <button className="entry-chip" key={entry.id} title={entry.name} aria-label={`Play ${entry.name}, ${caption}`}
-              disabled={play.isPending} onClick={() => pick(entry.id)}>
-              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z" /></svg>
-              {opening ? "Opening…" : caption}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

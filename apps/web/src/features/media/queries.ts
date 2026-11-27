@@ -45,15 +45,20 @@ export function currentSyncQuery() {
       const response = await api.GET("/api/sync/current", { signal });
       return response.response.status === 404 ? null : unwrap(response);
     },
-    refetchInterval: (query) => isRunning(query.state.data) ? 1200 : false,
+    refetchInterval: (query) => (isRunning(query.state.data) ? 3000 : false),
   });
 }
 
 export function debridEntriesQuery(mediaId: string) {
   return queryOptions({
     queryKey: [...mediaKey, "entries", mediaId],
-    queryFn: async ({ signal }) => unwrap(await api.GET("/api/media/{id}/entries", {
-      params: { path: { id: mediaId }, query: { limit: 100 } }, signal,
-    })).items,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET("/api/media/{id}/entries", {
+          params: { path: { id: mediaId }, query: { limit: 100 } },
+          signal,
+        }),
+      ).items,
+    staleTime: 60_000,
   });
 }
