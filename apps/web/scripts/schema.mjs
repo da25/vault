@@ -1,14 +1,20 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import openapiTS, { astToString } from "openapi-typescript";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
 const output = new URL("../src/lib/schema.d.ts", import.meta.url);
-const document = execFileSync(process.env.VAULT_PYTHON || root + ".venv/bin/python", [
-  "-B", "-c", "import json; from real_debrid_vault.main import app; print(json.dumps(app.openapi()))",
-], { cwd: root, env: { ...process.env, PYTHONPATH: root + "apps/backend-python/src" }, encoding: "utf8" });
-const schema = "// Generated from FastAPI. Run npm run generate:api.\n" + astToString(await openapiTS(JSON.parse(document)));
+const file = process.env.VAULT_OPENAPI_FILE;
+let raw;
+if (file) {
+  raw = readFileSync(file, "utf8");
+} else {
+  const url = process.env.VAULT_OPENAPI_URL ?? `http://127.0.0.1:${process.env.SERVER_PORT ?? 8080}/v3/api-docs`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch Kotlin OpenAPI spec from ${url} (${response.status})`);
+  }
+  raw = await response.text();
+}
+const schema = "// Generated from media-library OpenAPI. Run npm run generate:api.\n" + astToString(await openapiTS(JSON.parse(raw)));
 if (process.argv.includes("--check")) {
   if (schema !== readFileSync(output, "utf8")) {
     console.error("OpenAPI contract drift. Run npm run generate:api.");

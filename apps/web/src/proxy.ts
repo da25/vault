@@ -8,4 +8,6 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: "/api/:path*" };
+export const config = {
+  matcher: ["/api/:path*", "/oauth2/:path*", "/login/oauth2/:path*", "/logout"],
+};

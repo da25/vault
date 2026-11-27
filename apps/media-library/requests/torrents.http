@@ -16,11 +16,12 @@ GET {{base}}/api/connections
 GET {{base}}/api/connections/{{connection_id}}/torrents?page=1&limit=100
 
 > {%
+    const body = /** @type {{entries: Array<Record<string, unknown>>}} */ (response.body);
     client.test("Torrent page is returned without private links", function () {
         client.assert(response.status === 200, "Expected 200; inspect ProblemDetail on failure");
-        client.assert(Array.isArray(response.body.entries), "Expected entries");
-        client.assert(response.body.entries.length <= 100, "Response exceeded the requested limit");
-        for (const entry of response.body.entries) {
+        client.assert(Array.isArray(body.entries), "Expected entries");
+        client.assert(body.entries.length <= 100, "Response exceeded the requested limit");
+        for (const entry of body.entries) {
             client.assert(!("links" in entry), "Private links must not be exposed");
         }
     });

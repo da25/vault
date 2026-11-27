@@ -8,7 +8,7 @@ import type { Media } from "./queries";
 
 function Artwork({ media, expanded = false, eager = false }: { media: Media; expanded?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const art = failed ? undefined : media.artwork_url;
+  const art = failed ? undefined : media.backdropUrl;
   return art ? (
     <Image src={art} alt="" fill loading={expanded || eager ? "eager" : "lazy"} sizes={expanded ? "(max-width: 750px) 96vw, 840px" : "(max-width: 560px) 94vw, (max-width: 920px) 48vw, 32vw"} className="shelf-artwork" onError={() => setFailed(true)} />
   ) : (
@@ -121,7 +121,7 @@ function MediaPreview({ media, id, phase, onClose, onExited, sound, trailerPosit
     <section ref={preview} id={id} className="trailer-preview" aria-labelledby={`${id}-title`} inert={closing}>
       <div className="trailer-stage">
         <Artwork media={media} expanded />
-        {!closing && media.youtube_trailer_key && <TrailerPlayer positions={trailerPositions} key={media.youtube_trailer_key} videoId={media.youtube_trailer_key} title={media.title} />}
+        {!closing && media.youtubeTrailerKey && <TrailerPlayer positions={trailerPositions} key={media.youtubeTrailerKey} videoId={media.youtubeTrailerKey} title={media.title} />}
         <div className="trailer-heading">
           <h2 id={`${id}-title`}>{media.title}{media.year && <span> · {media.year}</span>}</h2>
           <button ref={closeButton} type="button" className="trailer-close" onClick={onClose} aria-label="Close preview">

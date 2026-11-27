@@ -1,0 +1,18 @@
+spring:
+  ai:
+    model:
+      chat: openai
+    openai:
+      api-key: synthetic-test-key
+  temporal:
+    test-server:
+      enabled: true
+    start-workers: false
+  docker:
+    compose:
+      enabled: false
+app:
+  identification:
+    model: gpt-6-luna
+  tmdb:
+    api-key: synthetic-test-key

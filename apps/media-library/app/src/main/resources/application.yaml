@@ -1,0 +1,187 @@
+spring:
+  temporal:
+    connection:
+      target: ${TEMPORAL_TARGET:127.0.0.1:${TEMPORAL_PORT:7233}}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    workers:
+      - task-queue: ${app.sync.task-queue}
+        virtual-threads:
+          using-virtual-threads-on-activity-worker: true
+        workflow-classes:
+          - vault.medialibrary.sync.SyncWorkflowImpl
+          - vault.medialibrary.sync.ConnectionScanWorkflowImpl
+          - vault.medialibrary.sync.IdentificationWorkflowImpl
+          - vault.medialibrary.sync.MaintenanceWorkflowImpl
+        activity-beans:
+          - inventoryActivities
+          - identificationActivities
+          - maintenanceActivities
+  ai:
+    retry:
+      # Spring AI 2.1.0 maps this to Spring RetryPolicy.maxRetries (not total attempts).
+      max-attempts: 0 # One HTTP attempt; Temporal owns whole-attempt retries.
+      on-http-codes: [408, 429]
+    model:
+      chat: ${APP_AI_PROVIDER:openai}
+      embedding: none
+      image: none
+      moderation: none
+      decision: none
+      audio:
+        transcription: none
+        speech: none
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      timeout: ${OPENAI_TIMEOUT:60s}
+      max-retries: 0 # Temporal retries the whole identification attempt.
+      chat:
+        api: responses
+      responses:
+        model: ${app.identification.model}
+        reasoning-effort: ${OPENAI_REASONING_EFFORT:low}
+        verbosity: ${OPENAI_VERBOSITY:low}
+        service-tier: ${OPENAI_SERVICE_TIER:default} # OpenAI Standard processing.
+        parallel-tool-calls: false # Evidence and terminal decisions are ordered.
+        strict: false # Retain generated optional schemas and local validation.
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:}
+        vertex-ai: ${GEMINI_VERTEX_AI:false}
+        chat:
+          model: ${app.identification.model}
+          include-thoughts: true # Preserve native reasoning/signature parts within the tool loop.
+          thinking-level: ${GEMINI_THINKING_LEVEL:LOW}
+          use-cached-content: false
+          enable-cached-content: false
+  application:
+    name: media-library
+  profiles:
+    default: local
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:}
+            client-secret: ${GOOGLE_CLIENT_SECRET:}
+            scope: openid, email, profile
+  mvc:
+    problemdetails:
+      enabled: true
+  http:
+    clients:
+      connect-timeout: ${HTTP_CONNECT_TIMEOUT:5s}
+      read-timeout: ${HTTP_READ_TIMEOUT:10s}
+      redirects: dont-follow
+    serviceclient:
+      realdebrid:
+        base-url: ${REAL_DEBRID_BASE_URL:https://api.real-debrid.com/rest/1.0/}
+  datasource:
+    hikari:
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
+      data-source-properties:
+        connectTimeout: ${DB_CONNECT_TIMEOUT_SECONDS:5}
+        options: -c statement_timeout=${DB_STATEMENT_TIMEOUT_MS:30000} -c lock_timeout=${DB_LOCK_TIMEOUT_MS:5000}
+  flyway:
+    locations: classpath:db/migration
+  docker:
+    compose:
+      enabled: false
+  session:
+    timeout: ${SESSION_TIMEOUT:7d}
+    jdbc:
+      initialize-schema: never
+
+server:
+  address: 127.0.0.1
+  # Only the same-origin reverse proxy (Next.js locally, the load balancer in production) reaches
+  # this loopback listener; honor its X-Forwarded-* headers for OAuth2 redirect URIs.
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
+        max-age: ${spring.session.timeout}
+
+app:
+  http:
+    outbound:
+      pool-name: ${OUTBOUND_HTTP_POOL_NAME:outbound}
+      max-idle-time: ${OUTBOUND_HTTP_MAX_IDLE_TIME:2s}
+  identity:
+    login-page: ${IDENTITY_LOGIN_PAGE:/}
+    login-success-url: ${IDENTITY_LOGIN_SUCCESS_URL:/}
+    login-failure-url: ${IDENTITY_LOGIN_FAILURE_URL:/?login=failed}
+  gemini:
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+    request-timeout: ${GEMINI_REQUEST_TIMEOUT:60s} # SDK retries are disabled; Temporal owns whole-attempt retries.
+  credentials:
+    encryption-key: ${CONNECTION_ENCRYPTION_KEY:}
+  connections:
+    refresh-lease: ${CONNECTIONS_REFRESH_LEASE:60s}
+  playback:
+    ticket-lifetime: ${PLAYBACK_TICKET_LIFETIME:15m}
+    max-ticket-length: ${PLAYBACK_MAX_TICKET_LENGTH:4096}
+    playlist-filename: ${PLAYBACK_PLAYLIST_FILENAME:vault.m3u8}
+    video-suffixes: [.mkv, .mp4, .m4v, .avi, .mov, .webm, .ts, .m2ts, .wmv]
+  sync:
+    task-queue: ${SYNC_TASK_QUEUE:inventory}
+    connection-concurrency: ${SYNC_CONNECTION_CONCURRENCY:4}
+    cleanup-interval: ${SYNC_CLEANUP_INTERVAL:30d}
+    cleanup-jitter: ${SYNC_CLEANUP_JITTER:15s}
+    result-timeout: ${SYNC_RESULT_TIMEOUT:5s}
+  inventory:
+    scan:
+      page-size: ${INVENTORY_SCAN_PAGE_SIZE:100}
+      attempt-timeout: ${INVENTORY_SCAN_ATTEMPT_TIMEOUT:30m}
+      total-timeout: ${INVENTORY_SCAN_TOTAL_TIMEOUT:2h}
+      heartbeat-timeout: ${INVENTORY_SCAN_HEARTBEAT_TIMEOUT:60s}
+      max-attempts: ${INVENTORY_SCAN_MAX_ATTEMPTS:5}
+      cleanup-timeout: ${INVENTORY_SCAN_CLEANUP_TIMEOUT:2m}
+  identification:
+    model: ${IDENTIFICATION_MODEL:gpt-6-luna}
+    prompt-version: ${IDENTIFICATION_PROMPT_VERSION:entry-identification-v4}
+    batch-size: ${IDENTIFICATION_BATCH_SIZE:100}
+    concurrency: ${IDENTIFICATION_CONCURRENCY:4}
+    tool-call-limit: ${IDENTIFICATION_TOOL_CALL_LIMIT:16}
+    attempt-timeout: ${IDENTIFICATION_ATTEMPT_TIMEOUT:10m}
+    total-timeout: ${IDENTIFICATION_TOTAL_TIMEOUT:30m}
+    heartbeat-timeout: ${IDENTIFICATION_HEARTBEAT_TIMEOUT:2m}
+    max-attempts: ${IDENTIFICATION_MAX_ATTEMPTS:3}
+  tmdb:
+    base-url: ${TMDB_BASE_URL:https://api.themoviedb.org/3/}
+    image-base-url: ${TMDB_IMAGE_BASE_URL:https://image.tmdb.org/t/p/}
+    backdrop-size: ${TMDB_BACKDROP_SIZE:w1280}
+    api-key: ${TMDB_API_KEY:}
+  real-debrid:
+    # Public client ID explicitly published by Real-Debrid for open-source apps.
+    client-id: ${REAL_DEBRID_CLIENT_ID:X245A4XAIBGVM}
+    oauth-url: ${REAL_DEBRID_OAUTH_URL:https://api.real-debrid.com/oauth/v2/}
+    # Shared by all Real-Debrid HTTP calls in this process, including token refresh.
+    request-interval: ${REAL_DEBRID_REQUEST_INTERVAL:300ms}
+    request-wait-timeout: ${REAL_DEBRID_REQUEST_WAIT_TIMEOUT:5s}
+    authorization-lease: ${REAL_DEBRID_AUTHORIZATION_LEASE:60s}
+
+# Boot provides structured JSON directly; Micrometer/OpenTelemetry adds traceId/spanId automatically.
+management:
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      export:
+        enabled: ${OTEL_EXPORTER_ENABLED:false}
+
+logging:
+  group:
+    debrid:
+      - vault.medialibrary.authorization
+      - vault.medialibrary.connection
+      - vault.medialibrary.provider.realdebrid
+      - vault.medialibrary.inventory
+      - vault.medialibrary.sync
+  structured:
+    format:
+      console: logstash

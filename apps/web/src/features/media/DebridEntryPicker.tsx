@@ -15,31 +15,33 @@ export function DebridEntryPicker({ mediaId, sound }: { mediaId: string; sound: 
   const entries = useQuery(debridEntriesQuery(mediaId));
   const sizes = useQuery({
     queryKey: [...mediaKey, "entry-sizes", mediaId],
-    queryFn: async ({ signal }) => unwrap(await api.GET("/api/media/{media_id}/entry-sizes", {
-      params: { path: { media_id: mediaId } }, signal,
+    queryFn: async ({ signal }) => unwrap(await api.GET("/api/media/{id}/entry-sizes", {
+      params: { path: { id: mediaId } }, signal,
     })),
     enabled: !!entries.data?.length,
     staleTime: 2 * 60_000,
     retry: false,
   });
   const play = useMutation({
-    mutationFn: async (body: { entry_id: string; file_id?: number }) =>
-      unwrap(await api.POST("/api/play", { body })),
+    mutationFn: async (body: { entryId: string; fileId?: number }) =>
+      unwrap(await api.POST("/api/playback", { body })),
   });
-  const selectedEntry = play.variables?.entry_id;
-  const measured = new Map(sizes.data?.map((item) => [item.entry_id, item.bytes]));
-  const pick = (entry_id: string, file_id?: number) => {
+  const selectedEntry = play.variables?.entryId;
+  const measured = new Map(sizes.data?.map((item) => [item.entryId, item.bytes]));
+  const pick = (entryId: string, fileId?: number) => {
     feedback(sound, "play");
-    play.mutate({ entry_id, file_id });
+    play.mutate({ entryId, fileId });
   };
+
   return (
     <div className="trailer-entries" aria-label="Play a connected entry">
       {entries.isPending && <span role="status">Finding entries…</span>}
       {entries.error && <button className="entry-chip" onClick={() => entries.refetch()}>Retry entries</button>}
       {entries.data?.length === 0 && <span role="status">No connected entries</span>}
       {play.error && <RequestError className="trailer-status" error={play.error} />}
-      {play.data?.status === "ready" && !play.data.launched &&
-        <a className="entry-chip" href={play.data.playlist_url}>Download playlist</a>}
+      {play.data?.status === "ready" && (
+        <a className="entry-chip" href={play.data.playlistUrl}>Download playlist</a>
+      )}
       {play.data?.status === "choose_file" && selectedEntry !== undefined && (
         <div className="entry-row" aria-label="Choose a video file">
           {play.data.files.map((file) => (
@@ -53,9 +55,9 @@ export function DebridEntryPicker({ mediaId, sound }: { mediaId: string; sound: 
       <div className="entry-row">
         {entries.data?.map((entry, index) => {
           const bytes = measured.get(entry.id);
-          const label = bytes != null ? sizeLabel(bytes) : entry.size_bytes ? `Total ${sizeLabel(entry.size_bytes)}` : null;
-          const caption = [entry.video_resolution, label].filter(Boolean).join(" · ") || `Entry ${index + 1}`;
-          const opening = play.isPending && play.variables?.entry_id === entry.id;
+          const label = bytes != null ? sizeLabel(bytes) : entry.sizeBytes ? `Total ${sizeLabel(entry.sizeBytes)}` : null;
+          const caption = [entry.videoResolution, label].filter(Boolean).join(" · ") || `Entry ${index + 1}`;
+          const opening = play.isPending && play.variables?.entryId === entry.id;
           return (
             <button className="entry-chip" key={entry.id} title={entry.name} aria-label={`Play ${entry.name}, ${caption}`}
               disabled={play.isPending} onClick={() => pick(entry.id)}>
@@ -65,7 +67,6 @@ export function DebridEntryPicker({ mediaId, sound }: { mediaId: string; sound: 
           );
         })}
       </div>
-
     </div>
   );
 }

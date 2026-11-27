@@ -9,8 +9,8 @@ GET {{base}}/api/connections
         client.assert(response.status === 200, "Expected 200; sign in first using device-login.http");
         client.assert(Array.isArray(response.body), "Expected a connection list");
         for (const connection of response.body) {
-            client.assert(Object.keys(connection).sort().join(",") === "accountId,id,provider",
-                "Connection response must contain only id, accountId, and provider");
+            client.assert(Object.keys(connection).sort().join(",") === "externalAccountId,id,provider",
+                "Connection response must contain only id, externalAccountId, and provider");
         }
     });
 %}

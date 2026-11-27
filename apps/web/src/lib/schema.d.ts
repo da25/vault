@@ -1,34 +1,31 @@
-// Generated from FastAPI. Run npm run generate:api.
+// Generated from media-library OpenAPI. Run npm run generate:api.
 export interface paths {
-    "/api/auth/device": {
+    "/api/auth/csrf": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["csrf"];
         put?: never;
-        /** Start */
-        post: operations["start_api_auth_device_post"];
-        /** Cancel */
-        delete: operations["cancel_api_auth_device_delete"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/auth/device/poll": {
+    "/api/me": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["currentUser"];
         put?: never;
-        /** Poll */
-        post: operations["poll_api_auth_device_poll_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -42,8 +39,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Connections */
-        get: operations["list_connections_api_connections_get"];
+        get: operations["listConnections"];
         put?: never;
         post?: never;
         delete?: never;
@@ -52,7 +48,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connections/{connection_id}": {
+    "/api/connections/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -62,133 +58,13 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Disconnect Account */
-        delete: operations["disconnect_account_api_connections__connection_id__delete"];
+        delete: operations["disconnect"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Health */
-        get: operations["health_health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ready */
-        get: operations["ready_ready_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/dependencies": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Dependencies */
-        get: operations["dependencies_health_dependencies_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/media": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Media */
-        get: operations["list_media_api_media_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/media/{media_id}/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Media Entries */
-        get: operations["list_media_entries_api_media__media_id__entries_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/entries/unlinked": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Unlinked Entries */
-        get: operations["list_unlinked_entries_api_entries_unlinked_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/media/{media_id}/entry-sizes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Entry Sizes */
-        get: operations["entry_sizes_api_media__media_id__entry_sizes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/play": {
+    "/api/connections/real-debrid/authorizations": {
         parameters: {
             query?: never;
             header?: never;
@@ -197,8 +73,39 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Play */
-        post: operations["play_api_play_post"];
+        post: operations["startAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/real-debrid/authorizations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["cancelAuthorization"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/real-debrid/authorizations/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeAuthorization"];
         delete?: never;
         options?: never;
         head?: never;
@@ -214,15 +121,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start Sync */
-        post: operations["start_sync_api_sync_post"];
+        post: operations["startSync"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/sync/cancel": {
+    "/api/sync/{runId}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -231,8 +137,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel Sync */
-        post: operations["cancel_sync_api_sync_cancel_post"];
+        post: operations["cancelSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -246,8 +151,87 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Sync Status */
-        get: operations["get_sync_status_api_sync_current_get"];
+        get: operations["currentSync"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mediaEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/{id}/entry-sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["entrySizes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["play"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entries/unlinked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unlinkedEntries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -260,202 +244,117 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** ChooseFile */
-        ChooseFile: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "choose_file";
-            /** Files */
-            files: components["schemas"]["FileChoice"][];
+        StartSyncRequest: {
+            connectionIds: string[];
         };
-        /** ComponentHealth */
-        ComponentHealth: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "up" | "down";
-            /** Detail */
-            detail?: string | null;
+        SyncStarted: {
+            /** Format: uuid */
+            runId: string;
         };
-        /** ConnectionRead */
-        ConnectionRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
+        DeviceAuthorization: {
+            /** Format: uuid */
             id: string;
-            /**
-             * Provider
-             * @constant
-             */
-            provider: "real_debrid";
-            /** Account Id */
-            account_id: string;
-            /** Username */
-            username: string | null;
-        };
-        /** DebridEntrySummary */
-        DebridEntrySummary: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /** Size Bytes */
-            size_bytes: number;
-            /** Video Resolution */
-            video_resolution: string | null;
-        };
-        /** DependencyHealth */
-        DependencyHealth: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "up" | "down";
-            /** Components */
-            components: {
-                [key: string]: components["schemas"]["ComponentHealth"];
-            };
-        };
-        /** DeviceAttempt */
-        DeviceAttempt: {
-            /** Attempt */
-            attempt: string;
-            /** User Code */
-            user_code: string;
-            /** Verification Url */
-            verification_url: string;
-            /** Expires In */
-            expires_in: number;
-            /** Interval */
+            userCode: string;
+            /** Format: uri */
+            verificationUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: int32 */
             interval: number;
         };
-        /** EntrySize */
-        EntrySize: {
-            /**
-             * Entry Id
-             * Format: uuid
-             */
-            entry_id: string;
-            /** Bytes */
-            bytes: number | null;
+        ConnectionSummary: {
+            /** Format: uuid */
+            id: string;
+            externalAccountId?: string | null;
+            /** @enum {string} */
+            provider: "real_debrid";
         };
-        /** FileChoice */
+        AppUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            displayName?: string | null;
+        };
+        IdentificationSummary: {
+            /** Format: int64 */
+            identified: number;
+            /** Format: int64 */
+            unresolved: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            skipped: number;
+        };
+        SyncStatus: {
+            /** Format: uuid */
+            runId: string;
+            /** @enum {string} */
+            status: "RUNNING" | "PAUSED" | "COMPLETED" | "FAILED" | "CANCELED" | "TERMINATED" | "TIMED_OUT";
+            result?: components["schemas"]["IdentificationSummary"] | null;
+        };
+        MediaSummary: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            /** Format: int64 */
+            tmdbId: number;
+            imdbId?: string | null;
+            title: string;
+            /** Format: int32 */
+            year?: number | null;
+            backdropUrl?: string | null;
+            youtubeTrailerKey?: string | null;
+        };
+        EntrySummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            videoResolution?: string | null;
+            /** @enum {string} */
+            identificationStatus: "NOT_ATTEMPTED" | "IN_PROGRESS" | "IDENTIFIED" | "UNRESOLVED" | "FAILED" | "INTERRUPTED";
+            identificationReason?: string | null;
+        };
+        CsrfToken: {
+            headerName?: string;
+            parameterName?: string;
+            token?: string;
+        };
+        MediaSummaryPage: {
+            items: components["schemas"]["MediaSummary"][];
+            nextCursor?: string | null;
+        };
+        EntrySummaryPage: {
+            items: components["schemas"]["EntrySummary"][];
+            nextCursor?: string | null;
+        };
+        EntrySize: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: int64 */
+            bytes?: number | null;
+        };
+        PlayRequest: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: int32 */
+            fileId?: number | null;
+        };
         FileChoice: {
-            /** Id */
+            /** Format: int32 */
             id: number;
-            /** Path */
             path: string;
-            /** Bytes */
+            /** Format: int64 */
             bytes: number;
         };
-        /** RequestValidationError */
-        HTTPValidationError: {
-            /** Problem title */
-            title: string;
-            /** Problem type */
-            type: string;
-            /** Status code */
-            status: number;
-            errors: components["schemas"]["ValidationError"][];
-        };
-        /** MediaSummary */
-        MediaSummary: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Type
-             * @constant
-             */
-            type: "movie";
-            /** Tmdb Id */
-            tmdb_id: number;
-            /** Title */
-            title: string;
-            /** Year */
-            year: number | null;
-            /** Artwork Url */
-            artwork_url: string | null;
-            /** Youtube Trailer Key */
-            youtube_trailer_key: string | null;
-        };
-        /**
-         * Outcome
-         * @enum {string}
-         */
-        Outcome: "completed" | "completed_with_errors";
-        /** PlayInput */
-        PlayInput: {
-            /**
-             * Entry Id
-             * Format: uuid
-             */
-            entry_id: string;
-            /** File Id */
-            file_id?: number | null;
-        };
-        /** PlaybackReady */
-        PlaybackReady: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
+        PlayResult: {
             status: "ready";
-            /** Launched */
-            launched: boolean;
-            /** Playlist Url */
-            playlist_url: string;
-        };
-        /** PollInput */
-        PollInput: {
-            /** Attempt */
-            attempt: string;
-        };
-        /** SyncRequest */
-        SyncRequest: {
-            /** Connection Ids */
-            connection_ids: string[];
-        };
-        /** SyncStatus */
-        SyncStatus: {
-            /** Run Id */
-            run_id: string;
-            /** Execution Status */
-            execution_status: string;
-            result?: components["schemas"]["Outcome"] | null;
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** Problem */
-        Problem: {
-            /** Problem title */
-            title: string;
-            /** Problem type */
-            type: string;
-            /** Status code */
-            status: number;
-            /** Problem detail */
-            detail?: string | null;
+            playlistUrl: string;
+            streamUrl: string;
+        } | {
+            status: "choose_file";
+            files: components["schemas"]["FileChoice"][];
         };
     };
     responses: never;
@@ -466,7 +365,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    start_api_auth_device_post: {
+    csrf: {
         parameters: {
             query?: never;
             header?: never;
@@ -475,184 +374,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceAttempt"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "*/*": components["schemas"]["CsrfToken"];
                 };
             };
         };
     };
-    cancel_api_auth_device_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PollInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    poll_api_auth_device_poll_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PollInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": "pending" | "expired" | "connected";
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    list_connections_api_connections_get: {
+    currentUser: {
         parameters: {
             query?: never;
             header?: never;
@@ -661,115 +393,55 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConnectionRead"][];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "*/*": components["schemas"]["AppUser"];
                 };
             };
         };
     };
-    disconnect_account_api_connections__connection_id__delete: {
+    listConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConnectionSummary"][];
+                };
+            };
+        };
+    };
+    disconnect: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                connection_id: string;
+                id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
         };
     };
-    health_health_get: {
+    startAuthorization: {
         parameters: {
             query?: never;
             header?: never;
@@ -778,179 +450,133 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeviceAuthorization"];
+                };
+            };
+        };
+    };
+    cancelAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    completeAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "*/*": components["schemas"]["ConnectionSummary"];
                 };
             };
-            /** @description Client Error */
-            "4XX": {
+            202: {
                 headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
+                content?: never;
             };
         };
     };
-    ready_ready_get: {
+    startSync: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSyncRequest"];
+            };
+        };
         responses: {
-            /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "*/*": components["schemas"]["SyncStarted"];
                 };
             };
         };
     };
-    dependencies_health_dependencies_get: {
+    cancelSync: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                runId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["DependencyHealth"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DependencyHealth"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
+                content?: never;
             };
         };
     };
-    list_media_api_media_get: {
+    currentSync: {
         parameters: {
             query?: {
-                type?: "movie";
-                sort?: "recent" | "title";
+                runId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SyncStatus"];
+                };
+            };
+        };
+    };
+    listMedia: {
+        parameters: {
+            query?: {
+                type?: string;
+                sort?: "RECENT" | "TITLE";
                 search?: string;
-                offset?: number;
+                cursor?: string;
                 limit?: number;
             };
             header?: never;
@@ -959,129 +585,88 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MediaSummary"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "*/*": components["schemas"]["MediaSummaryPage"];
                 };
             };
         };
     };
-    list_media_entries_api_media__media_id__entries_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                media_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DebridEntrySummary"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    list_unlinked_entries_api_entries_unlinked_get: {
+    mediaEntries: {
         parameters: {
             query?: {
-                offset?: number;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EntrySummaryPage"];
+                };
+            };
+        };
+    };
+    entrySizes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EntrySize"][];
+                };
+            };
+        };
+    };
+    play: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlayResult"];
+                };
+            };
+        };
+    };
+    unlinkedEntries: {
+        parameters: {
+            query?: {
+                cursor?: string;
                 limit?: number;
             };
             header?: never;
@@ -1090,361 +675,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DebridEntrySummary"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    entry_sizes_api_media__media_id__entry_sizes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                media_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EntrySize"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    play_api_play_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlayInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlaybackReady"] | components["schemas"]["ChooseFile"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    start_sync_api_sync_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SyncRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SyncStatus"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    cancel_sync_api_sync_cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    get_sync_status_api_sync_current_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SyncStatus"];
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:client-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 400,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "urn:vault:problem:server-error-type",
-                     *       "title": "User facing error message.",
-                     *       "status": 500,
-                     *       "detail": "Additional error context."
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "*/*": components["schemas"]["EntrySummaryPage"];
                 };
             };
         };

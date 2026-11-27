@@ -1,0 +1,37 @@
+package vault.medialibrary.sync
+
+import io.temporal.activity.Activity
+import io.temporal.activity.ActivityInterface
+import org.springframework.stereotype.Component
+import vault.medialibrary.inventory.InventoryRepository
+import vault.medialibrary.inventory.InventoryScanner
+import vault.medialibrary.inventory.ScanScope
+
+@ActivityInterface
+interface InventoryOperations {
+    fun allocateEpoch(): Long
+
+    fun initialize(scope: ScanScope)
+
+    fun scan(scope: ScanScope)
+
+    fun close(scope: ScanScope)
+}
+
+@Component
+class InventoryActivities(
+    private val inventory: InventoryRepository,
+    private val scanner: InventoryScanner,
+) : InventoryOperations {
+    override fun allocateEpoch(): Long = inventory.allocateEpoch()
+
+    override fun initialize(scope: ScanScope) = inventory.initialize(scope)
+
+    override fun close(scope: ScanScope) = inventory.close(scope)
+
+    override fun scan(scope: ScanScope) {
+        val context = Activity.getExecutionContext()
+        val info = context.info
+        scanner.scan(scope, info.attempt, info.effectiveDeadline()) { context.heartbeat("scanning") }
+    }
+}

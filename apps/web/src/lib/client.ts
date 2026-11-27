@@ -1,10 +1,67 @@
-import createClient from "openapi-fetch";
+import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
+
+type CsrfState = { headerName: string; token: string };
+
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+let csrfPromise: Promise<CsrfState> | null = null;
+
+function resetCsrfToken() {
+  csrfPromise = null;
+}
+
+async function getCsrfToken(): Promise<CsrfState> {
+  if (!csrfPromise) {
+    csrfPromise = fetch("/api/auth/csrf", { credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new VaultError(`Could not obtain CSRF token (${response.status})`, response);
+        }
+        const data = await response.json() as Partial<CsrfState>;
+        if (!data.headerName || !data.token) {
+          throw new VaultError("Backend returned an invalid CSRF token", response);
+        }
+        return { headerName: data.headerName, token: data.token };
+      })
+      .catch((error) => {
+        csrfPromise = null;
+        throw error;
+      });
+  }
+  return csrfPromise;
+}
+
+const csrfMiddleware: Middleware = {
+  async onRequest({ request }) {
+    if (!MUTATING.has(request.method.toUpperCase())) return request;
+    const { headerName, token } = await getCsrfToken();
+    request.headers.set(headerName, token);
+    return request;
+  },
+  async onResponse({ request, response }) {
+    if (MUTATING.has(request.method.toUpperCase()) && response.status === 403) {
+      resetCsrfToken();
+    }
+    return response;
+  },
+};
 
 export const api = createClient<paths>({
   baseUrl: "",
-  headers: { "X-Vault-Client": "local" },
+  credentials: "same-origin",
 });
+api.use(csrfMiddleware);
+
+export async function logout(): Promise<void> {
+  const { headerName, token } = await getCsrfToken();
+  const response = await fetch("/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { [headerName]: token },
+  });
+  resetCsrfToken();
+  requireSuccess({ response });
+}
 
 export class VaultError extends Error {
   readonly status: number;

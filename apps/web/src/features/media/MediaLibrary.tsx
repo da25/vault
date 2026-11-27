@@ -5,49 +5,65 @@ import { useCallback, useDeferredValue, useEffect, useRef, useState } from "reac
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Menu } from "@base-ui/react/menu";
 import { Ellipsis } from "lucide-react";
-import { api, requireSuccess, unwrap } from "@/lib/client";
+import { api, logout, requireSuccess, unwrap } from "@/lib/client";
 import { feedback } from "./feedback";
 import { MediaCard } from "./MediaCard";
-import { mediaKey, currentSyncQuery, isRunning, PAGE_SIZE, syncKey, type Connection, type MediaSort } from "./queries";
+import {
+  mediaKey,
+  currentSyncQuery,
+  isRunning,
+  PAGE_SIZE,
+  syncKey,
+  type AppUser,
+  type Connection,
+  type MediaSort,
+  type Sync,
+} from "./queries";
+
+function connectionLabel(connection: Connection): string {
+  return connection.externalAccountId || connection.id;
+}
 
 function UnlinkedEntries({ busy }: { busy: boolean }) {
   const entries = useInfiniteQuery({
     queryKey: [...mediaKey, "unlinked-entries"],
     refetchInterval: busy ? 4000 : false,
-    initialPageParam: 0,
+    initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => unwrap(await api.GET("/api/entries/unlinked", {
-      params: { query: { offset: pageParam, limit: PAGE_SIZE } }, signal,
+      params: { query: { cursor: pageParam, limit: PAGE_SIZE } }, signal,
     })),
-    getNextPageParam: (last, _, offset) => last.length === PAGE_SIZE ? offset + PAGE_SIZE : undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = entries;
   useEffect(() => {
     if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+  const allEntries = [...new Map((entries.data?.pages.flatMap((page) => page.items) ?? []).map((entry) => [entry.id, entry])).values()];
   return (
     <div className="mt-3 space-y-3">
       {entries.isPending && <p role="status" className="muted">Loading entries…</p>}
       {entries.error && <RequestError className="error" error={entries.error} />}
-      {entries.data?.pages[0]?.length === 0 && <p className="muted">No unlinked entries.</p>}
-      {[...new Map(entries.data?.pages.flat().map((entry) => [entry.id, entry])).values()].map((entry) => (
+      {entries.data && allEntries.length === 0 && <p className="muted">No unlinked entries.</p>}
+      {allEntries.map((entry) => (
         <div className="rounded-lg border border-white/10 p-3" key={entry.id}>
           <p className="break-words">{entry.name}</p>
         </div>
       ))}
-
     </div>
   );
 }
 
-export function MediaLibrary({ connections, onDisconnected, onAddConnection }: {
+export function MediaLibrary({ user, connections, onDisconnected, onSignedOut, onAddConnection }: {
+  user: AppUser;
   connections: Connection[];
   onDisconnected: () => void;
+  onSignedOut: () => void;
   onAddConnection: () => void;
 }) {
   const [selected, setSelected] = useState(() => connections.map((connection) => connection.id));
-  const account = connections.map((connection) => connection.username || connection.account_id).join(", ");
+  const account = user.displayName || user.email;
   const client = useQueryClient();
-  const [sort, setSort] = useState<MediaSort>("recent");
+  const [sort, setSort] = useState<MediaSort>("RECENT");
   const [search, setSearch] = useState("");
   const [preview, setPreview] = useState<{
     active?: { id: string; trigger: HTMLButtonElement };
@@ -95,61 +111,75 @@ export function MediaLibrary({ connections, onDisconnected, onAddConnection }: {
   const mediaQuery = useInfiniteQuery({
     queryKey: [...mediaKey, "list", sort, deferredSearch],
     refetchInterval: busy ? 4000 : false,
-    initialPageParam: 0,
+    initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => unwrap(await api.GET("/api/media", {
-      params: { query: { type: "movie", sort, search: deferredSearch, offset: pageParam, limit: PAGE_SIZE } }, signal,
+      params: { query: { type: "movie", sort, search: deferredSearch, cursor: pageParam, limit: PAGE_SIZE } }, signal,
     })),
-    getNextPageParam: (last, _, offset) => last.length === PAGE_SIZE ? offset + PAGE_SIZE : undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = mediaQuery;
   useEffect(() => {
     if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
   const sync = useMutation({
-    mutationFn: async (ids: string[]) => unwrap(await api.POST("/api/sync", {
-      body: { connection_ids: ids },
+    mutationFn: async (connectionIds: string[]) => unwrap(await api.POST("/api/sync", {
+      body: { connectionIds },
     })),
     retry: false,
-    onSuccess: (execution) => client.setQueryData(syncKey, execution),
+    onSuccess: (started) => {
+      const optimistic: Sync = {
+        runId: started.runId,
+        status: "RUNNING",
+        result: null,
+      };
+      client.setQueryData(syncKey, optimistic);
+    },
     onSettled: () => { void client.invalidateQueries({ queryKey: syncKey }); },
   });
   const cancel = useMutation({
-    mutationFn: async () => requireSuccess(await api.POST("/api/sync/cancel")),
+    mutationFn: async (runId: string) => requireSuccess(await api.POST("/api/sync/{runId}/cancel", {
+      params: { path: { runId } },
+    })),
     onSettled: () => { void client.invalidateQueries({ queryKey: syncKey }); },
   });
   const disconnect = useMutation({
-    mutationFn: async (connection_id: string) => requireSuccess(await api.DELETE("/api/connections/{connection_id}", {
-      params: { path: { connection_id } },
+    mutationFn: async (id: string) => requireSuccess(await api.DELETE("/api/connections/{id}", {
+      params: { path: { id } },
     })),
     onSuccess: onDisconnected,
+  });
+  const signOut = useMutation({
+    mutationFn: logout,
+    onSuccess: onSignedOut,
   });
 
   function startSync() {
     if (selected.length) sync.mutate(selected);
   }
   const syncState = latest
-    ? `${latest.run_id}:${latest.execution_status}:${latest.result}`
+    ? `${latest.runId}:${latest.status}:${JSON.stringify(latest.result ?? null)}`
     : undefined;
   useEffect(() => {
     if (syncState) void client.invalidateQueries({ queryKey: mediaKey });
   }, [client, syncState]);
 
-  const items = [...new Map(mediaQuery.data?.pages.flat().map((item) => [item.id, item])).values()];
+  const items = [...new Map((mediaQuery.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [item.id, item])).values()];
   const previewOpen = items.some((media) => media.id === activePreview?.id);
   const empty = !mediaQuery.isPending && !mediaQuery.error && !items.length;
-  const runProblem = latest?.execution_status === "FAILED" || latest?.execution_status === "TIMED_OUT" || latest?.execution_status === "TERMINATED"
-    ? "Sync stopped before finishing. Check the Worker log, then sync again."
-    : undefined;
-  const problem = sync.error || cancel.error || disconnect.error || syncStatus.error || runProblem;
+  const runProblem =
+    latest?.status === "FAILED" || latest?.status === "TIMED_OUT" || latest?.status === "TERMINATED"
+      ? "Sync stopped before finishing. Check the Worker log, then sync again."
+      : undefined;
+  const problem = sync.error || cancel.error || disconnect.error || signOut.error || syncStatus.error || runProblem;
 
   return (
     <main className="media-library">
       <header className="shelf-toolbar">
         <h1 className="sr-only">Real Debrid Vault</h1>
         <select className="shelf-sort" aria-label="Sort media" value={sort}
-          onChange={(event) => { setPreview({}); setSort(event.target.value === "title" ? "title" : "recent"); }}>
-          <option value="recent">Recent</option>
-          <option value="title">A–Z</option>
+          onChange={(event) => { setPreview({}); setSort(event.target.value === "TITLE" ? "TITLE" : "RECENT"); }}>
+          <option value="RECENT">Recent</option>
+          <option value="TITLE">A–Z</option>
         </select>
         <div className="shelf-tools">
           <input ref={searchField} className="shelf-search" aria-label="Search media" placeholder="Search" type="search"
@@ -164,24 +194,27 @@ export function MediaLibrary({ connections, onDisconnected, onAddConnection }: {
                   <Menu.Group>
                     {account && <Menu.GroupLabel className="shelf-account">{account}</Menu.GroupLabel>}
                     <Menu.Item className="shelf-menu-item" disabled={busy || sync.isPending || !selected.length} onClick={startSync}>Sync library</Menu.Item>
-                    {busy && <Menu.Item className="shelf-menu-item" disabled={cancel.isPending}
-                      onClick={() => cancel.mutate()}>Cancel sync</Menu.Item>}
+                    {busy && latest && <Menu.Item className="shelf-menu-item" disabled={cancel.isPending}
+                      onClick={() => cancel.mutate(latest.runId)}>Cancel sync</Menu.Item>}
                     <Menu.Item className="shelf-menu-item" onClick={() => setShowUnlinked(!showUnlinked)}>{showUnlinked ? "Hide unlinked entries" : "Show unlinked entries"}</Menu.Item>
                     <Menu.Item className="shelf-menu-item" onClick={() => { feedback(!sound, "open"); setSound(!sound); }}>{sound ? "Turn interface sounds off" : "Turn interface sounds on"}</Menu.Item>
                     {connections.length > 1 && connections.map((connection) => (
                       <Menu.CheckboxItem key={connection.id} className="shelf-menu-item" checked={selected.includes(connection.id)}
                         onCheckedChange={(checked) => setSelected((ids) => checked ? [...ids, connection.id] : ids.filter((id) => id !== connection.id))}>
                         <Menu.CheckboxItemIndicator>✓ </Menu.CheckboxItemIndicator>
-                        Sync {connection.username || connection.account_id}
+                        Sync {connectionLabel(connection)}
                       </Menu.CheckboxItem>
                     ))}
                     <Menu.Item className="shelf-menu-item" onClick={onAddConnection}>Connect another account</Menu.Item>
                     {connections.map((connection) => (
                       <Menu.Item key={connection.id} className="shelf-menu-item" disabled={disconnect.isPending}
                         onClick={() => disconnect.mutate(connection.id)}>
-                        {connections.length === 1 ? "Disconnect" : `Disconnect ${connection.username || connection.account_id}`}
+                        {connections.length === 1 ? "Disconnect" : `Disconnect ${connectionLabel(connection)}`}
                       </Menu.Item>
                     ))}
+                    <Menu.Item className="shelf-menu-item" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+                      Sign out
+                    </Menu.Item>
                   </Menu.Group>
                 </Menu.Popup>
               </Menu.Positioner>
@@ -215,7 +248,6 @@ export function MediaLibrary({ connections, onDisconnected, onAddConnection }: {
           );
         })}
       </div>
-
     </main>
   );
 }

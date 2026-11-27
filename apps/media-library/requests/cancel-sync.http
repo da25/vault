@@ -1,0 +1,16 @@
+# Run deliberately after a sync has been accepted; requires the authenticated SESSION cookie.
+# Variables are set by sync.http. Do not include cancellation in an automatic run-all sequence.
+@base = http://localhost:8080
+
+### Request cancellation of exactly the previously accepted run
+POST {{base}}/api/sync/cancel?runId={{sync_run_id}}
+X-CSRF-TOKEN: {{sync_csrf}}
+
+> {%
+    client.test("Cancellation requested", function () {
+        client.assert(response.status === 202, "Inspect the response and pinned run status");
+    });
+%}
+
+### Observe cancellation; repeat this GET until the execution closes
+GET {{base}}/api/sync/current?runId={{sync_run_id}}

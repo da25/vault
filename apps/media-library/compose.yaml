@@ -7,6 +7,8 @@ services:
       - 'POSTGRES_USER=myuser'
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-64345}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
     labels:
       # application configuration owns the connection, including environment overrides.
       org.springframework.boot.ignore: true
@@ -17,7 +19,6 @@ services:
       retries: 10
   temporal:
     image: 'temporalio/temporal:1.10.1'
-    profiles: [temporal]
     command: ['server', 'start-dev', '--ip', '0.0.0.0', '--db-filename', '/home/temporal/temporal.db']
     ports:
       - '127.0.0.1:${TEMPORAL_PORT:-7233}:7233'
@@ -33,4 +34,5 @@ services:
       retries: 20
 
 volumes:
+  postgres-data:
   temporal-data:

@@ -1,0 +1,81 @@
+package vault.medialibrary
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.context.annotation.Configuration
+import vault.medialibrary.identification.IdentificationConfigurationValidator
+import vault.medialibrary.identification.IdentificationPolicy
+import vault.medialibrary.provider.tmdb.TmdbSettings
+
+internal class IdentificationConfigurationTests {
+    private val runner =
+        ApplicationContextRunner()
+            .withInitializer(ConfigDataApplicationContextInitializer())
+            .withUserConfiguration(Settings::class.java, IdentificationConfigurationValidator::class.java)
+            .withPropertyValues("spring.profiles.active=test", "app.tmdb.api-key=synthetic")
+
+    @Test
+    fun `identification prerequisites fail at startup rather than inside the provider factory`() {
+        runner.run { context ->
+            assertThat(context).hasNotFailed().hasSingleBean(IdentificationConfigurationValidator::class.java)
+        }
+        runner.withPropertyValues("app.tmdb.api-key=").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(
+                context.startupFailure,
+            ).hasRootCauseMessage("app.tmdb.api-key must be configured")
+        }
+        runner.withPropertyValues("app.identification.prompt-version=wrong-version").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).hasRootCauseMessage(
+                "app.identification.prompt-version must match entry-identification-v4",
+            )
+        }
+        runner
+            .withPropertyValues(
+                "spring.ai.model.chat=google-genai",
+                "app.gemini.request-timeout=2m",
+            ).run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).hasRootCauseMessage(
+                    "Gemini request-timeout must be below the identification heartbeat-timeout",
+                )
+            }
+    }
+
+    @Test
+    fun `OpenAI validates its native timeout retries and key`() {
+        val openai = runner.withPropertyValues(
+            "spring.ai.model.chat=openai",
+            "spring.ai.openai.api-key=synthetic",
+        )
+        openai.run { assertThat(it).hasNotFailed() }
+        openai.withPropertyValues("spring.ai.openai.api-key=").run {
+            assertThat(it).hasFailed()
+            assertThat(it.startupFailure).hasRootCauseMessage("spring.ai.openai.api-key must be configured")
+        }
+        for (property in listOf("spring.ai.openai.timeout=2m", "spring.ai.openai.responses.timeout=2m")) {
+            openai.withPropertyValues(property).run {
+                assertThat(it).hasFailed()
+                assertThat(it.startupFailure).hasRootCauseMessage(
+                    "OpenAI timeout must be positive and below the identification heartbeat-timeout",
+                )
+            }
+        }
+        for (property in listOf("spring.ai.openai.max-retries=1", "spring.ai.openai.responses.max-retries=1")) {
+            openai.withPropertyValues(property).run {
+                assertThat(it).hasFailed()
+                assertThat(
+                    it.startupFailure,
+                ).hasRootCauseMessage("OpenAI max-retries must be zero; Temporal owns retries")
+            }
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(IdentificationPolicy::class, TmdbSettings::class)
+    class Settings
+}
