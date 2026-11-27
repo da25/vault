@@ -4,25 +4,22 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Select } from "@base-ui/react/select";
-import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, ExternalLink, Play, Search, Sparkles, X } from "lucide-react";
-import { api, unwrap } from "@/lib/client";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Check, ChevronDown, Copy, ExternalLink, Play, Search, X } from "lucide-react";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";
 import { MORPH_SPRING, TrailerStage } from "./components/TrailerStage";
 import {
   DockRightControls,
-  PreviewStateBar,
   TopBarSyncControl,
   type ConnectedAccount,
   type MockSyncPhase,
-  type PreviewView,
 } from "./components/VaultDock";
-import { formatGb, MOCK_MOVIES, PLAYER_OPTIONS, type MockVersion, type VaultMovie } from "./data/mockCatalog";
+import { formatGb, MOCK_MOVIES, PLAYER_OPTIONS, type MockVersion } from "./data/mockCatalog";
 import { feedback } from "./lib/feedback";
 import { readSavedPlayer, savePlayer, type PlayerId } from "./lib/preferences";
-import type { AppUser, Connection } from "./lib/queries";
+import { mediaListQuery, type AppUser, type Connection, type Media, type MediaSort } from "./lib/queries";
 
 const DEFAULT_PLAYER = PLAYER_OPTIONS[0];
 
@@ -34,23 +31,9 @@ interface LaunchEvent {
   launchUrl: string;
 }
 
-function fiveVersions(movie: VaultMovie): MockVersion[] {
-  const pool = [...movie.versions];
-  let idx = 1;
-  while (pool.length < 5) {
-    pool.push({
-      id: `${movie.id}-synth-${idx}`,
-      resolution: idx % 2 === 0 ? "1080p" : "4K",
-      sizeGb: idx % 2 === 0 ? 11.2 : 31.6,
-      hdr: idx % 2 === 0 ? undefined : "Dolby Vision",
-      audio: idx % 2 === 0 ? "DD+ 5.1" : "Atmos",
-      source: idx % 2 === 0 ? "WEB-DL" : "BluRay",
-      provider: idx % 3 === 0 ? "TorBox" : "AllDebrid",
-      folderName: `${movie.title.replace(/\s+/g, ".")}.${movie.year}.${idx % 2 === 0 ? "1080p" : "2160p"}-GRP${idx}`,
-    });
-    idx++;
-  }
-  return pool.slice(0, 5).sort((a, b) => b.sizeGb - a.sizeGb);
+function demoVersions(media: Media): MockVersion[] {
+  const pool = [...MOCK_MOVIES[0].versions];
+  return pool.sort((a, b) => b.sizeGb - a.sizeGb).map((v) => ({ ...v, id: `${media.id}-${v.id}` }));
 }
 
 function toConnectedAccount(connection: Connection): ConnectedAccount {
@@ -81,19 +64,17 @@ export function VaultShelf({
   onSignOut: () => void;
   accountError?: string | null;
 }) {
-  const [dataSource, setDataSource] = useState<"live" | "mock">("live");
-  const [sort, setSort] = useState<"RECENT" | "TITLE">("RECENT");
+  const [sort, setSort] = useState<MediaSort>("RECENT");
   const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
+  const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
-  const [openMovieId, setOpenMovieId] = useState<string | null>(null);
+  const [openMediaId, setOpenMediaId] = useState<string | null>(null);
   const [lastLaunch, setLastLaunch] = useState<LaunchEvent | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [playerId, setPlayerId] = useState<PlayerId>(readSavedPlayer);
   const [syncPhase, setSyncPhase] = useState<MockSyncPhase>("idle");
   const [pendingDisconnect, setPendingDisconnect] = useState<ConnectedAccount | null>(null);
-  const [previewView, setPreviewView] = useState<PreviewView>("shelf");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
 
   const accounts = useMemo(() => connections.map(toConnectedAccount), [connections]);
   const userName = user.displayName || user.email;
@@ -102,55 +83,45 @@ export function VaultShelf({
   const shelfRef = useRef<HTMLElement>(null);
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const searchRef = useRef<HTMLInputElement>(null);
+  const loadMoreSentinel = useRef<HTMLDivElement>(null);
 
-  const liveMedia = useQuery({
-    queryKey: ["next-live-media"],
-    enabled: dataSource === "live",
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-    retry: false,
-    queryFn: async ({ signal }) =>
-      unwrap(await api.GET("/api/media", { params: { query: { type: "movie", sort: "RECENT", limit: 30 } }, signal })),
-  });
+  const mediaQuery = useInfiniteQuery(mediaListQuery(sort, deferredSearch));
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = mediaQuery;
 
-  const usingLive = dataSource === "live" && Boolean(liveMedia.data?.items.length);
+  useEffect(() => {
+    const target = loadMoreSentinel.current;
+    if (!target || !hasNextPage) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !isFetchingNextPage && !isFetchNextPageError) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
-  const movies: VaultMovie[] = useMemo(() => {
-    if (usingLive && liveMedia.data?.items.length) {
-      return liveMedia.data.items.map((item, idx) => ({
-        id: item.id,
-        title: item.title,
-        year: 2024,
-        runtime: "",
-        rating: "",
-        genres: [],
-        synopsis: "",
-        youtubeTrailerKey: item.youtubeTrailerKey ?? undefined,
-        backdropUrl: item.backdropUrl ?? undefined,
-        accentFrom: MOCK_MOVIES[idx % MOCK_MOVIES.length].accentFrom,
-        accentTo: MOCK_MOVIES[idx % MOCK_MOVIES.length].accentTo,
-        versions: MOCK_MOVIES[idx % MOCK_MOVIES.length].versions,
-      }));
-    }
-    return MOCK_MOVIES;
-  }, [usingLive, liveMedia.data]);
+  const items: Media[] = useMemo(
+    () => [
+      ...new Map(
+        (mediaQuery.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [item.id, item]),
+      ).values(),
+    ],
+    [mediaQuery.data],
+  );
 
-  const visibleMovies = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    const filtered = q ? movies.filter((m) => m.title.toLowerCase().includes(q)) : movies;
-    return sort === "TITLE" ? [...filtered].sort((a, b) => a.title.localeCompare(b.title)) : filtered;
-  }, [movies, deferredSearch, sort]);
-
-  const openMovie = useCallback(
+  const openMedia = useCallback(
     (nextId: string) => {
       feedback(sound, "open");
-      setOpenMovieId(nextId);
+      setOpenMediaId(nextId);
     },
     [sound],
   );
 
   const closePreview = useCallback(() => {
-    setOpenMovieId((prevId) => {
+    setOpenMediaId((prevId) => {
       if (!prevId) return null;
       feedback(sound, "close");
       cardRefs.current.get(prevId)?.focus({ preventScroll: true });
@@ -159,10 +130,10 @@ export function VaultShelf({
   }, [sound]);
 
   // Keep latest navigation state in a ref so the global keydown listener binds once.
-  const navRef = useRef({ openMovieId, visibleMovies, sound });
+  const navRef = useRef({ openMediaId, items, sound });
   useEffect(() => {
-    navRef.current = { openMovieId, visibleMovies, sound };
-  }, [openMovieId, visibleMovies, sound]);
+    navRef.current = { openMediaId, items, sound };
+  }, [openMediaId, items, sound]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -175,7 +146,7 @@ export function VaultShelf({
         requestAnimationFrame(() => searchRef.current?.focus());
         return;
       }
-      const { openMovieId: activeId, visibleMovies: list } = navRef.current;
+      const { openMediaId: activeId, items: list } = navRef.current;
       if (!activeId || inField) return;
       if (event.key === "Escape") {
         if (document.fullscreenElement) return;
@@ -199,30 +170,30 @@ export function VaultShelf({
         const next = list[idx + step];
         if (next) {
           event.preventDefault();
-          openMovie(next.id);
+          openMedia(next.id);
           cardRefs.current.get(next.id)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closePreview, openMovie]);
+  }, [closePreview, openMedia]);
 
   // Click anywhere outside the open stage, cards, dropdown, or top dock to close.
   useEffect(() => {
-    if (!openMovieId) return;
+    if (!openMediaId) return;
     function onPointerDown(event: PointerEvent) {
       if (event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .next-sheet-popup, .next-variant-bar")) {
+      if (target.closest(".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .next-sheet-popup")) {
         return;
       }
       closePreview();
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [openMovieId, closePreview]);
+  }, [openMediaId, closePreview]);
 
   const registerCardRef = useCallback((id: string, el: HTMLButtonElement | null) => {
     if (el) {
@@ -237,16 +208,16 @@ export function VaultShelf({
       if (currentlyOpen) {
         closePreview();
       } else {
-        openMovie(id);
+        openMedia(id);
       }
     },
-    [closePreview, openMovie],
+    [closePreview, openMedia],
   );
 
-  const handleLaunch = useCallback((movie: VaultMovie, version: MockVersion, fileName?: string) => {
+  const handleLaunch = useCallback((media: Media, version: MockVersion, fileName?: string) => {
     const syntheticStream = `http://127.0.0.1:8080/api/playback/streams/demo-${version.id}`;
     setLastLaunch({
-      movieTitle: movie.title,
+      movieTitle: media.title,
       version,
       fileName,
       playerLabel: DEFAULT_PLAYER.label,
@@ -255,12 +226,17 @@ export function VaultShelf({
     setCopiedUrl(false);
   }, []);
 
-  const activeMovie = useMemo(
-    () => (openMovieId ? visibleMovies.find((m) => m.id === openMovieId) ?? null : null),
-    [openMovieId, visibleMovies],
+  const activeMedia = useMemo(
+    () => (openMediaId ? items.find((m) => m.id === openMediaId) ?? null : null),
+    [openMediaId, items],
   );
-  const activeVersions = useMemo(() => (activeMovie ? fiveVersions(activeMovie) : []), [activeMovie]);
+  const activeVersions = useMemo(() => (activeMedia ? demoVersions(activeMedia) : []), [activeMedia]);
   const searchExpanded = searchOpen || search.length > 0;
+  const rawError =
+    accountError ?? (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
+  const visibleError = rawError && rawError !== dismissedError ? rawError : null;
+  const isEmptyLibrary = !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && !deferredSearch;
+  const isNoMatch = !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && Boolean(deferredSearch);
 
   return (
     <div className="next-vault">
@@ -270,7 +246,7 @@ export function VaultShelf({
               value={sort}
               onValueChange={(value) => {
                 feedback(sound, "open");
-                setOpenMovieId(null);
+                setOpenMediaId(null);
                 setSort(value === "TITLE" ? "TITLE" : "RECENT");
               }}
             >
@@ -341,7 +317,7 @@ export function VaultShelf({
                     }
                   }}
                   onChange={(e) => {
-                    setOpenMovieId(null);
+                    setOpenMediaId(null);
                     setSearch(e.target.value);
                   }}
                   placeholder="Search"
@@ -388,24 +364,9 @@ export function VaultShelf({
                 onSignOut={onSignOut}
               />
 
-              <button
-                type="button"
-                className="dock-icon-btn"
-                aria-pressed={usingLive}
-                aria-label="Toggle live library or mock titles"
-                title={usingLive ? "Using live Vault library (click for mock titles)" : "Using mock titles (click for live library)"}
-                onClick={() => {
-                  feedback(sound, "open");
-                  setOpenMovieId(null);
-                  setDataSource((d) => (d === "live" ? "mock" : "live"));
-                }}
-              >
-                <Sparkles size={14} />
-              </button>
-
               <Link
                 href="/"
-                title="Open main Vault app"
+                title="Open legacy app"
                 className="inline-flex h-[30px] items-center rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
               >
                 App →
@@ -414,74 +375,73 @@ export function VaultShelf({
           </div>
         </header>
 
-            {previewView === "empty" ? (
-              <main className="next-empty-state">
-                <p className="next-empty-copy">Your library is empty.</p>
-                <button
-                  type="button"
-                  className="sym-play-primary"
-                  onClick={() => {
-                    feedback(sound, "open");
-                    setSyncPhase("syncing");
-                    setPreviewView("shelf");
-                  }}
-                >
-                  Sync library
-                </button>
-              </main>
-            ) : previewView === "no-match" || (previewView === "shelf" && visibleMovies.length === 0) ? (
-              <main className="next-empty-state">
-                <p className="next-empty-copy">No matching titles.</p>
-                <button
-                  type="button"
-                  className="sym-pill"
-                  onClick={() => {
-                    feedback(sound, "close");
-                    setSearch("");
-                    setSearchOpen(false);
-                    setPreviewView("shelf");
-                  }}
-                >
-                  Clear search
-                </button>
-              </main>
-            ) : (
-              <main ref={shelfRef} className="cinema-shelf" data-has-open={openMovieId ? "true" : undefined}>
-                {previewView === "loading"
-                  ? Array.from({ length: 6 }, (_, i) => (
-                    <div key={i} className="next-skeleton-card" aria-hidden="true" />
-                  ))
-                  : visibleMovies.map((movie, index) => (
-                    <MediaCard
-                      key={movie.id}
-                      movie={movie}
-                      eager={index < 6}
-                      priority={index < 2 ? "high" : undefined}
-                      isOpen={openMovieId === movie.id}
-                      registerRef={registerCardRef}
-                      onToggleOpen={handleToggleOpen}
-                    />
-                  ))}
+        {isEmptyLibrary ? (
+          <main className="next-empty-state">
+            <p className="next-empty-copy">Your library is empty.</p>
+            <button
+              type="button"
+              className="sym-play-primary"
+              onClick={() => {
+                feedback(sound, "open");
+                setSyncPhase("syncing");
+              }}
+            >
+              Sync library
+            </button>
+          </main>
+        ) : isNoMatch ? (
+          <main className="next-empty-state">
+            <p className="next-empty-copy">No matching titles.</p>
+            <button
+              type="button"
+              className="sym-pill"
+              onClick={() => {
+                feedback(sound, "close");
+                setSearch("");
+                setSearchOpen(false);
+              }}
+            >
+              Clear search
+            </button>
+          </main>
+        ) : (
+          <main ref={shelfRef} className="cinema-shelf" data-has-open={openMediaId ? "true" : undefined}>
+            {mediaQuery.isPending
+              ? Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="next-skeleton-card" aria-hidden="true" />
+              ))
+              : items.map((media, index) => (
+                <MediaCard
+                  key={media.id}
+                  media={media}
+                  eager={index < 6}
+                  priority={index < 2 ? "high" : undefined}
+                  isOpen={openMediaId === media.id}
+                  registerRef={registerCardRef}
+                  onToggleOpen={handleToggleOpen}
+                />
+              ))}
 
-                <div className="cinema-sticky-layer">
-                  <AnimatePresence>
-                    {activeMovie && previewView === "shelf" && (
-                      <TrailerStage
-                        key={activeMovie.id}
-                        movie={activeMovie}
-                        versions={activeVersions}
-                        sound={sound}
-                        shelfRef={shelfRef}
-                        cardRefs={cardRefs}
-                        trailerPositions={trailerPositions}
-                        onLaunch={handleLaunch}
-                        onClose={closePreview}
-                      />
-                    )}
-                  </AnimatePresence>
-                </div>
-              </main>
-            )}
+            <div className="cinema-sticky-layer">
+              <AnimatePresence>
+                {activeMedia && (
+                  <TrailerStage
+                    key={activeMedia.id}
+                    media={activeMedia}
+                    versions={activeVersions}
+                    sound={sound}
+                    shelfRef={shelfRef}
+                    cardRefs={cardRefs}
+                    trailerPositions={trailerPositions}
+                    onLaunch={handleLaunch}
+                    onClose={closePreview}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
+          </main>
+        )}
+        {hasNextPage && <div ref={loadMoreSentinel} className="h-8" aria-hidden="true" />}
 
         <AnimatePresence>
           {lastLaunch && (
@@ -545,31 +505,20 @@ export function VaultShelf({
         />
 
         <ErrorToast
-          message={accountError ?? toastMessage}
-          onRetry={() => {
-            feedback(sound, "open");
-            setToastMessage(null);
-          }}
+          message={visibleError}
+          onRetry={
+            mediaQuery.error
+              ? () => {
+                  feedback(sound, "open");
+                  setDismissedError(null);
+                  void mediaQuery.refetch();
+                }
+              : undefined
+          }
           onDismiss={() => {
             feedback(sound, "close");
-            setToastMessage(null);
+            setDismissedError(rawError);
           }}
-        />
-
-        <PreviewStateBar
-          view={previewView}
-          onViewChange={(v) => {
-            setOpenMovieId(null);
-            setPreviewView(v);
-          }}
-          syncPhase={syncPhase}
-          onCycleSync={() =>
-            setSyncPhase((p) => (p === "idle" ? "syncing" : p === "syncing" ? "ready" : "idle"))
-          }
-          toastVisible={toastMessage !== null}
-          onToggleToast={() =>
-            setToastMessage((m) => (m ? null : "Could not reach provider. Try again shortly."))
-          }
         />
       </div>
   );

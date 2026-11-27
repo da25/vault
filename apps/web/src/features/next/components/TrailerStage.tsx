@@ -4,10 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { motion } from "motion/react";
 import { Maximize2, Minimize2, Play, X } from "lucide-react";
 import { feedback } from "../lib/feedback";
+import type { Media } from "../lib/queries";
 import { TrailerPlayer } from "./TrailerPlayer";
 import { CinemaArtwork } from "./CinemaArtwork";
 import { PillScroller } from "./PillScroller";
-import { formatGb, type MockVersion, type VaultMovie } from "../data/mockCatalog";
+import { formatGb, type MockVersion } from "../data/mockCatalog";
 
 const EXPAND_SCALE = 1.75;
 const MAX_EXPAND_WIDTH = 920;
@@ -38,7 +39,7 @@ function sameBox(a: StageBox | null, b: StageBox): boolean {
 
 /** Shelf-anchored, compositor-sticky 16:9 trailer stage with auto-hide chrome and native fullscreen. */
 export function TrailerStage({
-  movie,
+  media,
   versions,
   sound,
   shelfRef,
@@ -47,13 +48,13 @@ export function TrailerStage({
   onLaunch,
   onClose,
 }: {
-  movie: VaultMovie;
+  media: Media;
   versions: MockVersion[];
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
   cardRefs: React.RefObject<Map<string, HTMLButtonElement | null>>;
   trailerPositions: React.RefObject<Map<string, number>>;
-  onLaunch: (movie: VaultMovie, version: MockVersion, fileName?: string) => void;
+  onLaunch: (media: Media, version: MockVersion, fileName?: string) => void;
   onClose: () => void;
 }) {
   const shellRef = useRef<HTMLDivElement>(null);
@@ -122,7 +123,7 @@ export function TrailerStage({
 
   useLayoutEffect(() => {
     const shelfEl = shelfRef.current;
-    const cardEl = cardRefs.current.get(movie.id);
+    const cardEl = cardRefs.current.get(media.id);
     if (!shelfEl || !cardEl) return;
 
     const gutter = 16;
@@ -130,7 +131,7 @@ export function TrailerStage({
 
     function measure() {
       const shelf = shelfRef.current;
-      const anchor = cardRefs.current.get(movie.id);
+      const anchor = cardRefs.current.get(media.id);
       if (!shelf || !anchor) return;
       const card = anchor.getBoundingClientRect();
       const shelfRect = shelf.getBoundingClientRect();
@@ -190,7 +191,7 @@ export function TrailerStage({
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [movie.id, shelfRef, cardRefs]);
+  }, [media.id, shelfRef, cardRefs]);
 
   function triggerPlay(version: MockVersion) {
     feedback(sound, "play");
@@ -199,7 +200,7 @@ export function TrailerStage({
       return;
     }
     setMultiFiles(null);
-    onLaunch(movie, version);
+    onLaunch(media, version);
   }
 
   return (
@@ -223,7 +224,7 @@ export function TrailerStage({
           transition={MORPH_SPRING}
         >
           <div className="cinema-ambilight" aria-hidden="true">
-            <CinemaArtwork movie={movie} lowRes priority="low" />
+            <CinemaArtwork media={media} decorative />
           </div>
           <div
             ref={shellRef}
@@ -237,14 +238,14 @@ export function TrailerStage({
             }}
           >
             <div className="cinema-stage-frame">
-              <CinemaArtwork movie={movie} eager />
-              {movie.youtubeTrailerKey && (
+              <CinemaArtwork media={media} eager />
+              {media.youtubeTrailerKey && (
                 <div className="absolute inset-0">
                   <TrailerPlayer
                     positions={trailerPositions}
-                    key={movie.youtubeTrailerKey}
-                    videoId={movie.youtubeTrailerKey}
-                    title={movie.title}
+                    key={media.youtubeTrailerKey}
+                    videoId={media.youtubeTrailerKey}
+                    title={media.title}
                   />
                 </div>
               )}
@@ -267,7 +268,7 @@ export function TrailerStage({
               <button
                 type="button"
                 className="cinema-close-btn"
-                aria-label={`Close ${movie.title}`}
+                aria-label={`Close ${media.title}`}
                 onClick={() => {
                   if (document.fullscreenElement === shellRef.current) {
                     void document.exitFullscreen().catch(() => {});
@@ -293,7 +294,7 @@ export function TrailerStage({
                       className="sym-pill"
                       onClick={() => {
                         feedback(sound, "play");
-                        onLaunch(movie, multiFiles, file.name);
+                        onLaunch(media, multiFiles, file.name);
                         setMultiFiles(null);
                       }}
                     >

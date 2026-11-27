@@ -20,7 +20,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { PLAYER_OPTIONS, type PlayerId } from "../lib/preferences";
+import { isPlayerId, PLAYER_OPTIONS, type PlayerId } from "../lib/preferences";
 import { feedback, warmFeedback } from "../lib/feedback";
 
 export type MockSyncPhase = "idle" | "syncing" | "ready";
@@ -178,7 +178,7 @@ export function DockRightControls({
               <Select.Root
                 value={player}
                 onValueChange={(value) => {
-                  if (value === "iina" || value === "infuse" || value === "vlc") {
+                  if (value && isPlayerId(value)) {
                     onPlayerChange(value);
                     feedback(sound, "open");
                   }
@@ -331,61 +331,5 @@ export function DockRightControls({
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
-  );
-}
-
-export type PreviewView = "shelf" | "loading" | "empty" | "no-match" | "signin" | "connect";
-
-/** Temporary bottom-left preview bar for inspecting all /next states without extra routes. */
-export function PreviewStateBar({
-  view,
-  onViewChange,
-  syncPhase,
-  onCycleSync,
-  toastVisible,
-  onToggleToast,
-}: {
-  view: PreviewView;
-  onViewChange: (v: PreviewView) => void;
-  syncPhase: MockSyncPhase;
-  onCycleSync: () => void;
-  toastVisible: boolean;
-  onToggleToast: () => void;
-}) {
-  const views: { id: PreviewView; label: string }[] = [
-    { id: "shelf", label: "Shelf" },
-    { id: "loading", label: "Loading" },
-    { id: "empty", label: "Empty" },
-    { id: "no-match", label: "No match" },
-    { id: "signin", label: "Sign in" },
-    { id: "connect", label: "Connect" },
-  ];
-
-  return (
-    <div className="next-variant-bar" role="region" aria-label="Preview states">
-      {views.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className="next-variant-btn"
-          data-active={view === item.id || undefined}
-          onClick={() => onViewChange(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
-      <span className="next-variant-divider" aria-hidden="true" />
-      <button type="button" className="next-variant-btn" onClick={onCycleSync}>
-        Sync: {syncPhase}
-      </button>
-      <button
-        type="button"
-        className="next-variant-btn"
-        data-active={toastVisible || undefined}
-        onClick={onToggleToast}
-      >
-        Toast
-      </button>
-    </div>
   );
 }

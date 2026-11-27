@@ -2,18 +2,18 @@
 
 import { memo, useCallback, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { VaultMovie } from "../data/mockCatalog";
+import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
 
 export const MediaCard = memo(function MediaCard({
-  movie,
+  media,
   eager,
   priority,
   isOpen,
   registerRef,
   onToggleOpen,
 }: {
-  movie: VaultMovie;
+  media: Media;
   eager: boolean;
   priority?: "high";
   isOpen: boolean;
@@ -23,8 +23,8 @@ export const MediaCard = memo(function MediaCard({
   const [hovered, setHovered] = useState(false);
   const showBacklight = hovered && !isOpen;
   const setRef = useCallback(
-    (el: HTMLButtonElement | null) => registerRef(movie.id, el),
-    [movie.id, registerRef],
+    (el: HTMLButtonElement | null) => registerRef(media.id, el),
+    [media.id, registerRef],
   );
 
   return (
@@ -32,7 +32,7 @@ export const MediaCard = memo(function MediaCard({
       <AnimatePresence>
         {showBacklight && (
           <motion.div
-            key={`glow-${movie.id}`}
+            key={`glow-${media.id}`}
             className="cinema-card-glow"
             aria-hidden="true"
             initial={{ opacity: 0 }}
@@ -40,7 +40,7 @@ export const MediaCard = memo(function MediaCard({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24, ease: "easeOut" }}
           >
-            <CinemaArtwork movie={movie} lowRes priority="low" />
+            <CinemaArtwork media={media} decorative />
           </motion.div>
         )}
       </AnimatePresence>
@@ -48,13 +48,13 @@ export const MediaCard = memo(function MediaCard({
         ref={setRef}
         type="button"
         className="cinema-card"
-        aria-label={movie.title}
+        aria-label={media.title}
         aria-expanded={isOpen}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
-        onClick={() => onToggleOpen(movie.id, isOpen)}
+        onClick={() => onToggleOpen(media.id, isOpen)}
       >
-        <CinemaArtwork movie={movie} eager={eager} priority={priority} />
+        <CinemaArtwork media={media} eager={eager} priority={priority} />
       </button>
     </div>
   );

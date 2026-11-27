@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Play } from "lucide-react";
 import YouTube, { type YouTubePlayer } from "react-youtube";
 
@@ -14,6 +14,26 @@ export function TrailerPlayer({ videoId, title, positions }: {
   const [state, setState] = useState<State>("loading");
   const player = useRef<YouTubePlayer | null>(null);
   const playbackEpoch = useRef(0);
+
+  const opts = useMemo(
+    () => ({
+      host: "https://www.youtube-nocookie.com",
+      width: "100%",
+      height: "100%",
+      playerVars: {
+        origin: typeof window !== "undefined" ? window.location.origin : "",
+        autoplay: 1,
+        controls: 0,
+        loop: 1,
+        playlist: videoId,
+        playsinline: 1,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+      },
+    }),
+    [videoId],
+  );
 
   useEffect(() => () => { player.current = null; }, []);
 
@@ -29,7 +49,7 @@ export function TrailerPlayer({ videoId, title, positions }: {
           positions.current.set(videoId, seconds);
         }
       }).catch(() => {});
-    }, 250);
+    }, 1_000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -57,16 +77,7 @@ export function TrailerPlayer({ videoId, title, positions }: {
         videoId={videoId}
         title={`${title} trailer`}
         className={`next-trailer-frame${state === "playing" ? " is-playing" : ""}`}
-        opts={{
-          host: "https://www.youtube-nocookie.com",
-          width: "100%",
-          height: "100%",
-          playerVars: {
-            origin: window.location.origin,
-            autoplay: 1, controls: 0, loop: 1, playlist: videoId,
-            playsinline: 1, disablekb: 1, fs: 0, rel: 0,
-          },
-        }}
+        opts={opts}
         onReady={({ target }) => {
           player.current = target;
           void Promise.resolve(target.getIframe()).then((frame: HTMLIFrameElement) => {
