@@ -1,8 +1,7 @@
 # Media Library backend
 
 Kotlin 2.4.21, Spring Boot 4.2.0, Java 25, Gradle 9.7, PostgreSQL 18,
-jOOQ, Spring Session JDBC and Temporal. This backend runs independently of
-`../backend-python` and `../web`.
+jOOQ, Spring Session JDBC and Temporal. This backend serves `../web`.
 
 ## Local setup
 

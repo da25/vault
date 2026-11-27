@@ -6,7 +6,7 @@ See [README.md](README.md) for setup, configuration and checks.
   Use synthetic upstreams and credentials in tests; database tests must use disposable schemas.
 - HTTP controllers/routes translate HTTP; typed clients validate provider responses; repositories own
   short atomic PostgreSQL transactions. Keep external API/model calls outside write transactions.
-- Python uses Alembic; Kotlin uses Flyway and official jOOQ code generation. PostgreSQL generates
+- Kotlin uses Flyway and official jOOQ code generation. PostgreSQL generates
   UUIDv7 entity IDs. Keep models and migrations aligned; never edit generated jOOQ sources.
 - Temporal Workflows are deterministic; I/O belongs in Activities. Effects are at least once:
   preserve idempotency, epoch/attempt/generation guards and successful-scan-only deletion.
@@ -17,8 +17,8 @@ See [README.md](README.md) for setup, configuration and checks.
 - Use LLM tools for unstructured media identification. Preserve source names; do not introduce
   title regexes, normalizers, similarity thresholds or main-file guesses from filenames.
 - Use structured, correlated logs with concise messages. Never log credentials, raw provider/model
-  failure bodies or prompts. Python uses the shared redaction serializer; Kotlin uses Boot structured
-  logging and safe boundary fields. Logs remain private despite redaction.
+  failure bodies or prompts. Kotlin uses Boot structured logging and safe boundary fields.
+  Logs remain private despite redaction.
 - The Kotlin backend requires Temporal and identification on every sync. Inject required clients/models
   directly and validate configuration at startup. Do not add enable flags, optional dependency
   lookups, disabled gateways or a scan-only mode. Tests supply synthetic required dependencies.

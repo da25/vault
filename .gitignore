@@ -1,15 +1,7 @@
-.venv/
-__pycache__/
-*.pyc
-.python-version
 # Local credentials in any package; keep only the distributable example templates.
 .env
 .env.*
 !.env.example
-apps/backend-python/*.db
-apps/backend-python/*.db-shm
-apps/backend-python/*.db-wal
-apps/backend-python/playlist.m3u8
 *.db
 *.db-shm
 *.db-wal

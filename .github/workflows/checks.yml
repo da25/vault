@@ -10,46 +10,13 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: vault
-          POSTGRES_USER: vault
-          POSTGRES_PASSWORD: vault-local
-        ports:
-          - 55432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U vault -d vault"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 15
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.14"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - run: uv sync --locked --all-packages
-      - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
-      - run: bash -n start.sh
-      - run: .venv/bin/ty check
-      - name: Verify PostgreSQL migrations
-        working-directory: apps/backend-python
-        run: |
-          ../../.venv/bin/alembic upgrade head
-          ../../.venv/bin/alembic check
-          ../../.venv/bin/alembic downgrade -1
-          ../../.venv/bin/alembic upgrade head
-      - name: Backend integration and Workflow replay tests
-        env:
-          PYDANTIC_AI_NO_BANNER: "1"
-          PYTHONASYNCIODEBUG: "1"
-        run: .venv/bin/python -m unittest discover -s apps/backend-python/tests -v
       - run: npm ci
         working-directory: apps/web
       - run: npm run check:api-drift && npm run typecheck && npm run lint && npm test && npm run build
@@ -67,13 +34,6 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
             git --redact --log-opts=--all /repo
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.14"
-      - name: Audit locked Python dependencies
-        run: |
-          uv export --locked --all-packages --no-emit-workspace --no-hashes -o "$RUNNER_TEMP/vault-requirements.txt"
-          uvx pip-audit==2.10.1 --no-deps --disable-pip -r "$RUNNER_TEMP/vault-requirements.txt"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
