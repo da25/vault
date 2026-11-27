@@ -20,7 +20,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { PLAYER_OPTIONS } from "../data/mockCatalog";
+import { PLAYER_OPTIONS, type PlayerId } from "../lib/preferences";
 import { feedback, warmFeedback } from "../lib/feedback";
 
 export type MockSyncPhase = "idle" | "syncing" | "ready";
@@ -31,8 +31,6 @@ export interface ConnectedAccount {
   badge: string;
   accountName: string;
 }
-
-const USER_NAME = "Dost Arora";
 
 /** Single 3-state wordless sync button on the top bar: idle (sync) -> syncing (hover to cancel) -> ready (solid white refresh). */
 export function TopBarSyncControl({
@@ -131,8 +129,9 @@ export function TopBarSyncControl({
   );
 }
 
-/** Right-side dock controls: Player dropdown + Compact Sheet popover (Sounds + expandable Accounts + Sign out). */
+/** Right-side dock controls: Compact Sheet popover (Player dropdown + Sounds + expandable Accounts + Sign out). */
 export function DockRightControls({
+  userName,
   player,
   onPlayerChange,
   sound,
@@ -140,14 +139,17 @@ export function DockRightControls({
   accounts,
   onRequestDisconnect,
   onAddAccount,
+  onSignOut,
 }: {
-  player: string;
-  onPlayerChange: (id: string) => void;
+  userName?: string | null;
+  player: PlayerId;
+  onPlayerChange: (id: PlayerId) => void;
   sound: boolean;
   onSoundToggle: () => void;
   accounts: ConnectedAccount[];
   onRequestDisconnect: (account: ConnectedAccount) => void;
   onAddAccount: () => void;
+  onSignOut: () => void;
 }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [accountsExpanded, setAccountsExpanded] = useState(false);
@@ -176,7 +178,7 @@ export function DockRightControls({
               <Select.Root
                 value={player}
                 onValueChange={(value) => {
-                  if (value) {
+                  if (value === "iina" || value === "infuse" || value === "vlc") {
                     onPlayerChange(value);
                     feedback(sound, "open");
                   }
@@ -294,6 +296,7 @@ export function DockRightControls({
                       className="next-menu-row next-add-account"
                       onClick={() => {
                         feedback(sound, "open");
+                        setPopoverOpen(false);
                         onAddAccount();
                       }}
                     >
@@ -309,13 +312,14 @@ export function DockRightControls({
 
             <div className="next-menu-sep" role="separator" />
 
-            <span className="next-menu-label">{USER_NAME}</span>
+            {userName && <span className="next-menu-label">{userName}</span>}
             <button
               type="button"
               className="next-menu-row"
               onClick={() => {
                 feedback(sound, "close");
                 setPopoverOpen(false);
+                onSignOut();
               }}
             >
               <span className="next-menu-row-main">

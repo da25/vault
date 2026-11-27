@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { VaultShelf } from "@/features/next/VaultShelf";
+import { VaultApp } from "@/features/next/VaultApp";
 
 export const metadata: Metadata = {
   title: "Vault",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function NextPage() {
-  return <VaultShelf />;
+  return <VaultApp />;
 }

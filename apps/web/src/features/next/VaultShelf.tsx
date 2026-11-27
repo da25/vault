@@ -1,18 +1,15 @@
 "use client";
 
-import "./styles/vault.css";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Select } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Copy, ExternalLink, Play, Search, Sparkles, X } from "lucide-react";
 import { api, unwrap } from "@/lib/client";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { ConnectGate, type DevicePrompt } from "./components/ConnectGate";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";
-import { SignInGate } from "./components/SignInGate";
 import { MORPH_SPRING, TrailerStage } from "./components/TrailerStage";
 import {
   DockRightControls,
@@ -23,7 +20,9 @@ import {
   type PreviewView,
 } from "./components/VaultDock";
 import { formatGb, MOCK_MOVIES, PLAYER_OPTIONS, type MockVersion, type VaultMovie } from "./data/mockCatalog";
-import { feedback, warmFeedback } from "./lib/feedback";
+import { feedback } from "./lib/feedback";
+import { readSavedPlayer, savePlayer, type PlayerId } from "./lib/preferences";
+import type { AppUser, Connection } from "./lib/queries";
 
 const DEFAULT_PLAYER = PLAYER_OPTIONS[0];
 
@@ -54,12 +53,34 @@ function fiveVersions(movie: VaultMovie): MockVersion[] {
   return pool.slice(0, 5).sort((a, b) => b.sizeGb - a.sizeGb);
 }
 
-const INITIAL_MOCK_ACCOUNTS: ConnectedAccount[] = [
-  { id: "rd-1", providerLabel: "Real-Debrid", badge: "RD", accountName: "dost_rd" },
-  { id: "rd-2", providerLabel: "Real-Debrid", badge: "RD", accountName: "rd_backup" },
-];
+function toConnectedAccount(connection: Connection): ConnectedAccount {
+  return {
+    id: connection.id,
+    providerLabel: connection.provider === "real_debrid" ? "Real-Debrid" : connection.provider,
+    badge: connection.provider === "real_debrid" ? "RD" : "DB",
+    accountName: connection.externalAccountId || connection.id,
+  };
+}
 
-export function VaultShelf() {
+export function VaultShelf({
+  user,
+  connections,
+  sound,
+  onSoundToggle,
+  onAddAccount,
+  onDisconnect,
+  onSignOut,
+  accountError,
+}: {
+  user: AppUser;
+  connections: Connection[];
+  sound: boolean;
+  onSoundToggle: () => void;
+  onAddAccount: () => void;
+  onDisconnect: (id: string) => void;
+  onSignOut: () => void;
+  accountError?: string | null;
+}) {
   const [dataSource, setDataSource] = useState<"live" | "mock">("live");
   const [sort, setSort] = useState<"RECENT" | "TITLE">("RECENT");
   const [search, setSearch] = useState("");
@@ -68,26 +89,19 @@ export function VaultShelf() {
   const [openMovieId, setOpenMovieId] = useState<string | null>(null);
   const [lastLaunch, setLastLaunch] = useState<LaunchEvent | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [playerId, setPlayerId] = useState<string>(DEFAULT_PLAYER.id);
-  const [sound, setSound] = useState(true);
+  const [playerId, setPlayerId] = useState<PlayerId>(readSavedPlayer);
   const [syncPhase, setSyncPhase] = useState<MockSyncPhase>("idle");
-  const [accounts, setAccounts] = useState<ConnectedAccount[]>(INITIAL_MOCK_ACCOUNTS);
   const [pendingDisconnect, setPendingDisconnect] = useState<ConnectedAccount | null>(null);
   const [previewView, setPreviewView] = useState<PreviewView>("shelf");
-  const [mockDevice, setMockDevice] = useState<DevicePrompt | undefined>(undefined);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const accounts = useMemo(() => connections.map(toConnectedAccount), [connections]);
+  const userName = user.displayName || user.email;
 
   const trailerPositions = useRef(new Map<string, number>());
   const shelfRef = useRef<HTMLElement>(null);
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const searchRef = useRef<HTMLInputElement>(null);
-
-  // Pre-decode soundcn buffers once on first user interaction.
-  useEffect(() => {
-    const warm = () => warmFeedback();
-    window.addEventListener("pointerdown", warm, { once: true, passive: true });
-    return () => window.removeEventListener("pointerdown", warm);
-  }, []);
 
   const liveMedia = useQuery({
     queryKey: ["next-live-media"],
@@ -249,30 +263,8 @@ export function VaultShelf() {
   const searchExpanded = searchOpen || search.length > 0;
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="next-vault">
-        {previewView === "signin" ? (
-          <SignInGate onDemoSignIn={() => setPreviewView("shelf")} />
-        ) : previewView === "connect" ? (
-          <ConnectGate
-            sound={sound}
-            device={mockDevice}
-            onStart={() =>
-              setMockDevice({
-                providerLabel: "Real-Debrid",
-                userCode: "VLT8-4K9Q",
-                verificationUrl: "https://real-debrid.com/device",
-              })
-            }
-            onCancel={() => setMockDevice(undefined)}
-            onBack={() => {
-              setMockDevice(undefined);
-              setPreviewView("shelf");
-            }}
-          />
-        ) : (
-          <>
-            <header className="vault-dock">
+    <div className="next-vault">
+      <header className="vault-dock">
           <div className="vault-dock-inner">
             <Select.Root
               value={sort}
@@ -382,23 +374,18 @@ export function VaultShelf() {
               />
 
               <DockRightControls
+                userName={userName}
                 player={playerId}
-                onPlayerChange={setPlayerId}
+                onPlayerChange={(next) => {
+                  setPlayerId(next);
+                  savePlayer(next);
+                }}
                 sound={sound}
-                onSoundToggle={() => setSound((s) => !s)}
+                onSoundToggle={onSoundToggle}
                 accounts={accounts}
                 onRequestDisconnect={setPendingDisconnect}
-                onAddAccount={() => {
-                  setAccounts((prev) => [
-                    ...prev,
-                    {
-                      id: `rd-${Date.now()}`,
-                      providerLabel: "Real-Debrid",
-                      badge: "RD",
-                      accountName: `rd_account_${prev.length + 1}`,
-                    },
-                  ]);
-                }}
+                onAddAccount={onAddAccount}
+                onSignOut={onSignOut}
               />
 
               <button
@@ -495,8 +482,6 @@ export function VaultShelf() {
                 </div>
               </main>
             )}
-          </>
-        )}
 
         <AnimatePresence>
           {lastLaunch && (
@@ -549,7 +534,7 @@ export function VaultShelf() {
           onConfirm={() => {
             feedback(sound, "close");
             if (pendingDisconnect) {
-              setAccounts((prev) => prev.filter((a) => a.id !== pendingDisconnect.id));
+              onDisconnect(pendingDisconnect.id);
             }
             setPendingDisconnect(null);
           }}
@@ -560,7 +545,7 @@ export function VaultShelf() {
         />
 
         <ErrorToast
-          message={toastMessage}
+          message={accountError ?? toastMessage}
           onRetry={() => {
             feedback(sound, "open");
             setToastMessage(null);
@@ -587,6 +572,5 @@ export function VaultShelf() {
           }
         />
       </div>
-    </MotionConfig>
   );
 }
