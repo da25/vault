@@ -176,11 +176,6 @@
           "entryId" : {
             "format" : "uuid",
             "type" : "string"
-          },
-          "fileId" : {
-            "exclusiveMinimum" : 0,
-            "format" : "int32",
-            "type" : [ "integer", "null" ]
           }
         },
         "required" : [ "entryId" ],
@@ -193,21 +188,6 @@
           }
         },
         "required" : [ "streamUrl" ],
-        "type" : "object"
-      },
-      "StartSyncRequest" : {
-        "properties" : {
-          "connectionIds" : {
-            "items" : {
-              "format" : "uuid",
-              "type" : "string"
-            },
-            "maxItems" : 100,
-            "minItems" : 1,
-            "type" : [ "array", "null" ],
-            "uniqueItems" : true
-          }
-        },
         "type" : "object"
       },
       "SyncStarted" : {
@@ -252,14 +232,6 @@
     "/api/auth/csrf" : {
       "get" : {
         "operationId" : "csrf",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "token",
-          "required" : true,
-          "schema" : {
-            "$ref" : "#/components/schemas/CsrfToken"
-          }
-        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -555,15 +527,6 @@
     "/api/sync" : {
       "post" : {
         "operationId" : "start",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/StartSyncRequest"
-              }
-            }
-          }
-        },
         "responses" : {
           "202" : {
             "content" : {

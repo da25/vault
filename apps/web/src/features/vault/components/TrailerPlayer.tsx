@@ -76,7 +76,7 @@ export function TrailerPlayer({ videoId, title, positions }: {
       <YouTube
         videoId={videoId}
         title={`${title} trailer`}
-        className={`next-trailer-frame${state === "playing" ? " is-playing" : ""}`}
+        className={`vault-trailer-frame${state === "playing" ? " is-playing" : ""}`}
         opts={opts}
         onReady={({ target }) => {
           player.current = target;
@@ -99,13 +99,13 @@ export function TrailerPlayer({ videoId, title, positions }: {
         onError={() => setState("unavailable")}
       />
       {state === "retry" && (
-        <button type="button" className="sym-pill next-trailer-recovery"
+        <button type="button" className="sym-pill vault-trailer-recovery"
           onClick={() => { if (player.current) start(player.current, true); }}>
           <Play size={12} fill="currentColor" aria-hidden="true" /> Play trailer
         </button>
       )}
       {state === "unavailable" && (
-        <a className="sym-pill next-trailer-recovery"
+        <a className="sym-pill vault-trailer-recovery"
           href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
           target="_blank" rel="noreferrer">Watch trailer on YouTube</a>
       )}

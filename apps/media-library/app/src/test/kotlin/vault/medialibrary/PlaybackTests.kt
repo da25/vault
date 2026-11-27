@@ -50,7 +50,7 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    fun `multi-video entry plays the largest video directly while supporting explicit fileId and ownership`() {
+    fun `multi-video entry plays the largest video directly and enforces ownership`() {
         val owner = Browser()
         val ownerUser = owner.signIn("google-owner")
         assertThat(owner.connect(42)).hasStatus(200)
@@ -70,7 +70,7 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
             ),
         ).hasStatus(404)
 
-        // Default playback selects the largest selected video file directly (Movie.Part1.mkv, 2 GB > 1.5 GB).
+        // Playback selects the largest selected video file directly (Movie.Part1.mkv, 2 GB > 1.5 GB).
         owner.csrf()
         val largest =
             owner.request(
@@ -84,20 +84,6 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         assertThat(largestRedirect).hasStatus(307)
         assertThat(largestRedirect.response.getHeader("Location"))
             .isEqualTo("https://download.real-debrid.example/stream/Movie.Part1.mkv")
-
-        // Explicit fileId still resolves that specific video file.
-        val resolved =
-            owner.request(
-                post("/api/playback")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"entryId":"$entryId","fileId":2}"""),
-            )
-        assertThat(resolved).hasStatus(200)
-        val streamUrl = json.readTree(resolved.response.contentAsString)["streamUrl"].asString()
-        val redirect = mvc.perform(get(streamUrl))
-        assertThat(redirect).hasStatus(307)
-        assertThat(redirect.response.getHeader("Location"))
-            .isEqualTo("https://download.real-debrid.example/stream/Movie.Part2.mkv")
     }
 
     private fun seedIdentifiedEntry(connectionId: UUID, name: String): Pair<UUID, UUID> {

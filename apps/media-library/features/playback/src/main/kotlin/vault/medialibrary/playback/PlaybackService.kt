@@ -16,7 +16,7 @@ class PlaybackService(
     private val tickets: PlaybackTicketService,
     private val settings: PlaybackSettings,
 ) {
-    fun resolve(userId: UUID, entryId: UUID, fileId: Int?): PlayResult {
+    fun resolve(userId: UUID, entryId: UUID): PlayResult {
         val entry = repository.findOwnedEntry(userId, entryId) ?: throw PlaybackEntryNotFound()
         val playback =
             source.playableSource(
@@ -33,13 +33,7 @@ class PlaybackService(
         if (videos.isEmpty()) {
             throw PlaybackUnavailable("No selected video was found in this debrid entry")
         }
-        val (chosenFile, link) =
-            if (fileId == null) {
-                videos.maxBy { (file, _) -> file.bytes }
-            } else {
-                videos.firstOrNull { (file, _) -> file.id == fileId }
-                    ?: throw PlaybackUnavailable("That file is no longer available in this debrid entry")
-            }
+        val (chosenFile, link) = videos.maxBy { (file, _) -> file.bytes }
         val resolved =
             source.resolveStream(
                 entry.userId,

@@ -5,5 +5,6 @@ dependencies {
     api(libs.spring.boot.starter.oauth2.client)
     api(libs.spring.boot.starter.session.jdbc)
     implementation(libs.spring.boot.starter.webmvc)
+    implementation(libs.swagger.annotations.jakarta)
     implementation(libs.kotlin.logging.jvm)
 }

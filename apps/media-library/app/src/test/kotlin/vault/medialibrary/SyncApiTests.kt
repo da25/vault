@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.assertj.MvcTestResult
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -72,11 +71,11 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    fun `one user can sync two selected accounts through the native parent and child workflows`() {
+    fun `one user can sync all linked accounts through the native parent and child workflows`() {
         val browser = Browser()
         browser.login(42)
         assertThat(browser.connect(84)).hasStatus(200)
-        val accepted = start(browser, listOf(connectionId(42), connectionId(84)))
+        val accepted = start(browser)
         assertThat(accepted).withFailMessage(accepted.response.contentAsString).hasStatus(202)
         finish(localUserId(), runId(accepted))
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(6)
@@ -87,10 +86,10 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    fun `start captures owned selection returns native status and completes against the synthetic provider`() {
+    fun `start captures owned accounts returns native status and completes against the synthetic provider`() {
         val browser = Browser()
         browser.login()
-        val result = start(browser, listOf(connectionId()))
+        val result = start(browser)
         assertThat(result).withFailMessage(result.response.contentAsString).hasStatus(202)
         val body = json.readTree(result.response.contentAsString)
         assertThat(body.has("status")).isFalse()
@@ -127,7 +126,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val browser = Browser()
         browser.login()
         rejectOne.set(true)
-        val accepted = start(browser, listOf(connectionId()))
+        val accepted = start(browser)
         val id = runId(accepted)
         finish(localUserId(), id)
         val status = browser.request(get("/api/sync/current").param("runId", id))
@@ -148,15 +147,14 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     fun `a pending sync accepts once conflicts within its user and status does not require a worker`() {
         val browser = Browser()
         browser.login()
-        val id = connectionId()
         val userId = localUserId()
         stopWorkers()
         var runId: String? = null
         try {
-            val accepted = start(browser, listOf(id))
+            val accepted = start(browser)
             assertThat(accepted).withFailMessage(accepted.response.contentAsString).hasStatus(202)
             runId = json.readTree(accepted.response.contentAsString)["runId"].asString()
-            val conflict = start(browser, listOf(id))
+            val conflict = start(browser)
             assertThat(conflict).withFailMessage(conflict.response.contentAsString).hasStatus(409)
             assertThat(
                 json.readTree(conflict.response.contentAsString)["type"].asString(),
@@ -172,27 +170,13 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    fun `unknown and foreign selections fail atomically before starting any workflow`() {
-        val owner = Browser()
-        owner.login(42)
-        val userId = localUserId()
-        val ownedId = connectionId(42)
-        val other = Browser()
-        other.login(84)
-        val foreignId = connectionId(84)
-        for (ids in listOf(listOf(UUID.randomUUID()), listOf(foreignId), listOf(ownedId, foreignId))) {
-            val response = start(owner, ids)
-            assertThat(response).withFailMessage(response.response.contentAsString).hasStatus(404)
-        }
-        assertThat(owner.request(get("/api/sync/current"))).hasStatus(404)
-        assertThat(other.request(get("/api/sync/current"))).hasStatus(404)
+    fun `sync without any connected account fails before starting any workflow`() {
+        val browser = Browser()
+        browser.signIn("google-empty")
+        val response = start(browser)
+        assertThat(response).withFailMessage(response.response.contentAsString).hasStatus(404)
+        assertThat(browser.request(get("/api/sync/current"))).hasStatus(404)
         assertThat(provider.torrentCalls.get()).isEqualTo(0)
-        val epoch =
-            jdbc.queryForObject<Long>(
-                "SELECT d.scan_epoch FROM debrid_connection d JOIN service_connection c ON c.id = d.id WHERE c.user_id = ?",
-                userId,
-            )
-        assertThat(epoch).isEqualTo(0L)
     }
 
     @Test
@@ -200,21 +184,11 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         assertThat(mvc.perform(get("/api/sync/current"))).hasStatus(401)
         val anonymous = Browser()
         anonymous.csrf()
-        assertThat(anonymous.request(syncPost("{\"connectionIds\":[]}"))).hasStatus(401)
+        assertThat(anonymous.request(post("/api/sync"))).hasStatus(401)
         val browser = Browser()
         browser.login()
-        val validBody = json.writeValueAsString(mapOf("connectionIds" to listOf(connectionId())))
-        assertThat(browser.request(syncPost(validBody), csrf = false)).hasStatus(403)
+        assertThat(browser.request(post("/api/sync"), csrf = false)).hasStatus(403)
         browser.csrf()
-        val invalidBodies =
-            listOf(
-                "{\"connectionIds\":[]}",
-                "{\"connectionIds\":[null]}",
-                "{\"connectionIds\":[\"bad-id\"]}",
-            )
-        for (body in invalidBodies) {
-            assertThat(browser.request(syncPost(body))).withFailMessage(body).hasStatus(400)
-        }
         assertThat(browser.request(get("/api/sync/current").param("runId", "bad-id"))).hasStatus(400)
         assertThat(provider.torrentCalls.get()).isEqualTo(0)
     }
@@ -224,9 +198,9 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val first = Browser()
         first.login(42)
         val firstUser = localUserId()
-        val firstRun = runId(start(first, listOf(connectionId(42))))
+        val firstRun = runId(start(first))
         finish(firstUser, firstRun)
-        val secondRun = runId(start(first, listOf(connectionId(42))))
+        val secondRun = runId(start(first))
         finish(firstUser, secondRun)
         assertThat(secondRun).isNotEqualTo(firstRun)
         val old = first.request(get("/api/sync/current").param("runId", firstRun))
@@ -240,7 +214,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
             jdbc.queryForObject<UUID>(
                 "SELECT user_id FROM service_connection WHERE external_account_id = '84'",
             )!!
-        val otherRun = runId(start(other, listOf(connectionId(84))))
+        val otherRun = runId(start(other))
         finish(otherUser, otherRun)
         assertThat(first.request(get("/api/sync/current").param("runId", otherRun))).hasStatus(404)
     }
@@ -299,7 +273,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         browser.login()
         val userId = localUserId()
         stopWorkers()
-        val terminatedRun = runId(start(browser, listOf(connectionId())))
+        val terminatedRun = runId(start(browser))
         temporal.workflowClient
             .newUntypedWorkflowStub(
                 WorkflowTargetOptions
@@ -315,7 +289,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
             .isEqualTo("TERMINATED")
 
         startWorkers()
-        val recoveredRun = runId(start(browser, listOf(connectionId())))
+        val recoveredRun = runId(start(browser))
         assertThat(recoveredRun).isNotEqualTo(terminatedRun)
         finish(userId, recoveredRun)
 
@@ -328,11 +302,9 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     private fun runId(result: MvcTestResult): String =
         json.readTree(result.response.contentAsString)["runId"].asString()
 
-    private fun syncPost(body: String) = post("/api/sync").contentType(MediaType.APPLICATION_JSON).content(body)
-
-    private fun start(browser: Browser, ids: List<UUID>) = run {
+    private fun start(browser: Browser) = run {
         browser.csrf()
-        browser.request(syncPost(json.writeValueAsString(mapOf("connectionIds" to ids))))
+        browser.request(post("/api/sync"))
     }
 
     private fun finish(userId: UUID, runId: String) {

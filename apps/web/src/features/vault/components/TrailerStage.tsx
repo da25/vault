@@ -291,7 +291,7 @@ export function TrailerStage({
                 </button>
               )}
               {play.error && (
-                <p className="next-gate-error" role="alert">
+                <p className="vault-gate-error" role="alert">
                   {play.error instanceof Error ? play.error.message : "Could not start playback."}
                 </p>
               )}

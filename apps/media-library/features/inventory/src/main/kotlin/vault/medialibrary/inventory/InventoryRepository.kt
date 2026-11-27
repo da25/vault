@@ -48,35 +48,6 @@ class InventoryRepository(private val dsl: DSLContext) {
         }
     }
 
-    fun scanRequests(userId: UUID, connectionIds: Set<UUID>, policy: ScanPolicy): List<ScanRequest> {
-        val connections =
-            dsl
-                .select(
-                    SERVICE_CONNECTION.ID,
-                    SERVICE_CONNECTION.AUTHORIZATION_GENERATION,
-                ).from(SERVICE_CONNECTION)
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
-                .where(
-                    SERVICE_CONNECTION.ID
-                        .`in`(connectionIds)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(userId))
-                        .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
-                ).orderBy(DEBRID_CONNECTION.ID)
-                .fetch()
-        if (connections.size != connectionIds.size) {
-            throw ConnectionNotFound()
-        }
-        return connections.map { connection ->
-            ScanRequest(
-                userId = userId,
-                connectionId = requireNotNull(connection[SERVICE_CONNECTION.ID]),
-                authorizationGeneration = requireNotNull(connection[SERVICE_CONNECTION.AUTHORIZATION_GENERATION]),
-                policy = policy,
-            )
-        }
-    }
-
     // Lost acknowledgements leave harmless sequence gaps; initialization rejects older epochs.
     fun allocateEpoch(): Long = dsl
         .select(field("nextval('inventory_epoch_seq')", Long::class.java))

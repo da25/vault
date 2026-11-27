@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, LoaderCircle, LogOut } from "lucide-react";
 import { feedback } from "../lib/feedback";
@@ -43,12 +43,20 @@ export function ConnectGate({
   onSignOut?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
 
   const copyCode = () => {
     if (!device) return;
     void navigator.clipboard?.writeText(device.userCode);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
   };
 
   const handleBack = () => {
@@ -61,15 +69,15 @@ export function ConnectGate({
   };
 
   return (
-    <main className="next-gate">
-      <div className="next-gate-glow" aria-hidden="true" />
-      <section className="next-connect-surface" aria-label="Connect account">
-        <header className="next-connect-header">
-          <div className="next-connect-slot">
+    <main className="vault-gate">
+      <div className="vault-gate-glow" aria-hidden="true" />
+      <section className="vault-connect-surface" aria-label="Connect account">
+        <header className="vault-connect-header">
+          <div className="vault-connect-slot">
             {(device || onBack) && (
               <button
                 type="button"
-                className="next-connect-icon"
+                className="vault-connect-icon"
                 aria-label={device ? "Cancel" : "Back"}
                 title={device ? "Cancel" : "Back"}
                 onClick={handleBack}
@@ -79,17 +87,17 @@ export function ConnectGate({
             )}
           </div>
 
-          <h1 className="next-connect-title">{device ? device.providerLabel : "Connect"}</h1>
+          <h1 className="vault-connect-title">{device ? device.providerLabel : "Connect"}</h1>
 
-          <div className="next-connect-slot next-connect-slot-end">
+          <div className="vault-connect-slot vault-connect-slot-end">
             {device || pending ? (
-              <span className="next-connect-spinner" role="status" aria-label="Waiting for approval">
+              <span className="vault-connect-spinner" role="status" aria-label="Waiting for approval">
                 <LoaderCircle size={14} className="motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
               </span>
             ) : !onBack && onSignOut ? (
               <button
                 type="button"
-                className="next-connect-icon"
+                className="vault-connect-icon"
                 aria-label="Sign out"
                 title="Sign out"
                 onClick={() => {
@@ -103,7 +111,7 @@ export function ConnectGate({
           </div>
         </header>
 
-        <div className="next-connect-body">
+        <div className="vault-connect-body">
           <AnimatePresence mode="wait" initial={false}>
             {device ? (
               <motion.div
@@ -112,11 +120,11 @@ export function ConnectGate({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="next-connect-stage"
+                className="vault-connect-stage"
               >
                 <button
                   type="button"
-                  className="next-connect-code"
+                  className="vault-connect-code"
                   onClick={() => {
                     feedback(sound, "open");
                     copyCode();
@@ -125,13 +133,13 @@ export function ConnectGate({
                   aria-label={`Copy code ${device.userCode}`}
                 >
                   <span>{device.userCode}</span>
-                  <span className="next-connect-copy-icon" aria-hidden="true">
+                  <span className="vault-connect-copy-icon" aria-hidden="true">
                     {copied ? <Check size={13} className="text-white" /> : <Copy size={13} />}
                   </span>
                 </button>
 
                 <a
-                  className="sym-play-primary next-connect-primary"
+                  className="sym-play-primary vault-connect-primary"
                   href={device.verificationUrl}
                   target="_blank"
                   rel="noreferrer"
@@ -151,24 +159,24 @@ export function ConnectGate({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="next-connect-stage"
+                className="vault-connect-stage"
               >
                 {providers.map((provider) => (
                   <button
                     key={provider.id}
                     type="button"
-                    className="next-provider-row"
+                    className="vault-provider-row"
                     disabled={pending}
                     onClick={() => {
                       feedback(sound, "open");
                       onStart(provider.id);
                     }}
                   >
-                    <span className="next-provider-row-main">
-                      <span className="next-provider-badge">{provider.badge}</span>
+                    <span className="vault-provider-row-main">
+                      <span className="vault-provider-badge">{provider.badge}</span>
                       <span>{provider.label}</span>
                     </span>
-                    <ArrowRight size={13} className="next-provider-arrow" aria-hidden="true" />
+                    <ArrowRight size={13} className="vault-provider-arrow" aria-hidden="true" />
                   </button>
                 ))}
               </motion.div>
@@ -177,7 +185,7 @@ export function ConnectGate({
         </div>
 
         {error && (
-          <p className="next-gate-error mt-1" role="alert">
+          <p className="vault-gate-error mt-1" role="alert">
             {error}
           </p>
         )}

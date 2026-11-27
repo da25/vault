@@ -36,7 +36,12 @@ export function ConfirmDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={descId}
-      className="next-dialog"
+      className="vault-dialog"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          event.currentTarget.close("cancel");
+        }
+      }}
       onClose={(event) => {
         const dialog = event.currentTarget;
         const choice = dialog.returnValue;
@@ -49,17 +54,17 @@ export function ConfirmDialog({
         }
       }}
     >
-      <h1 id={titleId} className="next-dialog-title">
+      <h1 id={titleId} className="vault-dialog-title">
         {title}
       </h1>
-      <p id={descId} className="next-dialog-desc">
+      <p id={descId} className="vault-dialog-desc">
         {description}
       </p>
-      <form method="dialog" className="next-dialog-actions">
+      <form method="dialog" className="vault-dialog-actions">
         <button type="submit" value="cancel" autoFocus className="sym-pill">
           Cancel
         </button>
-        <button type="submit" value="confirm" className="next-btn-danger">
+        <button type="submit" value="confirm" className="vault-btn-danger">
           {confirmLabel}
         </button>
       </form>

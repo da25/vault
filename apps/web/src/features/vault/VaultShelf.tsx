@@ -252,7 +252,7 @@ export function VaultShelf({
       if (event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .next-sheet-popup, .next-toast")) {
+      if (target.closest(".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .vault-sheet-popup, .vault-toast")) {
         return;
       }
       closePreview();
@@ -302,7 +302,7 @@ export function VaultShelf({
   const isNoMatch = !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && Boolean(deferredSearch);
 
   return (
-    <div className="next-vault">
+    <div className="vault-app">
       <header className="vault-dock">
         <div className="vault-dock-inner">
           <Select.Root
@@ -320,7 +320,7 @@ export function VaultShelf({
               </Select.Icon>
             </Select.Trigger>
             <Select.Portal>
-              <Select.Positioner alignItemWithTrigger={false} side="bottom" align="start" sideOffset={6} className="z-50">
+              <Select.Positioner alignItemWithTrigger={false} side="bottom" align="start" sideOffset={6} className="vault-select-layer">
                 <Select.Popup className="vault-select-popup">
                   <Select.List className="flex flex-col gap-0.5">
                     <Select.Item value="RECENT" className="vault-select-item">
@@ -440,8 +440,8 @@ export function VaultShelf({
       </header>
 
       {isEmptyLibrary ? (
-        <main className="next-empty-state">
-          <p className="next-empty-copy">{busy ? "Finding media…" : "Your library is empty."}</p>
+        <main className="vault-empty-state">
+          <p className="vault-empty-copy">{busy ? "Finding media…" : "Your library is empty."}</p>
           {!busy && (
             <button
               type="button"
@@ -457,8 +457,8 @@ export function VaultShelf({
           )}
         </main>
       ) : isNoMatch ? (
-        <main className="next-empty-state">
-          <p className="next-empty-copy">No matching titles.</p>
+        <main className="vault-empty-state">
+          <p className="vault-empty-copy">No matching titles.</p>
           <button
             type="button"
             className="sym-pill"
@@ -475,7 +475,7 @@ export function VaultShelf({
         <main ref={shelfRef} className="cinema-shelf" data-has-open={openMediaId ? "true" : undefined}>
           {mediaQuery.isPending
             ? Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="next-skeleton-card" aria-hidden="true" />
+              <div key={i} className="vault-skeleton-card" aria-hidden="true" />
             ))
             : items.map((media, index) => (
               <MediaCard

@@ -1,15 +1,10 @@
 package vault.medialibrary.playback
 
-import jakarta.validation.constraints.Positive
 import org.springframework.http.HttpStatus
 import vault.medialibrary.DomainException
 import java.util.UUID
 
-data class PlayRequest(
-    val entryId: UUID,
-    @get:Positive
-    val fileId: Int? = null,
-)
+data class PlayRequest(val entryId: UUID)
 
 data class PlayResult(val streamUrl: String)
 

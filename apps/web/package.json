@@ -6,7 +6,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings=0",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "generate:api": "node scripts/schema.mjs",
     "check:api-drift": "node scripts/schema.mjs --check",

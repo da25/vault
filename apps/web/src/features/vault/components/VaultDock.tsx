@@ -54,7 +54,7 @@ export function TopBarSyncControl({
     <motion.button
       type="button"
       whileTap={{ scale: 0.94 }}
-      className="dock-icon-btn next-sync-btn"
+      className="dock-icon-btn vault-sync-btn"
       data-phase={syncPhase}
       aria-label={
         isReady
@@ -153,7 +153,7 @@ export function DockRightControls({
 }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [accountsExpanded, setAccountsExpanded] = useState(false);
-  const currentPlayer = PLAYER_OPTIONS.find((p) => p.id === player) ?? PLAYER_OPTIONS[0];
+  const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "IINA";
 
   return (
     <Popover.Root
@@ -168,11 +168,11 @@ export function DockRightControls({
         <Ellipsis size={16} aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="end" sideOffset={6} className="next-menu-positioner">
-          <Popover.Popup className="next-sheet-popup">
-            <div className="next-menu-row next-menu-row-static">
-              <span className="next-menu-row-main">
-                <Play size={12} className="next-menu-icon" aria-hidden="true" />
+        <Popover.Positioner align="end" sideOffset={6} className="vault-menu-positioner">
+          <Popover.Popup className="vault-sheet-popup">
+            <div className="vault-menu-row vault-menu-row-static">
+              <span className="vault-menu-row-main">
+                <Play size={12} className="vault-menu-icon" aria-hidden="true" />
                 <span>Player</span>
               </span>
               <Select.Root
@@ -184,14 +184,14 @@ export function DockRightControls({
                   }
                 }}
               >
-                <Select.Trigger className="next-inline-select" aria-label="Select player">
-                  <Select.Value>{currentPlayer.label}</Select.Value>
+                <Select.Trigger className="vault-inline-select" aria-label="Select player">
+                  <Select.Value>{currentPlayerLabel}</Select.Value>
                   <Select.Icon className="vault-select-icon">
                     <ChevronDown size={12} />
                   </Select.Icon>
                 </Select.Trigger>
                 <Select.Portal>
-                  <Select.Positioner alignItemWithTrigger={false} side="bottom" align="end" sideOffset={4} className="next-select-layer">
+                  <Select.Positioner alignItemWithTrigger={false} side="bottom" align="end" sideOffset={4} className="vault-select-layer">
                     <Select.Popup className="vault-select-popup">
                       <Select.List className="flex flex-col gap-0.5">
                         {PLAYER_OPTIONS.map((opt) => (
@@ -211,7 +211,7 @@ export function DockRightControls({
 
             <button
               type="button"
-              className="next-menu-row"
+              className="vault-menu-row"
               aria-pressed={sound}
               onClick={() => {
                 if (!sound) warmFeedback();
@@ -219,37 +219,37 @@ export function DockRightControls({
                 onSoundToggle();
               }}
             >
-              <span className="next-menu-row-main">
+              <span className="vault-menu-row-main">
                 {sound ? (
-                  <Volume2 size={13} className="next-menu-icon" aria-hidden="true" />
+                  <Volume2 size={13} className="vault-menu-icon" aria-hidden="true" />
                 ) : (
-                  <VolumeX size={13} className="next-menu-icon" aria-hidden="true" />
+                  <VolumeX size={13} className="vault-menu-icon" aria-hidden="true" />
                 )}
                 <span>Sounds</span>
               </span>
-              <span className="next-toggle-pill" data-on={sound || undefined} aria-hidden="true" />
+              <span className="vault-toggle-pill" data-on={sound || undefined} aria-hidden="true" />
             </button>
 
-            <div className="next-menu-sep" role="separator" />
+            <div className="vault-menu-sep" role="separator" />
 
             <button
               type="button"
-              className="next-menu-row"
+              className="vault-menu-row"
               aria-expanded={accountsExpanded}
               onClick={() => {
                 feedback(sound, accountsExpanded ? "close" : "open");
                 setAccountsExpanded((v) => !v);
               }}
             >
-              <span className="next-menu-row-main">
-                <Link2 size={13} className="next-menu-icon" aria-hidden="true" />
+              <span className="vault-menu-row-main">
+                <Link2 size={13} className="vault-menu-icon" aria-hidden="true" />
                 <span>Accounts</span>
               </span>
-              <span className="next-accounts-meta">
-                <span className="next-count-pill">{accounts.length}</span>
+              <span className="vault-accounts-meta">
+                <span className="vault-count-pill">{accounts.length}</span>
                 <ChevronDown
                   size={13}
-                  className="next-chevron"
+                  className="vault-chevron"
                   data-open={accountsExpanded || undefined}
                   aria-hidden="true"
                 />
@@ -266,18 +266,18 @@ export function DockRightControls({
                   transition={{ duration: 0.18, ease: "easeOut" }}
                   className="overflow-hidden"
                 >
-                  <div className="next-accounts-list">
+                  <div className="vault-accounts-list">
                     {accounts.map((acc) => (
-                      <div key={acc.id} className="next-account-row">
-                        <span className="next-account-info">
-                          <span className="next-provider-badge">{acc.badge}</span>
-                          <span className="next-account-name" title={`${acc.providerLabel} · ${acc.accountName}`}>
+                      <div key={acc.id} className="vault-account-row">
+                        <span className="vault-account-info">
+                          <span className="vault-provider-badge">{acc.badge}</span>
+                          <span className="vault-account-name" title={`${acc.providerLabel} · ${acc.accountName}`}>
                             {acc.accountName}
                           </span>
                         </span>
                         <button
                           type="button"
-                          className="next-account-unlink"
+                          className="vault-account-unlink"
                           aria-label={`Disconnect ${acc.accountName}`}
                           title={`Disconnect ${acc.accountName}`}
                           onClick={() => {
@@ -293,15 +293,15 @@ export function DockRightControls({
 
                     <button
                       type="button"
-                      className="next-menu-row next-add-account"
+                      className="vault-menu-row vault-add-account"
                       onClick={() => {
                         feedback(sound, "open");
                         setPopoverOpen(false);
                         onAddAccount();
                       }}
                     >
-                      <span className="next-menu-row-main">
-                        <Plus size={13} className="next-menu-icon" aria-hidden="true" />
+                      <span className="vault-menu-row-main">
+                        <Plus size={13} className="vault-menu-icon" aria-hidden="true" />
                         <span>Add account</span>
                       </span>
                     </button>
@@ -310,20 +310,20 @@ export function DockRightControls({
               )}
             </AnimatePresence>
 
-            <div className="next-menu-sep" role="separator" />
+            <div className="vault-menu-sep" role="separator" />
 
-            {userName && <span className="next-menu-label">{userName}</span>}
+            {userName && <span className="vault-menu-label">{userName}</span>}
             <button
               type="button"
-              className="next-menu-row"
+              className="vault-menu-row"
               onClick={() => {
                 feedback(sound, "close");
                 setPopoverOpen(false);
                 onSignOut();
               }}
             >
-              <span className="next-menu-row-main">
-                <LogOut size={13} className="next-menu-icon" aria-hidden="true" />
+              <span className="vault-menu-row-main">
+                <LogOut size={13} className="vault-menu-icon" aria-hidden="true" />
                 <span>Sign out</span>
               </span>
             </button>

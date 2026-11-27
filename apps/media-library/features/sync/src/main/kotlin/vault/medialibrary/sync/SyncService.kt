@@ -32,16 +32,12 @@ internal class SyncService(
     private val identification: IdentificationPolicy,
     private val clock: Clock,
 ) {
-    fun start(userId: UUID, connectionIds: Set<UUID>?): SyncStarted {
+    fun start(userId: UUID): SyncStarted {
         val requests =
-            if (connectionIds == null) {
-                inventory.allScanRequests(userId, policy).also {
-                    if (it.isEmpty()) {
-                        throw ConnectionNotFound()
-                    }
+            inventory.allScanRequests(userId, policy).also {
+                if (it.isEmpty()) {
+                    throw ConnectionNotFound()
                 }
-            } else {
-                inventory.scanRequests(userId, connectionIds, policy)
             }
         return startRequests(userId, requests)
     }

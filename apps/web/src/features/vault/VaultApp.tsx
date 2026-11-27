@@ -27,8 +27,12 @@ export function VaultApp() {
   }, []);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("login") === "failed") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("login") === "failed") {
       queueMicrotask(() => setLoginFailed(true));
+      params.delete("login");
+      const query = params.toString();
+      window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
     }
   }, []);
 
@@ -69,24 +73,25 @@ export function VaultApp() {
     onSuccess: refreshConnections,
   });
 
+  const activeConnections = connections.data ?? [];
+
+  let content: React.ReactNode;
   if (me.isPending || (me.data && connections.isPending)) {
-    return (
-      <div className="next-vault">
-        <main className="next-gate" role="status" aria-label="Opening Vault">
+    content = (
+      <div className="vault-app">
+        <main className="vault-gate" role="status" aria-label="Opening Vault">
           <LoaderCircle size={18} className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
         </main>
       </div>
     );
-  }
-
-  if (me.error || connections.error) {
+  } else if (me.error || connections.error) {
     const err = me.error ?? connections.error;
     const retry = me.error ? () => void me.refetch() : () => void connections.refetch();
-    return (
-      <div className="next-vault">
-        <main className="next-gate">
-          <div className="next-gate-card">
-            <p className="next-gate-error" role="alert">
+    content = (
+      <div className="vault-app">
+        <main className="vault-gate">
+          <div className="vault-gate-card">
+            <p className="vault-gate-error" role="alert">
               {err instanceof Error ? err.message : "Could not connect to Vault."}
             </p>
             <button type="button" className="sym-pill" onClick={retry}>
@@ -96,43 +101,31 @@ export function VaultApp() {
         </main>
       </div>
     );
-  }
-
-  if (!me.data) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <div className="next-vault">
-          <SignInGate
-            error={
-              loginFailed
-                ? "Sign-in failed. Make sure your Google account has a verified email and try again."
-                : undefined
-            }
-          />
-        </div>
-      </MotionConfig>
+  } else if (!me.data) {
+    content = (
+      <div className="vault-app">
+        <SignInGate
+          error={
+            loginFailed
+              ? "Sign-in failed. Make sure your Google account has a verified email and try again."
+              : undefined
+          }
+        />
+      </div>
     );
-  }
-
-  const activeConnections = connections.data ?? [];
-
-  if (activeConnections.length === 0 || addingAccount) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <div className="next-vault">
-          <ConnectFlow
-            sound={sound}
-            onConnected={refreshConnections}
-            onBack={activeConnections.length > 0 ? () => setAddingAccount(false) : undefined}
-            onSignOut={() => signOut.mutate()}
-          />
-        </div>
-      </MotionConfig>
+  } else if (activeConnections.length === 0 || addingAccount) {
+    content = (
+      <div className="vault-app">
+        <ConnectFlow
+          sound={sound}
+          onConnected={refreshConnections}
+          onBack={activeConnections.length > 0 ? () => setAddingAccount(false) : undefined}
+          onSignOut={() => signOut.mutate()}
+        />
+      </div>
     );
-  }
-
-  return (
-    <MotionConfig reducedMotion="user">
+  } else {
+    content = (
       <VaultShelf
         key={activeConnections.map((c) => c.id).join()}
         user={me.data}
@@ -147,6 +140,8 @@ export function VaultApp() {
           (signOut.error instanceof Error ? signOut.error.message : null)
         }
       />
-    </MotionConfig>
-  );
+    );
+  }
+
+  return <MotionConfig reducedMotion="user">{content}</MotionConfig>;
 }

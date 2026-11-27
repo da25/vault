@@ -296,14 +296,9 @@ export interface components {
         PlayRequest: {
             /** Format: uuid */
             entryId: string;
-            /** Format: int32 */
-            fileId?: number | null;
         };
         PlayResult: {
             streamUrl: string;
-        };
-        StartSyncRequest: {
-            connectionIds?: string[] | null;
         };
         SyncStarted: {
             /** Format: uuid */
@@ -327,9 +322,7 @@ export type $defs = Record<string, never>;
 export interface operations {
     csrf: {
         parameters: {
-            query: {
-                token: components["schemas"]["CsrfToken"];
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -559,11 +552,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["StartSyncRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Accepted */
             202: {
