@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { VaultApp } from "@/features/vault/VaultApp";
 
 export default function Page() {
-  redirect("/next");
+  return <VaultApp />;
 }

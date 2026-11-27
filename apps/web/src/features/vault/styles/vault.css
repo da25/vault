@@ -1,6 +1,6 @@
-/* Next Vault — hermetically sealed stylesheet */
+/* Vault — design system & cinema shelf stylesheet */
 
-.next-vault {
+:root {
   --bg-canvas: #08080a;
   --surface-card: #141417;
   --surface-glass: rgb(255 255 255 / 0.04);
@@ -25,7 +25,9 @@
   --z-dock: 20;
   --z-popover: 60;
   --ease-glide: cubic-bezier(0.2, 0.85, 0.25, 1);
+}
 
+.next-vault {
   min-height: 100dvh;
   background: var(--bg-canvas);
   color: var(--text-primary);

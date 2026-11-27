@@ -4,8 +4,8 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Real Debrid Vault",
-  description: "Browse and play your Real-Debrid library",
+  title: "Vault",
+  description: "Vault",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
