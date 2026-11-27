@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { Maximize2, Minimize2, Play, X } from "lucide-react";
+import { api, unwrap } from "@/lib/client";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
-import { TrailerPlayer } from "./TrailerPlayer";
+import { formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
+import { mediaEntriesQuery, type Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
 import { PillScroller } from "./PillScroller";
-import { formatGb, type MockVersion } from "../data/mockCatalog";
+import { TrailerPlayer } from "./TrailerPlayer";
 
 const EXPAND_SCALE = 1.75;
 const MAX_EXPAND_WIDTH = 920;
@@ -37,34 +39,40 @@ function sameBox(a: StageBox | null, b: StageBox): boolean {
   );
 }
 
-/** Shelf-anchored, compositor-sticky 16:9 trailer stage with auto-hide chrome and native fullscreen. */
+/** Shelf-anchored, native compositor-sticky 16:9 trailer stage with auto-hide chrome and fullscreen. */
 export function TrailerStage({
   media,
-  versions,
+  player,
   sound,
   shelfRef,
   cardRefs,
   trailerPositions,
-  onLaunch,
   onClose,
 }: {
   media: Media;
-  versions: MockVersion[];
+  player: PlayerId;
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
   cardRefs: React.RefObject<Map<string, HTMLButtonElement | null>>;
   trailerPositions: React.RefObject<Map<string, number>>;
-  onLaunch: (media: Media, version: MockVersion, fileName?: string) => void;
   onClose: () => void;
 }) {
   const shellRef = useRef<HTMLDivElement>(null);
   const quietTimer = useRef<number | null>(null);
   const lastWakeRef = useRef(0);
   const [box, setBox] = useState<StageBox | null>(null);
-  const [multiFiles, setMultiFiles] = useState<MockVersion | null>(null);
   const [hoveringControls, setHoveringControls] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quiet, setQuiet] = useState(false);
+
+  const entries = useQuery(mediaEntriesQuery(media.id));
+  const play = useMutation({
+    mutationFn: async (entryId: string) =>
+      unwrap(await api.POST("/api/playback", { body: { entryId } })),
+    onSuccess: (result) => {
+      launchInPlayer(player, result.streamUrl);
+    },
+  });
 
   const toggleFullscreen = useCallback(() => {
     const shell = shellRef.current;
@@ -98,13 +106,13 @@ export function TrailerStage({
     };
   }, [toggleFullscreen]);
 
-  const isQuiet = quiet && !multiFiles && !hoveringControls;
+  const isQuiet = quiet && !hoveringControls;
 
   const scheduleQuiet = useCallback(() => {
     if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
-    if (multiFiles || hoveringControls) return;
+    if (hoveringControls) return;
     quietTimer.current = window.setTimeout(() => setQuiet(true), QUIET_DELAY_MS);
-  }, [multiFiles, hoveringControls]);
+  }, [hoveringControls]);
 
   const wakeChrome = useCallback(() => {
     const now = performance.now();
@@ -193,24 +201,16 @@ export function TrailerStage({
     };
   }, [media.id, shelfRef, cardRefs]);
 
-  function triggerPlay(version: MockVersion) {
-    feedback(sound, "play");
-    if (version.multiFile && version.multiFile.length > 1) {
-      setMultiFiles(version);
-      return;
-    }
-    setMultiFiles(null);
-    onLaunch(media, version);
-  }
+  const list = entries.data ?? [];
 
   return (
     <div className="cinema-sticky-track">
+      <div style={{ height: box ? `${box.top}px` : 0 }} aria-hidden="true" />
       <div
         className="cinema-stage-sticky"
         style={{
           width: box ? `${box.width}px` : "100%",
           marginLeft: box ? `${box.left}px` : 0,
-          marginTop: box ? `${box.top}px` : 0,
         }}
       >
         <motion.div
@@ -285,51 +285,47 @@ export function TrailerStage({
               onPointerEnter={() => setHoveringControls(true)}
               onPointerLeave={() => setHoveringControls(false)}
             >
-              {multiFiles?.multiFile ? (
-                <PillScroller label="Video files" itemCount={multiFiles.multiFile.length + 1} className="w-full">
-                  {multiFiles.multiFile.map((file) => (
-                    <button
-                      key={file.id}
-                      type="button"
-                      className="sym-pill"
-                      onClick={() => {
-                        feedback(sound, "play");
-                        onLaunch(media, multiFiles, file.name);
-                        setMultiFiles(null);
-                      }}
-                    >
-                      <Play size={11} fill="currentColor" aria-hidden="true" />
-                      <span className="max-w-[260px] truncate">{file.name}</span>
-                      <span className="text-white/55">{formatGb(file.sizeGb)}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="sym-pill !px-2.5"
-                    aria-label="Back"
-                    onClick={() => {
-                      feedback(sound, "close");
-                      setMultiFiles(null);
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                </PillScroller>
-              ) : (
-                <PillScroller label="Available copies" itemCount={versions.length} className="w-full">
-                  {versions.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      title={v.folderName}
-                      className="sym-pill"
-                      onClick={() => triggerPlay(v)}
-                    >
-                      <Play size={11} fill="currentColor" aria-hidden="true" />
-                      <span>{v.resolution}</span>
-                      <span className="text-white/55">{formatGb(v.sizeGb)}</span>
-                    </button>
-                  ))}
+              {entries.error && (
+                <button type="button" className="sym-pill" onClick={() => void entries.refetch()}>
+                  Retry
+                </button>
+              )}
+              {play.error && (
+                <p className="next-gate-error" role="alert">
+                  {play.error instanceof Error ? play.error.message : "Could not start playback."}
+                </p>
+              )}
+              {list.length > 0 && (
+                <PillScroller label="Available copies" itemCount={list.length} className="w-full">
+                  {list.map((entry, index) => {
+                    const size = entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : null;
+                    const opening = play.isPending && play.variables === entry.id;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className="sym-pill"
+                        title={entry.name}
+                        aria-label={`Play ${entry.name}`}
+                        disabled={play.isPending}
+                        onClick={() => {
+                          feedback(sound, "play");
+                          play.mutate(entry.id);
+                        }}
+                      >
+                        <Play size={11} fill="currentColor" aria-hidden="true" />
+                        {opening ? (
+                          <span>…</span>
+                        ) : (
+                          <>
+                            {entry.videoResolution && <span>{entry.videoResolution}</span>}
+                            {size && <span className="text-white/55">{size}</span>}
+                            {!entry.videoResolution && !size && <span>{index + 1}</span>}
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
                 </PillScroller>
               )}
             </div>

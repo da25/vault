@@ -23,7 +23,7 @@ import {
 import { isPlayerId, PLAYER_OPTIONS, type PlayerId } from "../lib/preferences";
 import { feedback, warmFeedback } from "../lib/feedback";
 
-export type MockSyncPhase = "idle" | "syncing" | "ready";
+export type SyncPhase = "idle" | "syncing" | "ready";
 
 export interface ConnectedAccount {
   id: string;
@@ -40,7 +40,7 @@ export function TopBarSyncControl({
   onSyncStop,
   onPullNew,
 }: {
-  syncPhase: MockSyncPhase;
+  syncPhase: SyncPhase;
   sound: boolean;
   onSyncTrigger: () => void;
   onSyncStop: () => void;
