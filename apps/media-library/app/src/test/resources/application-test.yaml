@@ -16,3 +16,5 @@ app:
     model: gpt-6-luna
   tmdb:
     api-key: synthetic-test-key
+  fanart:
+    api-key: synthetic-test-key

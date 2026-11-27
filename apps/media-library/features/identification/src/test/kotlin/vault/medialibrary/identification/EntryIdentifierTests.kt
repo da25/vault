@@ -24,6 +24,8 @@ import vault.medialibrary.connection.SourceDetailsReader
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
+import vault.medialibrary.provider.tmdb.FanartClient
+import vault.medialibrary.provider.tmdb.FanartSettings
 import vault.medialibrary.provider.tmdb.MovieMetadata
 import vault.medialibrary.provider.tmdb.TmdbClient
 import vault.medialibrary.provider.tmdb.TmdbSettings
@@ -49,9 +51,12 @@ internal class EntryIdentifierTests {
             """{"id":17,"title":"Original","runtime":102}""",
         )
         response(
-            "movie/17?api_key=test&append_to_response=videos",
+            "movie/17?api_key=test&append_to_response=videos%2Cimages&include_image_language=en%2Cnull",
             """{"id":17,"title":"Canonical","release_date":"2025-01-01","imdb_id":"tt-test"}""",
         )
+        server
+            .expect(requestTo("https://fanart.invalid/v3/movies/17?api_key=test"))
+            .andRespond(withSuccess("""{"moviethumb":[]}""", MediaType.APPLICATION_JSON))
         val model =
             ScriptedModel(
                 listOf(
@@ -101,7 +106,11 @@ internal class EntryIdentifierTests {
                 policy,
                 repository,
                 JsonMapper.builder().build(),
-                TmdbClient(builder, TmdbSettings(URI("https://tmdb.invalid/3/"), "test")),
+                TmdbClient(
+                    builder,
+                    TmdbSettings(URI("https://tmdb.invalid/3/"), "test"),
+                    FanartClient(builder, FanartSettings(URI("https://fanart.invalid/v3/"), "test")),
+                ),
                 mockk<SourceDetailsReader>(),
             )
         assertThat(identifier.identify(command, 1, deadline) {}).isEqualTo(IdentificationOutcome.IDENTIFIED)

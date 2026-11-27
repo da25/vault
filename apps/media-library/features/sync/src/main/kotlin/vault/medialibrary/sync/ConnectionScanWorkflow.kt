@@ -1,5 +1,7 @@
 package vault.medialibrary.sync
 
+import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonProperty
 import io.temporal.activity.ActivityCancellationType
 import io.temporal.activity.ActivityOptions
 import io.temporal.common.RetryOptions
@@ -11,15 +13,24 @@ import io.temporal.workflow.WorkflowMethod
 import vault.medialibrary.inventory.ScanScope
 import java.time.Duration
 
+data class ScannedConnection
+@JsonCreator
+constructor(
+    @param:JsonProperty("scope")
+    val scope: ScanScope,
+    @param:JsonProperty("removed")
+    val removed: Long = 0,
+)
+
 @WorkflowInterface
 interface ConnectionScanWorkflow {
     @WorkflowMethod
-    fun scan(scope: ScanScope): ScanScope
+    fun scan(scope: ScanScope): ScannedConnection
 }
 
 // No Spring bean, clock, HTTP client or database access: only replayable Activity commands.
 class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
-    override fun scan(scope: ScanScope): ScanScope {
+    override fun scan(scope: ScanScope): ScannedConnection {
         val request = scope.request
         val shortOptions =
             ActivityOptions
@@ -33,6 +44,7 @@ class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
                 ).build()
         val operations = Workflow.newActivityStub(InventoryOperations::class.java, shortOptions)
         var primaryFailure: RuntimeException? = null
+        var removed = 0L
         try {
             operations.initialize(scope)
             val policy = request.policy
@@ -52,7 +64,7 @@ class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
                                 .build(),
                         ).build(),
                 )
-            scan.scan(scope)
+            removed = scan.scan(scope)
         } catch (error: RuntimeException) {
             val cancellation = if (error is ActivityFailure) {
                 error.cause as? CanceledFailure
@@ -89,6 +101,6 @@ class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
                     .error("Inventory cleanup failed; preserving the original scan failure or cancellation", cleanup)
             }
         }
-        return scope
+        return ScannedConnection(scope, removed)
     }
 }

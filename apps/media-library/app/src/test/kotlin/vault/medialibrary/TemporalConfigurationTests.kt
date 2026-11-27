@@ -124,9 +124,10 @@ internal class TemporalConfigurationTests {
             phases.add("initialize")
         }
 
-        override fun scan(scope: ScanScope) {
+        override fun scan(scope: ScanScope): Long {
             virtualScan.set(Thread.currentThread().isVirtual)
             phases.add("scan")
+            return 0L
         }
 
         override fun close(scope: ScanScope) {

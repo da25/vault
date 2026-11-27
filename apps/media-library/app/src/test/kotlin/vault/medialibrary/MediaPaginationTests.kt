@@ -75,26 +75,9 @@ internal class MediaPaginationTests : ApplicationIntegrationTest() {
             )
         assertThat(entriesPage2["items"].toList().map { it["name"].asString() }).containsExactly("Charlie 1080p")
         assertThat(entriesPage2["nextCursor"].isNull).isTrue()
-
-        // Unlinked entries ordered by size DESC: 900 -> 500 -> 100.
-        val unlinkedPage1 =
-            json.readTree(
-                browser
-                    .request(get("/api/entries/unlinked").param("limit", "2"))
-                    .response.contentAsString,
-            )
-        assertThat(unlinkedPage1["items"].toList().map { it["name"].asString() })
-            .containsExactly("Unlinked Large", "Unlinked Medium")
-        val unlinkedPage2 =
-            json.readTree(
-                browser
-                    .request(
-                        get("/api/entries/unlinked")
-                            .param("limit", "2")
-                            .param("cursor", unlinkedPage1["nextCursor"].asString()),
-                    ).response.contentAsString,
-            )
-        assertThat(unlinkedPage2["items"].toList().map { it["name"].asString() }).containsExactly("Unlinked Small")
-        assertThat(unlinkedPage2["nextCursor"].isNull).isTrue()
+        assertThat(titlePage1["items"][0].propertyNames())
+            .containsExactlyInAnyOrder("id", "type", "title", "backdropUrl", "youtubeTrailerKey")
+        assertThat(entriesPage1["items"][0].propertyNames())
+            .containsExactlyInAnyOrder("id", "name", "sizeBytes", "videoResolution")
     }
 }

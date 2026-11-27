@@ -13,7 +13,7 @@ interface InventoryOperations {
 
     fun initialize(scope: ScanScope)
 
-    fun scan(scope: ScanScope)
+    fun scan(scope: ScanScope): Long
 
     fun close(scope: ScanScope)
 }
@@ -29,9 +29,9 @@ class InventoryActivities(
 
     override fun close(scope: ScanScope) = inventory.close(scope)
 
-    override fun scan(scope: ScanScope) {
+    override fun scan(scope: ScanScope): Long {
         val context = Activity.getExecutionContext()
         val info = context.info
-        scanner.scan(scope, info.attempt, info.effectiveDeadline()) { context.heartbeat("scanning") }
+        return scanner.scan(scope, info.attempt, info.effectiveDeadline()) { context.heartbeat("scanning") }
     }
 }

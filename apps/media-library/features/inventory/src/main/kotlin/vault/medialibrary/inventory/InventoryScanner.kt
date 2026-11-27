@@ -60,8 +60,8 @@ class InventoryScanner(
     private val inventory: InventoryRepository,
     private val provider: InventorySource,
 ) {
-    fun scan(scope: ScanScope, number: Int, deadline: Instant, checkpoint: () -> Unit) {
-        val attempt = inventory.begin(scope, number, deadline) ?: return
+    fun scan(scope: ScanScope, number: Int, deadline: Instant, checkpoint: () -> Unit): Long {
+        val attempt = inventory.begin(scope, number, deadline) ?: return 0L
         val request = scope.request
         var progress = ScanProgress()
         val totalObserved: Long
@@ -107,7 +107,7 @@ class InventoryScanner(
             }
         }
         checkpoint()
-        inventory.finish(attempt)
+        val removed = inventory.finish(attempt)
         logger.atInfo {
             message = "Inventory scan completed"
             payload =
@@ -116,7 +116,9 @@ class InventoryScanner(
                     "epoch" to scope.epoch,
                     "attempt" to number,
                     "observed" to totalObserved,
+                    "removed" to removed,
                 )
         }
+        return removed
     }
 }

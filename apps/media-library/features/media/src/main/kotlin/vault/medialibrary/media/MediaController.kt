@@ -51,17 +51,4 @@ internal class MediaController(private val media: MediaRepository) {
         @Max(100)
         limit: Int,
     ): CursorPage<EntrySummary> = media.entriesForMedia(principal.userId, id, cursor, limit)
-
-    @GetMapping("/entries/unlinked")
-    fun unidentified(
-        @AuthenticationPrincipal
-        principal: AppPrincipal,
-        @RequestParam(required = false)
-        @Size(max = 512)
-        cursor: String?,
-        @RequestParam(defaultValue = "48")
-        @Min(1)
-        @Max(100)
-        limit: Int,
-    ): CursorPage<EntrySummary> = media.unidentifiedEntries(principal.userId, cursor, limit)
 }

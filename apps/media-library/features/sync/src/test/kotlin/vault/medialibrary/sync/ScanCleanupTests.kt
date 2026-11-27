@@ -105,7 +105,7 @@ internal class ScanCleanupTests {
 
         override fun initialize(scope: ScanScope) = Unit
 
-        override fun scan(scope: ScanScope) {
+        override fun scan(scope: ScanScope): Long {
             if (failScan) {
                 throw ApplicationFailure.newNonRetryableFailure("Synthetic rejection", "SourceRejected")
             }
@@ -114,6 +114,7 @@ internal class ScanCleanupTests {
                 Activity.getExecutionContext().heartbeat("waiting-for-cancellation")
                 Thread.sleep(20)
             }
+            return 0L
         }
 
         override fun close(scope: ScanScope) {

@@ -1,10 +1,10 @@
 package vault.medialibrary.sync
 
 import jakarta.validation.Valid
-import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -18,9 +18,8 @@ import vault.medialibrary.identity.AppPrincipal
 import java.util.UUID
 
 data class StartSyncRequest(
-    @get:NotEmpty
-    @get:Size(max = 100)
-    val connectionIds: Set<@NotNull UUID>,
+    @get:Size(min = 1, max = 100)
+    val connectionIds: Set<@NotNull UUID>? = null,
 )
 
 @RestController
@@ -32,9 +31,22 @@ internal class SyncController(private val sync: SyncService) {
         @AuthenticationPrincipal
         principal: AppPrincipal,
         @Valid
-        @RequestBody
-        body: StartSyncRequest,
-    ): SyncStarted = sync.start(principal.userId, body.connectionIds)
+        @RequestBody(required = false)
+        body: StartSyncRequest?,
+    ): SyncStarted = sync.start(principal.userId, body?.connectionIds)
+
+    @PostMapping("/auto")
+    fun autoStart(
+        @AuthenticationPrincipal
+        principal: AppPrincipal,
+    ): ResponseEntity<SyncStarted> {
+        val started = sync.autoStart(principal.userId)
+        return if (started != null) {
+            ResponseEntity.accepted().body(started)
+        } else {
+            ResponseEntity.noContent().build()
+        }
+    }
 
     @PostMapping("/{runId}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)

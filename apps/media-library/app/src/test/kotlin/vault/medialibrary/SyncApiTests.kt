@@ -102,14 +102,10 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
             json.readTree(status.response.contentAsString)["status"].asString(),
         ).isEqualTo("COMPLETED")
         assertThat(json.readTree(status.response.contentAsString)["result"])
-            .isEqualTo(json.readTree("""{"identified":0,"unresolved":3,"failed":0,"skipped":0}"""))
-        val entries = browser.request(get("/api/entries/unlinked"))
-        assertThat(entries).hasStatusOk()
-        val observations = json.readTree(entries.response.contentAsString)["items"].toList()
-        assertThat(observations.map { it["identificationStatus"].asString() }).containsOnly("UNRESOLVED")
-        assertThat(
-            observations.map { it["identificationReason"].asString() },
-        ).allSatisfy { assertThat(it).isNotBlank() }
+            .isEqualTo(json.readTree("""{"identified":0,"unresolved":3,"failed":0,"skipped":0,"removed":0}"""))
+        val observations = jdbc.queryForList("SELECT status, reason FROM identification_observation")
+        assertThat(observations.map { it["status"] }).containsOnly("UNRESOLVED")
+        assertThat(observations.map { it["reason"] as String? }).allSatisfy { assertThat(it).isNotBlank() }
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(3)
         for (privateValue in listOf(
             "generation",
@@ -140,16 +136,11 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         assertThat(result["status"].asString()).isEqualTo("COMPLETED")
         assertThat(
             result["result"],
-        ).isEqualTo(json.readTree("""{"identified":0,"unresolved":2,"failed":1,"skipped":0}"""))
-        val entries = browser.request(get("/api/entries/unlinked"))
-        assertThat(entries).hasStatusOk()
-        val failed =
-            json.readTree(entries.response.contentAsString)["items"].single {
-                it["identificationStatus"].asString() ==
-                    "FAILED"
-            }
-        assertThat(failed["identificationReason"].asString()).contains("exhausted or rejected")
-        assertThat(entries.response.contentAsString).doesNotContain("PRIVATE_SYNTHETIC_FAILURE_BODY")
+        ).isEqualTo(json.readTree("""{"identified":0,"unresolved":2,"failed":1,"skipped":0,"removed":0}"""))
+        val observations = jdbc.queryForList("SELECT status, reason FROM identification_observation")
+        val failed = observations.single { it["status"] == "FAILED" }
+        assertThat(failed["reason"] as String).contains("exhausted or rejected")
+        assertThat(failed["reason"] as String).doesNotContain("PRIVATE_SYNTHETIC_FAILURE_BODY")
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM identification_lease")).isZero()
     }
 
@@ -217,7 +208,6 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         browser.csrf()
         val invalidBodies =
             listOf(
-                "{}",
                 "{\"connectionIds\":[]}",
                 "{\"connectionIds\":[null]}",
                 "{\"connectionIds\":[\"bad-id\"]}",
@@ -253,6 +243,86 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val otherRun = runId(start(other, listOf(connectionId(84))))
         finish(otherUser, otherRun)
         assertThat(first.request(get("/api/sync/current").param("runId", otherRun))).hasStatus(404)
+    }
+
+    @Test
+    fun `auto sync respects cooldown while manual bodyless sync bypasses it and reports removed entries`() {
+        val browser = Browser()
+        browser.signIn("google-auto")
+        browser.csrf()
+        // No connections yet -> 204 No Content.
+        assertThat(browser.request(post("/api/sync/auto"))).hasStatus(204)
+
+        browser.connect(42)
+        val userId = localUserId()
+        browser.csrf()
+        val autoStarted = browser.request(post("/api/sync/auto"))
+        assertThat(autoStarted).hasStatus(202)
+        val firstRun = runId(autoStarted)
+        finish(userId, firstRun)
+
+        // Immediately calling auto-sync again within cooldown -> 204 No Content.
+        assertThat(browser.request(post("/api/sync/auto"))).hasStatus(204)
+
+        // Insert a stale entry absent from the provider and trigger manual bodyless sync -> bypasses cooldown & reports removed=1.
+        jdbc.update(
+            """
+            INSERT INTO debrid_entry (id, connection_id, source_id, name, hash, size_bytes, status, added_at)
+            VALUES (
+                uuidv7(),
+                ?,
+                'stale-entry-1',
+                'Removed.Movie.2020.mkv',
+                '0123456789012345678901234567890123456799',
+                12345,
+                'downloaded',
+                CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            connectionId(42),
+        )
+        val manual = browser.request(post("/api/sync"))
+        assertThat(manual).hasStatus(202)
+        val secondRun = runId(manual)
+        finish(userId, secondRun)
+
+        val status = json.readTree(
+            browser.request(get("/api/sync/current").param("runId", secondRun)).response.contentAsString,
+        )
+        assertThat(status["status"].asString()).isEqualTo("COMPLETED")
+        assertThat(status["result"]["removed"].asLong()).isEqualTo(1L)
+    }
+
+    @Test
+    fun `hard-terminated sync workflow reports TERMINATED and recovers cleanly on the next sync`() {
+        val browser = Browser()
+        browser.login()
+        val userId = localUserId()
+        stopWorkers()
+        val terminatedRun = runId(start(browser, listOf(connectionId())))
+        temporal.workflowClient
+            .newUntypedWorkflowStub(
+                WorkflowTargetOptions
+                    .newBuilder()
+                    .setWorkflowId(syncWorkflowId(userId))
+                    .setRunId(terminatedRun)
+                    .build(),
+            ).terminate("simulated hard crash")
+
+        val terminatedStatus = browser.request(get("/api/sync/current").param("runId", terminatedRun))
+        assertThat(terminatedStatus).hasStatusOk()
+        assertThat(json.readTree(terminatedStatus.response.contentAsString)["status"].asString())
+            .isEqualTo("TERMINATED")
+
+        startWorkers()
+        val recoveredRun = runId(start(browser, listOf(connectionId())))
+        assertThat(recoveredRun).isNotEqualTo(terminatedRun)
+        finish(userId, recoveredRun)
+
+        val recoveredStatus = browser.request(get("/api/sync/current").param("runId", recoveredRun))
+        assertThat(recoveredStatus).hasStatusOk()
+        assertThat(json.readTree(recoveredStatus.response.contentAsString)["status"].asString())
+            .isEqualTo("COMPLETED")
     }
 
     private fun runId(result: MvcTestResult): String =

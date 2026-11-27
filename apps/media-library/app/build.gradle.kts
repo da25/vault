@@ -55,6 +55,28 @@ tasks.named<BootRun>("bootRun") {
     workingDir = rootProject.projectDir
 }
 
+val openApiContract = rootProject.file("openapi.json")
+
+tasks.named<Test>("test") {
+    systemProperty("openapi.contract.path", openApiContract.absolutePath)
+}
+
+tasks.register<Test>("exportOpenApi") {
+    group = "documentation"
+    description = "Exports the canonical OpenAPI 3 specification to openapi.json without starting a server."
+    testClassesDirs = sourceSets.test
+        .get()
+        .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("vault.medialibrary.OpenApiContractTests")
+    }
+    systemProperty("openapi.contract.path", openApiContract.absolutePath)
+    systemProperty("openapi.export", "true")
+    outputs.upToDateWhen { false }
+}
+
 // Generated database bindings are not application behavior under test.
 kover {
     reports {

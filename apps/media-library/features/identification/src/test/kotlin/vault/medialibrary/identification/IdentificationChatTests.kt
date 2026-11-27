@@ -23,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
+import vault.medialibrary.provider.tmdb.FanartClient
+import vault.medialibrary.provider.tmdb.FanartSettings
 import vault.medialibrary.provider.tmdb.TmdbClient
 import vault.medialibrary.provider.tmdb.TmdbSettings
 import java.net.URI
@@ -34,7 +36,12 @@ import kotlin.test.assertFailsWith
 
 internal class IdentificationChatTests {
     private val mapper = JsonMapper.builder().build()
-    private val tmdb = TmdbClient(RestClient.builder(), TmdbSettings(URI("https://unused.invalid/"), "synthetic"))
+    private val tmdb =
+        TmdbClient(
+            RestClient.builder(),
+            TmdbSettings(URI("https://unused.invalid/"), "synthetic"),
+            FanartClient(RestClient.builder(), FanartSettings(URI("https://unused.invalid/"), "synthetic")),
+        )
 
     @Test
     fun `configured client customizers observations and direct terminal result survive per-attempt cloning`() {

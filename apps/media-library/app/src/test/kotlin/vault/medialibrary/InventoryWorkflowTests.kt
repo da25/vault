@@ -74,8 +74,8 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         val lost = AtomicBoolean()
         val operations =
             object : InventoryOperations by activities {
-                override fun scan(scope: ScanScope) {
-                    activities.scan(scope)
+                override fun scan(scope: ScanScope): Long {
+                    val removed = activities.scan(scope)
                     if (lost.compareAndSet(
                             false,
                             true,
@@ -83,6 +83,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
                     ) {
                         throw ApplicationFailure.newFailure("Synthetic lost ack", "LostAck")
                     }
+                    return removed
                 }
             }
         testEnvironment().use { environment ->
@@ -130,7 +131,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         val overallDeadline = AtomicReference<Instant>()
         val operations =
             object : InventoryOperations by activities {
-                override fun scan(scope: ScanScope) {
+                override fun scan(scope: ScanScope): Long {
                     starts.add(
                         Activity
                             .getExecutionContext()
@@ -138,7 +139,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
                     )
                     val info = Activity.getExecutionContext().info
                     overallDeadline.set(Instant.ofEpochMilli(info.scheduledTimestamp).plus(info.scheduleToCloseTimeout))
-                    try {
+                    return try {
                         activities.scan(scope)
                     } finally {
                         provider.torrentStatus = 200
@@ -182,7 +183,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         val entered = CountDownLatch(1)
         val operations =
             object : InventoryOperations by activities {
-                override fun scan(scope: ScanScope) {
+                override fun scan(scope: ScanScope): Long {
                     entered.countDown()
                     while (true) {
                         Activity.getExecutionContext().heartbeat("waiting-for-test-cancellation")
@@ -216,7 +217,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             val release = CountDownLatch(1)
             val operations =
                 object : InventoryOperations by activities {
-                    override fun scan(scope: ScanScope) {
+                    override fun scan(scope: ScanScope): Long {
                         activities.scan(scope)
                         saved.countDown()
                         release.await(10, TimeUnit.SECONDS)

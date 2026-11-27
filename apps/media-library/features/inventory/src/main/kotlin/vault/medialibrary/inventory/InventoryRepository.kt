@@ -23,6 +23,31 @@ private val logger = KotlinLogging.logger {}
 
 @Repository
 class InventoryRepository(private val dsl: DSLContext) {
+    fun allScanRequests(userId: UUID, policy: ScanPolicy): List<ScanRequest> {
+        val connections =
+            dsl
+                .select(
+                    SERVICE_CONNECTION.ID,
+                    SERVICE_CONNECTION.AUTHORIZATION_GENERATION,
+                ).from(SERVICE_CONNECTION)
+                .join(DEBRID_CONNECTION)
+                .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
+                .where(
+                    SERVICE_CONNECTION.USER_ID
+                        .eq(userId)
+                        .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
+                ).orderBy(DEBRID_CONNECTION.ID)
+                .fetch()
+        return connections.map { connection ->
+            ScanRequest(
+                userId = userId,
+                connectionId = requireNotNull(connection[SERVICE_CONNECTION.ID]),
+                authorizationGeneration = requireNotNull(connection[SERVICE_CONNECTION.AUTHORIZATION_GENERATION]),
+                policy = policy,
+            )
+        }
+    }
+
     fun scanRequests(userId: UUID, connectionIds: Set<UUID>, policy: ScanPolicy): List<ScanRequest> {
         val connections =
             dsl
@@ -162,22 +187,25 @@ class InventoryRepository(private val dsl: DSLContext) {
     }
 
     @Transactional
-    fun finish(attempt: ScanAttempt) {
+    fun finish(attempt: ScanAttempt): Long {
         val connection = current(attempt.scope)
         if (connection.scanCompleted!! && connection.scanId == attempt.id) {
-            return
+            return 0L
         }
         writable(attempt, connection)
-        dsl
-            .deleteFrom(DEBRID_ENTRY)
-            .where(
-                DEBRID_ENTRY.CONNECTION_ID
-                    .eq(attempt.scope.request.connectionId)
-                    .and(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id)),
-            ).execute()
+        val removed =
+            dsl
+                .deleteFrom(DEBRID_ENTRY)
+                .where(
+                    DEBRID_ENTRY.CONNECTION_ID
+                        .eq(attempt.scope.request.connectionId)
+                        .and(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id)),
+                ).execute()
+                .toLong()
         connection.scanCompleted = true
         connection.scanOpen = false
         connection.store()
+        return removed
     }
 
     @Transactional

@@ -15,6 +15,8 @@ constructor(
     val failed: Long = 0,
     @param:JsonProperty("skipped")
     val skipped: Long = 0,
+    @param:JsonProperty("removed")
+    val removed: Long = 0,
 ) {
     fun record(outcome: IdentificationOutcome): IdentificationSummary = when (outcome) {
         IdentificationOutcome.IDENTIFIED -> copy(identified = identified + 1)
@@ -28,5 +30,6 @@ constructor(
         unresolved + other.unresolved,
         failed + other.failed,
         skipped + other.skipped,
+        removed + other.removed,
     )
 }

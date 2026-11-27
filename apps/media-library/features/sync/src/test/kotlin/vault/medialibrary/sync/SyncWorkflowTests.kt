@@ -58,7 +58,7 @@ internal class SyncWorkflowTests {
         every { handle.cancel() } returns Unit
         val userId = UUID.randomUUID()
         val runId = UUID.randomUUID()
-        SyncService(client, mockk(), mockk(), mockk(), mockk()).cancel(userId, runId)
+        SyncService(client, mockk(), mockk(), mockk(), mockk(), mockk()).cancel(userId, runId)
         assertThat(target.captured.workflowId).isEqualTo(syncWorkflowId(userId))
         assertThat(target.captured.runId).isEqualTo(runId.toString())
         verify(exactly = 1) { handle.cancel() }
@@ -190,7 +190,7 @@ internal class SyncWorkflowTests {
             closed.add(scope.request.connectionId)
         }
 
-        override fun scan(scope: ScanScope) {
+        override fun scan(scope: ScanScope): Long {
             scopes.add(scope)
             scanned.add(scope.request.connectionId)
             maximum.accumulateAndGet(active.incrementAndGet(), ::maxOf)
@@ -208,6 +208,7 @@ internal class SyncWorkflowTests {
                     }
                 }
                 Thread.sleep(100)
+                return 0L
             } finally {
                 active.decrementAndGet()
             }

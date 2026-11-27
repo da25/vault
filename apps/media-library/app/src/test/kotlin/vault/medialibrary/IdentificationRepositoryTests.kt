@@ -123,25 +123,24 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
     fun `latest observations distinguish unattempted active interrupted unresolved and failed privately`() {
         val command = entry()
 
-        fun status() = media.unidentifiedEntries(localUserId(), null, 100).items.single { it.id == command.entryId }
-        assertThat(status().identificationStatus).isEqualTo(IdentificationStatus.NOT_ATTEMPTED)
+        fun status() = observationStatus(command.entryId)
+        assertThat(status().first).isEqualTo(IdentificationStatus.NOT_ATTEMPTED)
         val first = assertNotNull(repository.begin(command, 1, Instant.now().plusSeconds(60)))
-        assertThat(status().identificationStatus).isEqualTo(IdentificationStatus.IN_PROGRESS)
+        assertThat(status().first).isEqualTo(IdentificationStatus.IN_PROGRESS)
         assertFailsWith<DataIntegrityViolationException> {
             jdbc.update("UPDATE identification_observation SET status = 'FAILED', reason = NULL")
         }
         jdbc.update("UPDATE identification_lease SET deadline = CURRENT_TIMESTAMP - INTERVAL '1 second'")
-        assertThat(status().identificationStatus).isEqualTo(IdentificationStatus.INTERRUPTED)
+        assertThat(status().first).isEqualTo(IdentificationStatus.INTERRUPTED)
         val fresh = assertNotNull(repository.begin(command, 2, Instant.now().plusSeconds(60)))
         assertFailsWith<IdentificationWriteRejected> { repository.unresolved(first, "old decision") }
         assertThat(repository.unresolved(fresh, "The entry describes unsupported TV content"))
             .isEqualTo(IdentificationOutcome.UNRESOLVED)
-        assertThat(status().identificationStatus).isEqualTo(IdentificationStatus.UNRESOLVED)
-        assertThat(status().identificationReason).contains("unsupported TV")
+        assertThat(status().first).isEqualTo(IdentificationStatus.UNRESOLVED)
+        assertThat(status().second).contains("unsupported TV")
         assertThat(repository.begin(command, 3, Instant.now().plusSeconds(60))).isNull()
         assertThat(repository.completedOutcome(command)).isEqualTo(IdentificationOutcome.UNRESOLVED)
         assertThat(repository.recordFailure(command)).isEqualTo(IdentificationOutcome.UNRESOLVED)
-        assertThat(media.unidentifiedEntries(UUID.randomUUID(), null, 100).items).isEmpty()
 
         val nextScope = ScanScope(command.scope.request, inventory.allocateEpoch())
         inventory.initialize(nextScope)
@@ -150,11 +149,11 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
         val next = command.copy(scope = nextScope)
         val running = assertNotNull(repository.begin(next, 1, Instant.now().plusSeconds(60)))
         assertThat(repository.recordFailure(next)).isEqualTo(IdentificationOutcome.FAILED)
-        assertThat(status().identificationStatus).isEqualTo(IdentificationStatus.FAILED)
-        assertThat(status().identificationReason).contains("exhausted or rejected")
+        assertThat(status().first).isEqualTo(IdentificationStatus.FAILED)
+        assertThat(status().second).contains("exhausted or rejected")
         assertFailsWith<IdentificationWriteRejected> { repository.accept(running, selection(), metadata()) }
         assertFailsWith<IdentificationWriteRejected> { repository.recordFailure(command) }
-        assertThat(status().identificationStatus).isEqualTo(IdentificationStatus.FAILED)
+        assertThat(status().first).isEqualTo(IdentificationStatus.FAILED)
     }
 
     @Test
@@ -162,9 +161,51 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
         val command = entry()
         repository.begin(command, 1, Instant.now().plusSeconds(60))
         Browser().login()
-        val entry = media.unidentifiedEntries(localUserId(), null, 100).items.single { it.id == command.entryId }
-        assertThat(entry.identificationStatus).isEqualTo(IdentificationStatus.INTERRUPTED)
+        assertThat(observationStatus(command.entryId).first).isEqualTo(IdentificationStatus.INTERRUPTED)
         assertFailsWith<IdentificationWriteRejected> { repository.recordFailure(command) }
+    }
+
+    private fun observationStatus(entryId: UUID): Pair<IdentificationStatus, String?> {
+        val rows =
+            jdbc.queryForList(
+                """
+                SELECT o.status,
+                       o.reason,
+                       (
+                           l.deadline > CURRENT_TIMESTAMP
+                           AND l.scan_epoch = dc.scan_epoch
+                           AND o.authorization_generation = sc.authorization_generation
+                       ) AS active_identification
+                FROM debrid_entry e
+                JOIN service_connection sc ON sc.id = e.connection_id
+                JOIN debrid_connection dc ON dc.id = e.connection_id
+                LEFT JOIN identification_observation o ON o.entry_id = e.id
+                LEFT JOIN identification_lease l ON l.entry_id = e.id
+                WHERE e.id = ?
+                """.trimIndent(),
+                entryId,
+            )
+        val row = rows.single()
+        val rawStatus = row["status"] as String?
+        val status =
+            when {
+                rawStatus == IdentificationStatus.IN_PROGRESS.name -> {
+                    if (row["active_identification"] == true) {
+                        IdentificationStatus.IN_PROGRESS
+                    } else {
+                        IdentificationStatus.INTERRUPTED
+                    }
+                }
+
+                rawStatus != null -> {
+                    IdentificationStatus.valueOf(rawStatus)
+                }
+
+                else -> {
+                    IdentificationStatus.NOT_ATTEMPTED
+                }
+            }
+        return status to (row["reason"] as String?)
     }
 
     private fun entry(): IdentificationCommand {

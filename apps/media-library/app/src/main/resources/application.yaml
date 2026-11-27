@@ -124,7 +124,6 @@ app:
   playback:
     ticket-lifetime: ${PLAYBACK_TICKET_LIFETIME:15m}
     max-ticket-length: ${PLAYBACK_MAX_TICKET_LENGTH:4096}
-    playlist-filename: ${PLAYBACK_PLAYLIST_FILENAME:vault.m3u8}
     video-suffixes: [.mkv, .mp4, .m4v, .avi, .mov, .webm, .ts, .m2ts, .wmv]
   sync:
     task-queue: ${SYNC_TASK_QUEUE:inventory}
@@ -132,6 +131,7 @@ app:
     cleanup-interval: ${SYNC_CLEANUP_INTERVAL:30d}
     cleanup-jitter: ${SYNC_CLEANUP_JITTER:15s}
     result-timeout: ${SYNC_RESULT_TIMEOUT:5s}
+    auto-sync-cooldown: ${SYNC_AUTO_COOLDOWN:5m}
   inventory:
     scan:
       page-size: ${INVENTORY_SCAN_PAGE_SIZE:100}
@@ -155,6 +155,9 @@ app:
     image-base-url: ${TMDB_IMAGE_BASE_URL:https://image.tmdb.org/t/p/}
     backdrop-size: ${TMDB_BACKDROP_SIZE:w1280}
     api-key: ${TMDB_API_KEY:}
+  fanart:
+    base-url: ${FANART_BASE_URL:https://webservice.fanart.tv/v3/}
+    api-key: ${FANART_API_KEY:}
   real-debrid:
     # Public client ID explicitly published by Real-Debrid for open-source apps.
     client-id: ${REAL_DEBRID_CLIENT_ID:X245A4XAIBGVM}

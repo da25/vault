@@ -1,13 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import openapiTS, { astToString } from "openapi-typescript";
 
 const output = new URL("../src/lib/schema.d.ts", import.meta.url);
+const defaultContract = new URL("../../media-library/openapi.json", import.meta.url);
 const file = process.env.VAULT_OPENAPI_FILE;
+const explicitUrl = process.env.VAULT_OPENAPI_URL;
 let raw;
 if (file) {
   raw = readFileSync(file, "utf8");
+} else if (!explicitUrl && existsSync(defaultContract)) {
+  raw = readFileSync(defaultContract, "utf8");
 } else {
-  const url = process.env.VAULT_OPENAPI_URL ?? `http://127.0.0.1:${process.env.SERVER_PORT ?? 8080}/v3/api-docs`;
+  const url = explicitUrl ?? `http://127.0.0.1:${process.env.SERVER_PORT ?? 8080}/v3/api-docs`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Failed to fetch Kotlin OpenAPI spec from ${url} (${response.status})`);

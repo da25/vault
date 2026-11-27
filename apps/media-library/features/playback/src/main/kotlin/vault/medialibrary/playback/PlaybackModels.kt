@@ -1,7 +1,5 @@
 package vault.medialibrary.playback
 
-import com.fasterxml.jackson.annotation.JsonSubTypes
-import com.fasterxml.jackson.annotation.JsonTypeInfo
 import jakarta.validation.constraints.Positive
 import org.springframework.http.HttpStatus
 import vault.medialibrary.DomainException
@@ -13,30 +11,7 @@ data class PlayRequest(
     val fileId: Int? = null,
 )
 
-data class EntrySize(
-    val entryId: UUID,
-    val bytes: Long?,
-)
-
-data class FileChoice(
-    val id: Int,
-    val path: String,
-    val bytes: Long,
-)
-
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "status")
-@JsonSubTypes(
-    JsonSubTypes.Type(value = PlayResult.Ready::class, name = "ready"),
-    JsonSubTypes.Type(value = PlayResult.ChooseFile::class, name = "choose_file"),
-)
-sealed interface PlayResult {
-    data class Ready(
-        val playlistUrl: String,
-        val streamUrl: String,
-    ) : PlayResult
-
-    data class ChooseFile(val files: List<FileChoice>) : PlayResult
-}
+data class PlayResult(val streamUrl: String)
 
 data class PlayableEntry(
     val id: UUID,

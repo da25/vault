@@ -16,14 +16,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me": {
+    "/api/connections": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["currentUser"];
+        get: operations["list_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -32,16 +32,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connections": {
+    "/api/connections/real-debrid/authorizations": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listConnections"];
+        get?: never;
+        put?: never;
+        post: operations["start_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/real-debrid/authorizations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
+        delete: operations["cancel_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/real-debrid/authorizations/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -64,94 +96,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connections/real-debrid/authorizations": {
+    "/api/me": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: operations["startAuthorization"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connections/real-debrid/authorizations/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["cancelAuthorization"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connections/real-debrid/authorizations/{id}/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completeAuthorization"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startSync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sync/{runId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["cancelSync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sync/current": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["currentSync"];
+        get: operations["currentUser"];
         put?: never;
         post?: never;
         delete?: never;
@@ -167,7 +119,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listMedia"];
+        get: operations["list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -183,23 +135,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["mediaEntries"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/media/{id}/entry-sizes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["entrySizes"];
+        get: operations["entries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -224,16 +160,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/entries/unlinked": {
+    "/api/sync": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["unlinkedEntries"];
+        get?: never;
+        put?: never;
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["autoStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/{runId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -244,66 +228,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        StartSyncRequest: {
-            connectionIds: string[];
-        };
-        SyncStarted: {
-            /** Format: uuid */
-            runId: string;
-        };
-        DeviceAuthorization: {
+        AppUser: {
+            displayName?: string | null;
+            email: string;
             /** Format: uuid */
             id: string;
-            userCode: string;
-            /** Format: uri */
-            verificationUrl: string;
-            /** Format: date-time */
-            expiresAt: string;
-            /** Format: int32 */
-            interval: number;
         };
         ConnectionSummary: {
+            externalAccountId?: string | null;
             /** Format: uuid */
             id: string;
-            externalAccountId?: string | null;
             /** @enum {string} */
             provider: "real_debrid";
         };
-        AppUser: {
+        CsrfToken: {
+            headerName?: string;
+            parameterName?: string;
+            token?: string;
+        };
+        CursorPageEntrySummary: {
+            items: components["schemas"]["EntrySummary"][];
+            nextCursor?: string | null;
+        };
+        CursorPageMediaSummary: {
+            items: components["schemas"]["MediaSummary"][];
+            nextCursor?: string | null;
+        };
+        DeviceAuthorization: {
+            /** Format: date-time */
+            expiresAt: string;
             /** Format: uuid */
             id: string;
-            email: string;
-            displayName?: string | null;
-        };
-        IdentificationSummary: {
-            /** Format: int64 */
-            identified: number;
-            /** Format: int64 */
-            unresolved: number;
-            /** Format: int64 */
-            failed: number;
-            /** Format: int64 */
-            skipped: number;
-        };
-        SyncStatus: {
-            /** Format: uuid */
-            runId: string;
-            /** @enum {string} */
-            status: "RUNNING" | "PAUSED" | "COMPLETED" | "FAILED" | "CANCELED" | "TERMINATED" | "TIMED_OUT";
-            result?: components["schemas"]["IdentificationSummary"] | null;
-        };
-        MediaSummary: {
-            /** Format: uuid */
-            id: string;
-            type: string;
-            /** Format: int64 */
-            tmdbId: number;
-            imdbId?: string | null;
-            title: string;
             /** Format: int32 */
-            year?: number | null;
-            backdropUrl?: string | null;
-            youtubeTrailerKey?: string | null;
+            interval: number;
+            userCode: string;
+            /** Format: uri */
+            verificationUrl: string;
         };
         EntrySummary: {
             /** Format: uuid */
@@ -312,28 +272,26 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
             videoResolution?: string | null;
-            /** @enum {string} */
-            identificationStatus: "NOT_ATTEMPTED" | "IN_PROGRESS" | "IDENTIFIED" | "UNRESOLVED" | "FAILED" | "INTERRUPTED";
-            identificationReason?: string | null;
         };
-        CsrfToken: {
-            headerName?: string;
-            parameterName?: string;
-            token?: string;
-        };
-        MediaSummaryPage: {
-            items: components["schemas"]["MediaSummary"][];
-            nextCursor?: string | null;
-        };
-        EntrySummaryPage: {
-            items: components["schemas"]["EntrySummary"][];
-            nextCursor?: string | null;
-        };
-        EntrySize: {
-            /** Format: uuid */
-            entryId: string;
+        IdentificationSummary: {
             /** Format: int64 */
-            bytes?: number | null;
+            failed: number;
+            /** Format: int64 */
+            identified: number;
+            /** Format: int64 */
+            removed: number;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            unresolved: number;
+        };
+        MediaSummary: {
+            backdropUrl?: string | null;
+            /** Format: uuid */
+            id: string;
+            title: string;
+            type: string;
+            youtubeTrailerKey?: string | null;
         };
         PlayRequest: {
             /** Format: uuid */
@@ -341,20 +299,22 @@ export interface components {
             /** Format: int32 */
             fileId?: number | null;
         };
-        FileChoice: {
-            /** Format: int32 */
-            id: number;
-            path: string;
-            /** Format: int64 */
-            bytes: number;
-        };
         PlayResult: {
-            status: "ready";
-            playlistUrl: string;
             streamUrl: string;
-        } | {
-            status: "choose_file";
-            files: components["schemas"]["FileChoice"][];
+        };
+        StartSyncRequest: {
+            connectionIds?: string[] | null;
+        };
+        SyncStarted: {
+            /** Format: uuid */
+            runId: string;
+        };
+        SyncStatus: {
+            result?: components["schemas"]["IdentificationSummary"] | null;
+            /** Format: uuid */
+            runId: string;
+            /** @enum {string} */
+            status: "RUNNING" | "PAUSED" | "COMPLETED" | "FAILED" | "CANCELED" | "TERMINATED" | "TIMED_OUT";
         };
     };
     responses: never;
@@ -367,13 +327,16 @@ export type $defs = Record<string, never>;
 export interface operations {
     csrf: {
         parameters: {
-            query?: never;
+            query: {
+                token: components["schemas"]["CsrfToken"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -384,7 +347,7 @@ export interface operations {
             };
         };
     };
-    currentUser: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -393,25 +356,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AppUser"];
-                };
-            };
-        };
-    };
-    listConnections: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -419,6 +364,76 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ConnectionSummary"][];
                 };
+            };
+        };
+    };
+    start_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeviceAuthorization"];
+                };
+            };
+        };
+    };
+    cancel_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection linked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConnectionSummary"];
+                };
+            };
+            /** @description Approval pending; poll again after Retry-After seconds */
+            202: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -433,6 +448,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description No Content */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -441,7 +457,7 @@ export interface operations {
             };
         };
     };
-    startAuthorization: {
+    currentUser: {
         parameters: {
             query?: never;
             header?: never;
@@ -450,127 +466,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DeviceAuthorization"];
-                };
-            };
-        };
-    };
-    cancelAuthorization: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    completeAuthorization: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ConnectionSummary"];
-                };
-            };
-            202: {
-                headers: {
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    startSync: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartSyncRequest"];
-            };
-        };
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SyncStarted"];
+                    "*/*": components["schemas"]["AppUser"];
                 };
             };
         };
     };
-    cancelSync: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                runId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    currentSync: {
-        parameters: {
-            query?: {
-                runId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SyncStatus"];
-                };
-            };
-        };
-    };
-    listMedia: {
+    list: {
         parameters: {
             query?: {
                 type?: string;
@@ -585,17 +492,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["MediaSummaryPage"];
+                    "*/*": components["schemas"]["CursorPageMediaSummary"];
                 };
             };
         };
     };
-    mediaEntries: {
+    entries: {
         parameters: {
             query?: {
                 cursor?: string;
@@ -609,33 +517,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EntrySummaryPage"];
-                };
-            };
-        };
-    };
-    entrySizes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EntrySize"][];
+                    "*/*": components["schemas"]["CursorPageEntrySummary"];
                 };
             };
         };
@@ -653,6 +541,7 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -663,11 +552,54 @@ export interface operations {
             };
         };
     };
-    unlinkedEntries: {
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SyncStarted"];
+                };
+            };
+        };
+    };
+    autoStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SyncStarted"];
+                };
+            };
+        };
+    };
+    current: {
         parameters: {
             query?: {
-                cursor?: string;
-                limit?: number;
+                runId?: string;
             };
             header?: never;
             path?: never;
@@ -675,13 +607,34 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EntrySummaryPage"];
+                    "*/*": components["schemas"]["SyncStatus"];
                 };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

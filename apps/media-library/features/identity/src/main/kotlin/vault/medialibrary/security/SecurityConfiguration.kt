@@ -29,7 +29,6 @@ class SecurityConfiguration {
                 authorize("/error", permitAll)
                 authorize("/actuator/health", permitAll)
                 authorize("/api/auth/csrf", permitAll)
-                authorize("/api/playback/playlists/*", permitAll)
                 authorize("/api/playback/streams/*", permitAll)
                 authorize(anyRequest, authenticated)
             }

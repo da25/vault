@@ -74,7 +74,7 @@ class SyncWorkflowImpl : SyncWorkflow {
             )
         val epoch = operations.allocateEpoch()
         Workflow.upsertMemo(mapOf("syncEpoch" to epoch))
-        val scanned = mutableListOf<ScanScope>()
+        val scanned = mutableListOf<ScannedConnection>()
         for (batch in command.connections
             .sortedBy { it.connectionId }
             .chunked(command.concurrency)) {
@@ -105,20 +105,21 @@ class SyncWorkflowImpl : SyncWorkflow {
             failure?.let { throw it }
         }
         val policy = command.identification
-        return scanned.fold(IdentificationSummary()) { summary, scope ->
+        val removed = scanned.sumOf { it.removed }
+        return scanned.fold(IdentificationSummary(removed = removed)) { summary, item ->
             val identifier =
                 Workflow.newChildWorkflowStub(
                     IdentificationWorkflow::class.java,
                     ChildWorkflowOptions
                         .newBuilder()
                         .setWorkflowId(
-                            "${info.workflowId}/${info.firstExecutionRunId}/${scope.request.connectionId}/identify",
+                            "${info.workflowId}/${info.firstExecutionRunId}/${item.scope.request.connectionId}/identify",
                         ).setTaskQueue(info.taskQueue)
                         .setParentClosePolicy(ParentClosePolicy.PARENT_CLOSE_POLICY_REQUEST_CANCEL)
                         .setCancellationType(ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED)
                         .build(),
                 )
-            summary + identifier.identify(IdentificationBatch(scope, policy))
+            summary + identifier.identify(IdentificationBatch(item.scope, policy))
         }
     }
 

@@ -15,6 +15,7 @@ internal class TmdbInvalidResponse : RuntimeException("TMDB returned an invalid 
 class TmdbClient(
     builder: RestClient.Builder,
     private val settings: TmdbSettings,
+    private val fanart: FanartClient,
 ) : MediaCatalog {
     private val http =
         builder
@@ -82,29 +83,19 @@ class TmdbClient(
             get(
                 "movie/$id",
                 mapOf(
-                    "append_to_response" to
-                        StringNode
-                            .valueOf("videos"),
+                    "append_to_response" to StringNode.valueOf("videos,images"),
+                    "include_image_language" to StringNode.valueOf("en,null"),
                 ),
             )
         if (!detail.path("id").isIntegralNumber || detail.path("id").asLong() != id) {
             throw TmdbInvalidResponse()
         }
         val title = detail.optionalText("title")?.takeIf { it.isNotBlank() } ?: throw TmdbInvalidResponse()
-        val path = detail.optionalText("backdrop_path")
-        val videos = detail.path("videos")
-        if (!videos.isMissingNode && (!videos.isObject || !videos.path("results").isArray)) {
-            throw TmdbInvalidResponse()
-        }
-        val trailer =
-            videos
-                .path("results")
-                .firstOrNull {
-                    if (!it.isObject) {
-                        throw TmdbInvalidResponse()
-                    }
-                    it.optionalText("site") == "YouTube" && it.optionalText("type") == "Trailer"
-                }?.optionalText("key")
+        val trailer = selectTrailer(detail.path("videos"))
+        val artworkUrl =
+            fanart.movieThumb(id)
+                ?: selectEnglishBackdropPath(detail.path("images"))?.let(settings::backdropUrl)
+                ?: detail.optionalText("backdrop_path")?.let(settings::backdropUrl)
         val date = detail.optionalText("release_date")
         val year =
             try {
@@ -117,9 +108,69 @@ class TmdbClient(
             imdbId = detail.optionalText("imdb_id"),
             title = title,
             year = year,
-            backdropUrl = path?.let(settings::backdropUrl),
+            backdropUrl = artworkUrl,
             youtubeTrailerKey = trailer,
         )
+    }
+
+    private fun selectTrailer(videos: JsonNode): String? {
+        if (videos.isMissingNode || videos.isNull) {
+            return null
+        }
+        if (!videos.isObject || !videos.path("results").isArray) {
+            throw TmdbInvalidResponse()
+        }
+        val candidates =
+            videos.path("results").mapNotNull { item ->
+                if (!item.isObject) {
+                    throw TmdbInvalidResponse()
+                }
+                val site = item.optionalText("site")
+                val type = item.optionalText("type")
+                val key = item.optionalText("key")?.takeIf { it.isNotBlank() }
+                if (site == "YouTube" && type == "Trailer" && key != null) {
+                    TrailerCandidate(
+                        key = key,
+                        official = item.path("official").asBoolean(false),
+                        english = item.optionalText("iso_639_1") == "en",
+                    )
+                } else {
+                    null
+                }
+            }
+        return candidates
+            .maxWithOrNull(compareBy<TrailerCandidate>({ it.official }, { it.english }, { it.key }))
+            ?.key
+    }
+
+    private fun selectEnglishBackdropPath(images: JsonNode): String? {
+        if (images.isMissingNode || images.isNull || !images.isObject) {
+            return null
+        }
+        val backdrops = images.path("backdrops")
+        if (!backdrops.isArray) {
+            return null
+        }
+        val candidates =
+            backdrops.mapNotNull { item ->
+                if (!item.isObject) {
+                    return@mapNotNull null
+                }
+                val lang = item.optionalText("iso_639_1")
+                val path = item.optionalText("file_path")?.takeIf { it.startsWith("/") && !it.startsWith("//") }
+                if (lang == "en" && path != null) {
+                    BackdropCandidate(
+                        path = path,
+                        voteCount = item.path("vote_count").asInt(0),
+                        voteAverage = item.path("vote_average").asDouble(0.0),
+                    )
+                } else {
+                    null
+                }
+            }
+        return candidates
+            .maxWithOrNull(compareBy<BackdropCandidate>({ it.voteCount }, { it.voteAverage }, { it.path }))
+            ?.path
     }
 
     private fun JsonNode.optionalText(name: String): String? {
@@ -132,4 +183,16 @@ class TmdbClient(
         }
         return value.asString()
     }
+
+    private data class TrailerCandidate(
+        val key: String,
+        val official: Boolean,
+        val english: Boolean,
+    )
+
+    private data class BackdropCandidate(
+        val path: String,
+        val voteCount: Int,
+        val voteAverage: Double,
+    )
 }

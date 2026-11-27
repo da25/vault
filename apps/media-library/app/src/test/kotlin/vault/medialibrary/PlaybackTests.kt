@@ -12,19 +12,12 @@ import java.util.UUID
 
 internal class PlaybackTests : ApplicationIntegrationTest() {
     @Test
-    fun `entry sizes and single-video playback resolve playlist and stream tickets and revoke on disconnect`() {
+    fun `single-video playback resolves a stream ticket and revokes on disconnect`() {
         val browser = Browser()
         val user = browser.signIn("google-42")
         assertThat(browser.connect(42)).hasStatus(200)
         val connId = connectionIdForUser(user.id, 42)
-        val (mediaId, entryId) = seedIdentifiedEntry(connId, "Test\n#EXTINF:0,Injected")
-
-        val sizes = browser.request(get("/api/media/$mediaId/entry-sizes"))
-        assertThat(sizes).hasStatus(200)
-        val sizeNodes = json.readTree(sizes.response.contentAsString)
-        assertThat(sizeNodes.size()).isEqualTo(1)
-        assertThat(sizeNodes[0]["entryId"].asString()).isEqualTo(entryId.toString())
-        assertThat(sizeNodes[0]["bytes"].asLong()).isEqualTo(4_200_000_000L)
+        val (_, entryId) = seedIdentifiedEntry(connId, "Main.Movie.2025")
 
         browser.csrf()
         val played =
@@ -35,29 +28,16 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
             )
         assertThat(played).withFailMessage(played.response.contentAsString).hasStatus(200)
         val playBody = json.readTree(played.response.contentAsString)
-        assertThat(playBody["status"].asString()).isEqualTo("ready")
-        val playlistUrl = playBody["playlistUrl"].asString()
         val streamUrl = playBody["streamUrl"].asString()
 
-        // External media players fetch playlists and streams without browser session cookies.
-        val playlist = mvc.perform(get(playlistUrl))
-        assertThat(playlist).hasStatus(200)
-        assertThat(playlist.response.getHeader("Cache-Control")).contains("no-store")
-        assertThat(playlist.response.getHeader("Referrer-Policy")).isEqualTo("no-referrer")
-        val lines = playlist.response.contentAsString
-            .trim()
-            .lines()
-        assertThat(lines).hasSize(3)
-        assertThat(lines[0]).isEqualTo("#EXTM3U")
-        assertThat(lines[1]).isEqualTo("#EXTINF:-1,Test #EXTINF:0,Injected")
-        assertThat(lines[2]).contains("/api/playback/streams/")
-
+        // External media players fetch stream redirects without browser session cookies.
         for (method in listOf(get(streamUrl), head(streamUrl))) {
             val redirect = mvc.perform(method)
             assertThat(redirect).hasStatus(307)
             assertThat(redirect.response.getHeader("Location"))
                 .isEqualTo("https://download.real-debrid.example/stream/Main.Movie.2025.mkv")
             assertThat(redirect.response.getHeader("Cache-Control")).contains("no-store")
+            assertThat(redirect.response.getHeader("Referrer-Policy")).isEqualTo("no-referrer")
         }
 
         // Tampered tickets are rejected.
@@ -66,12 +46,11 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         // Disconnecting revokes previously issued tickets immediately.
         browser.csrf()
         assertThat(browser.request(delete("/api/connections/$connId"))).hasStatus(204)
-        assertThat(mvc.perform(get(playlistUrl))).hasStatus(410)
         assertThat(mvc.perform(get(streamUrl))).hasStatus(410)
     }
 
     @Test
-    fun `multi-video entry returns file choices and resolves the chosen file while enforcing ownership`() {
+    fun `multi-video entry plays the largest video directly while supporting explicit fileId and ownership`() {
         val owner = Browser()
         val ownerUser = owner.signIn("google-owner")
         assertThat(owner.connect(42)).hasStatus(200)
@@ -91,19 +70,22 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
             ),
         ).hasStatus(404)
 
+        // Default playback selects the largest selected video file directly (Movie.Part1.mkv, 2 GB > 1.5 GB).
         owner.csrf()
-        val choices =
+        val largest =
             owner.request(
                 post("/api/playback")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"entryId":"$entryId"}"""),
             )
-        assertThat(choices).hasStatus(200)
-        val choiceBody = json.readTree(choices.response.contentAsString)
-        assertThat(choiceBody["status"].asString()).isEqualTo("choose_file")
-        assertThat(choiceBody["files"].size()).isEqualTo(2)
-        assertThat(choiceBody["files"][1]["id"].asInt()).isEqualTo(2)
+        assertThat(largest).hasStatus(200)
+        val largestStreamUrl = json.readTree(largest.response.contentAsString)["streamUrl"].asString()
+        val largestRedirect = mvc.perform(get(largestStreamUrl))
+        assertThat(largestRedirect).hasStatus(307)
+        assertThat(largestRedirect.response.getHeader("Location"))
+            .isEqualTo("https://download.real-debrid.example/stream/Movie.Part1.mkv")
 
+        // Explicit fileId still resolves that specific video file.
         val resolved =
             owner.request(
                 post("/api/playback")
