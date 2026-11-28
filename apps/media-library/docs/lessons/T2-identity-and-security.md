@@ -151,7 +151,7 @@ signed-out user sees.
   redirecting to a login page; the SPA then sends the user to `/oauth2/authorization/google`.
 - `NullRequestCache` disables "save the request and replay after login" (pointless for an SPA that
   re-issues its own calls). Logout returns `204` (`HttpStatusReturningLogoutSuccessHandler`).
-- `server.forward-headers-strategy: framework` makes Spring honor `X-Forwarded-*` from the same-origin
+- `server.request.header.forwarded.strategy: framework` makes Spring honor `X-Forwarded-*` from the same-origin
   reverse proxy, so the OAuth2 `redirect_uri` Google sees matches the public URL, not the loopback one.
 
 ## Diagrams

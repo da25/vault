@@ -20,7 +20,6 @@ import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.media.MediaRepository
 import vault.medialibrary.media.MediaSort
 import vault.medialibrary.provider.tmdb.MovieMetadata
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertFailsWith

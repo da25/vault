@@ -127,9 +127,11 @@ internal abstract class ApplicationIntegrationTest {
         return old
     }
 
-    protected fun ready() = jdbc.execute(
-        "UPDATE real_debrid_device_authorization SET next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'",
-    )
+    protected fun ready() {
+        jdbc.execute(
+            "UPDATE real_debrid_device_authorization SET next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'",
+        )
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun saveSession(authentication: OAuth2AuthenticationToken): Cookie {

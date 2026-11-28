@@ -72,7 +72,9 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
         principal: AppPrincipal,
         @PathVariable
         id: UUID,
-    ) = authorization.cancel(principal.userId, id)
+    ) {
+        authorization.cancel(principal.userId, id)
+    }
 
     companion object {
         const val PATH = "/api/connections/real-debrid/authorizations"

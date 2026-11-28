@@ -339,7 +339,9 @@ internal class TestRealDebrid : AutoCloseable {
             .accountId = accountId
     }
 
-    override fun close() = server.stop()
+    override fun close() {
+        server.stop()
+    }
 
     fun reset() {
         server.resetRequests()

@@ -1,5 +1,5 @@
 import createClient, { type Middleware } from "openapi-fetch";
-import type { paths } from "./schema";
+import type { components, paths } from "./schema";
 
 type CsrfState = { headerName: string; token: string };
 
@@ -51,6 +51,20 @@ export const api = createClient<paths>({
   credentials: "same-origin",
 });
 api.use(csrfMiddleware);
+
+export async function fetchMediaEntries(mediaId: string, signal?: AbortSignal) {
+  const entries: components["schemas"]["EntrySummary"][] = [];
+  let cursor: string | undefined;
+  do {
+    const page = unwrap(await api.GET("/api/media/{id}/entries", {
+      params: { path: { id: mediaId }, query: { limit: 100, cursor } },
+      signal,
+    }));
+    entries.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return entries;
+}
 
 export async function logout(): Promise<void> {
   const { headerName, token } = await getCsrfToken();

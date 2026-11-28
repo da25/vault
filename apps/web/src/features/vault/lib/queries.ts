@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { api, unwrap } from "@/lib/client";
+import { api, fetchMediaEntries, unwrap } from "@/lib/client";
 import type { components } from "@/lib/schema";
 
 export type AppUser = components["schemas"]["AppUser"];
@@ -90,13 +90,7 @@ export function mediaListQuery(sort: MediaSort, search: string) {
 export function mediaEntriesQuery(mediaId: string) {
   return queryOptions({
     queryKey: queryKeys.mediaEntries(mediaId),
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET("/api/media/{id}/entries", {
-          params: { path: { id: mediaId }, query: { limit: 100 } },
-          signal,
-        }),
-      ).items,
+    queryFn: ({ signal }) => fetchMediaEntries(mediaId, signal),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });

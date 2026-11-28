@@ -5,11 +5,9 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.queryForObject
-import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.client.RestClientException
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
-import vault.medialibrary.connection.ConnectionTorrentsService
 import vault.medialibrary.inventory.InventoryNotDownloaded
 import vault.medialibrary.inventory.InventoryRepository
 import vault.medialibrary.inventory.InventoryScanner

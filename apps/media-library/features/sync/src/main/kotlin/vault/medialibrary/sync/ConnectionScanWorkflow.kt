@@ -44,7 +44,7 @@ class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
                 ).build()
         val operations = Workflow.newActivityStub(InventoryOperations::class.java, shortOptions)
         var primaryFailure: RuntimeException? = null
-        var removed = 0L
+        val removed: Long
         try {
             operations.initialize(scope)
             val policy = request.policy

@@ -32,7 +32,7 @@ internal class DeviceAuthorizationServiceTests {
     private val connections = mockk<ConnectionRepository>()
     private val transactions =
         object : TransactionTemplate() {
-            override fun <T : Any?> execute(action: TransactionCallback<T>): T =
+            override fun <T> execute(action: TransactionCallback<T>): T =
                 action.doInTransaction(mockk<TransactionStatus>(relaxed = true))
         }
     private val service =

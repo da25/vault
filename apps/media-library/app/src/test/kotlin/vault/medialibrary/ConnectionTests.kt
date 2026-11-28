@@ -2,7 +2,6 @@ package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.web.client.RestClientException
@@ -10,7 +9,6 @@ import tools.jackson.databind.JsonNode
 import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
-import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
 import vault.medialibrary.provider.realdebrid.RealDebridCredentials
 import vault.medialibrary.provider.realdebrid.RealDebridFailure

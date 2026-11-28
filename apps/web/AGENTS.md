@@ -9,7 +9,8 @@
 - Previews expand from and collapse into their own card, scroll with it, and soften neighbors.
   Hover/focus restores neighboring artwork. Preserve Escape, focus return and reduced motion.
 - Trailers start with sound, loop and resume while mounted. If autoplay is blocked, offer an
-  explicit play action; never silently mute. Interface sounds are separate and opt-in.
+  explicit play action; never silently mute. Interface sounds are separate, enabled by default,
+  and respect the user's saved preference.
 - Use CSS tokens in `src/app/tokens.css` and existing Base UI/native controls. Keep routine
   actions in the menu; avoid extra UI chrome. Desktop is the current priority.
 

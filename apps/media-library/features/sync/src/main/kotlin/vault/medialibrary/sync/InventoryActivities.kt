@@ -25,9 +25,13 @@ class InventoryActivities(
 ) : InventoryOperations {
     override fun allocateEpoch(): Long = inventory.allocateEpoch()
 
-    override fun initialize(scope: ScanScope) = inventory.initialize(scope)
+    override fun initialize(scope: ScanScope) {
+        inventory.initialize(scope)
+    }
 
-    override fun close(scope: ScanScope) = inventory.close(scope)
+    override fun close(scope: ScanScope) {
+        inventory.close(scope)
+    }
 
     override fun scan(scope: ScanScope): Long {
         val context = Activity.getExecutionContext()

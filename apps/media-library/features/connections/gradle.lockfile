@@ -28,6 +28,7 @@ io.mockk:mockk-dsl-jvm:1.14.12=testCompileClasspath,testRuntimeClasspath
 io.mockk:mockk-dsl:1.14.12=testCompileClasspath,testRuntimeClasspath
 io.mockk:mockk-jvm:1.14.12=testCompileClasspath,testRuntimeClasspath
 io.r2dbc:r2dbc-spi:1.0.0.RELEASE=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.swagger.core.v3:swagger-annotations-jakarta:2.2.38=runtimeClasspath,testRuntimeClasspath
 jakarta.annotation:jakarta.annotation-api:3.0.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 jakarta.validation:jakarta.validation-api:3.1.1=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 net.bytebuddy:byte-buddy-agent:1.18.17=testCompileClasspath,testRuntimeClasspath

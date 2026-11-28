@@ -43,7 +43,9 @@ internal class SyncController(private val sync: SyncService) {
         principal: AppPrincipal,
         @PathVariable
         runId: UUID,
-    ) = sync.cancel(principal.userId, runId)
+    ) {
+        sync.cancel(principal.userId, runId)
+    }
 
     @GetMapping("/current")
     fun current(

@@ -31,15 +31,11 @@ import vault.medialibrary.identification.GeminiConfiguration
 import vault.medialibrary.identification.GeminiFailureClassifier
 import vault.medialibrary.identification.Identification
 import vault.medialibrary.identification.IdentificationChat
-import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.identification.IdentificationRejected
 import vault.medialibrary.identification.IdentificationTools
 import vault.medialibrary.identification.testEntrySnapshot
 import java.time.Clock
-import java.time.Duration
-import java.time.Instant
-import java.util.UUID
 
 internal class GeminiTransportTests {
     @JvmField

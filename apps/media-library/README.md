@@ -5,32 +5,85 @@ jOOQ, Spring Session JDBC and Temporal. This backend serves `../web`.
 
 ## Local setup
 
-Create an ignored, owner-readable `.local/application-secrets.yaml`:
+Run the commands below from `apps/media-library`. Java 25, Node.js 22+ and Docker
+Compose are required. The web app runs at `http://127.0.0.1:3000`; its same-origin
+proxy forwards API and authentication requests to the backend at `127.0.0.1:8080`.
 
-```yaml
-app:
-  credentials:
-    encryption-key: "<generate once with openssl rand -base64 32>"
-  real-debrid:
-    allowed-account-ids: []
-  tmdb:
-    api-key: "<your TMDB API key>"
+App sign-in uses **Google OIDC**. Following Google's
+[Web application setup](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred),
+create an OAuth client of type **Web application** and register this exact redirect
+URI for the default local setup:
+
+```text
+http://127.0.0.1:3000/login/oauth2/code/google
 ```
 
-Use `chmod 600 .local/application-secrets.yaml`. Keep the encryption key across
-restarts: replacing it makes saved credentials and pending logins unreadable.
-The allowlist contains numeric Real-Debrid account IDs; empty denies access.
+Use the same hostname when opening the UI. If you use `localhost` or a different
+web port, register that origin's callback instead. Configure any required consent
+screen test users while the Google client is in testing mode. Real-Debrid approval
+is a separate, subsequent account-linking step; it does not sign users into Vault.
+
+Generate a **Tink AEAD JSON keyset** once using the official
+[Tinkey CLI](https://developers.google.com/tink/tinkey-overview). A raw Base64 key
+from `openssl rand` is not a Tink keyset and will fail startup validation.
+
+```sh
+# macOS installation, if Tinkey is not already installed:
+brew tap tink-crypto/tink-tinkey https://github.com/tink-crypto/tink-tinkey
+brew install tinkey
+
+# Generate once, before storing any credentials. Do not overwrite an existing keyset.
+umask 077
+mkdir -p .local
+tinkey create-keyset --key-template AES256_GCM --out-format json --out .local/credential-keyset.json
+```
+
+Create the ignored `.local/application-secrets.yaml` below. Replace the keyset
+placeholder with the entire generated JSON, indented beneath the YAML block scalar.
+The application reads that property, not `credential-keyset.json` directly.
+
+```yaml
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: "<Google Web application client ID>"
+            client-secret: "<Google client secret>"
+  ai:
+    openai:
+      api-key: "<OpenAI API key>"
+app:
+  credentials:
+    encryption-key: |-
+      <entire Tink AEAD JSON keyset from .local/credential-keyset.json>
+  tmdb:
+    api-key: "<your TMDB API key>"
+  fanart:
+    api-key: "<your Fanart.tv API key>"
+```
+
+Use `chmod 600 .local/application-secrets.yaml .local/credential-keyset.json`.
+Both files contain plaintext secret material; keep them private. Retain the keyset
+across restarts: discarding its keys makes saved credentials and pending approvals
+unreadable. For rotation, retain old decryption keys while adding a new primary key.
+Google, TMDB, Fanart and the selected AI provider must be configured. Environment
+alternatives are `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TMDB_API_KEY`,
+`FANART_API_KEY`, `OPENAI_API_KEY` and `CONNECTION_ENCRYPTION_KEY` (the entire JSON
+keyset). There is no application-level account allowlist in the current code;
+Google users with verified email can sign in when permitted by the Google client.
 Never commit real credentials, account IDs, logs or source-library data.
 
 ```sh
 docker compose up -d --wait
 ./gradlew build
-./gradlew bootRun
+./gradlew :app:bootRun
 ```
 
 The default `local` profile enables Compose and local HTTP cookies. Shared runtime
-settings live in `src/main/resources/application.yaml`; local datasource/Compose
-settings live in `application-local.yaml`. Compose stores PostgreSQL 18 under the
+settings live in `app/src/main/resources/application.yaml`; local datasource/Compose
+settings live in `app/src/main/resources/application-local.yaml`. Compose stores PostgreSQL 18 under the
 named `postgres-data` volume at `/var/lib/postgresql`. Existing installations that used
 an anonymous volume need deliberate data preservation before adopting this mount; do
 not recreate a valued local database merely to pick up the Compose change. Spring reads the private YAML through
@@ -41,7 +94,11 @@ Ordinary provider calls use Spring's declarative `RealDebridApi` HTTP interface.
 Its base URL is `spring.http.serviceclient.realdebrid.base-url`. OAuth uses
 `app.real-debrid.oauth-url`. Boot supplies outbound timeouts and disables redirects.
 Real-Debrid's documented open-source device client ID is public and configurable;
-no Google registration or personal API token is needed for device sign-in.
+no private Real-Debrid client registration or pasted personal API token is needed
+to link a Real-Debrid account. The Google Web client above is still required for
+application sign-in. Start the UI from the repository root with
+`npm --prefix apps/web ci` and `npm --prefix apps/web run dev`, then open
+`http://127.0.0.1:3000`.
 
 ## Build and schema
 
@@ -72,7 +129,7 @@ are included in verification metadata. After dependency updates, include IDE sou
 downloads when updating verification metadata; a normal build alone may not request
 them. Review missing checksum entries separately from actual checksum mismatches.
 
-Generated Kotlin sources live under `build/generated-sources/jooq` and are not
+Generated Kotlin sources live under `platform/persistence/build/generated-sources/jooq` and are not
 committed. PostgreSQL driver versions are BOM-managed for generation and runtime.
 Table/record bindings and POJOs are generated; unused Spring DAOs are disabled.
 Flyway clean is disabled. Boot applies packaged Flyway migrations before startup
@@ -92,8 +149,9 @@ been reset or migrated as part of this change.
 - `app_user` is the local application identity. `login_identity` stores verified
   issuer/subject mappings; email is not an identity key.
 - `service_connection` stores ownership, provider, opaque `external_account_id`, encrypted
-  credentials, `authorization_generation` and refresh fencing. An identifiable external
-  account has one owner within an installation. A user can connect multiple accounts.
+  credentials, `authorization_generation` and refresh fencing. A user can connect multiple
+  accounts; several users may link the same external account through separate connections.
+  Uniqueness is `(user_id, provider, external_account_id)`.
   Providers are restricted by the PostgreSQL `service_provider` enum, currently
   `real_debrid`. jOOQ generates `ServiceProvider` from that type; application queries
   and response models use it directly. There is no separately maintained Kotlin enum.
@@ -117,45 +175,53 @@ been reset or migrated as part of this change.
 - Spring Session owns its JDBC session tables. All generated entity IDs use
   PostgreSQL UUIDv7; inherited primary/foreign keys reuse their parent's ID.
 
-Credentials use AES-GCM through Spring Security. Real-Debrid access shares one
+Credentials use Tink AEAD with the configured JSON keyset. Real-Debrid access shares one
 bounded refresh path with a database lease and compare-and-set protection.
 Database writes use short transactions; provider/model calls happen outside them.
 Lock order is service connection → debrid scan state → entry → identification lease.
 
 ## HTTP walkthrough
 
-Use `requests/` in IntelliJ's HTTP Client. Authentication is browser/session based;
-executing an entire HTTP file does not approve a Real-Debrid device automatically.
+Start with the web UI. The checked-in `requests/` files still contain legacy login
+requests and are not a current end-to-end walkthrough. The canonical contract is
+[`openapi.json`](openapi.json), exported offline with `./gradlew :app:exportOpenApi`.
+The current flow, through the UI's same-origin proxy, is:
 
-1. `GET /api/auth/csrf` returns a CSRF token and header name. Keep session cookies.
-2. `POST /api/auth/real-debrid/start` returns `userCode`, `verificationUrl`,
-   `expiresAt` and `interval`. Open the URL and approve the device in Real-Debrid.
-3. `POST /api/auth/real-debrid/complete` returns 202 with `Retry-After` while pending,
-   then 200 after approval. Respect polling intervals. Fetch a fresh CSRF token
-   after sign-in because Spring rotates the authentication/session state.
-4. `GET /api/me` reads the signed-in application user; `POST /logout` signs out.
-5. `GET /api/connections` lists owned connections. Authenticated
-   `POST /api/connections/real-debrid/start` and `/complete` add an account without
-   changing the application user or login identity. Adding a connection is not
-   registering another sign-in identity. Conflicts cannot transfer ownership.
+1. Navigate to `/oauth2/authorization/google`, complete Google sign-in, and return
+   through `/login/oauth2/code/google`. Spring creates the application session.
+2. `GET /api/me` reads the signed-in application user. `GET /api/auth/csrf` returns
+   the CSRF token and header name; fetch it after sign-in and keep session cookies.
+3. `POST /api/connections/real-debrid/authorizations` returns 201 with `id`,
+   `userCode`, `verificationUrl`, `expiresAt` and `interval`. Open the URL and approve
+   the device in Real-Debrid. The user must perform this approval in their browser.
+4. `POST /api/connections/real-debrid/authorizations/{id}/complete` returns 202
+   with `Retry-After` while pending, then 200 with the linked connection. Respect
+   polling intervals. Cancel an attempt with
+   `DELETE /api/connections/real-debrid/authorizations/{id}`.
+5. `GET /api/connections` lists owned connections. Linking an account does not
+   change the signed-in application user or register another login identity.
 6. `DELETE /api/connections/{id}` removes only an owned connection and its private
    inventory. `GET /api/connections/{id}/torrents?page=1&limit=100` previews a page.
-7. `POST /api/sync` accepts `{"connectionIds":["<owned UUID>"]}` and returns a run-ID receipt;
-   `GET /api/sync/current` reads native Temporal status. Concurrent starts return 409.
-8. `GET /api/media` accepts `type=movie`, `sort=RECENT|TITLE`, `search`, `offset` and
-   `limit` (1–100). `/api/media/{id}/entries` reads owned source entries with the same
-   `offset`/`limit` pagination;
-   `/api/entries/unlinked` lists entries still without an accepted association.
+7. `POST /api/sync` takes no body, starts all active owned connections and returns
+   a run-ID receipt. `GET /api/sync/current` reads native Temporal status; concurrent
+   manual starts return 409. `POST /api/sync/auto` applies the auto-sync cooldown.
+   `POST /api/sync/{runId}/cancel` cancels that specific run.
+8. `GET /api/media` accepts `type=movie`, `sort=RECENT|TITLE`, `search`, `cursor`
+   and `limit` (1–100). `/api/media/{id}/entries` accepts `cursor` and `limit`.
+   Both return `{items, nextCursor}`; follow the cursor until it is null.
+9. `POST /api/playback` accepts `{"entryId":"<owned entry UUID>"}` and returns a
+   `streamUrl` for an expiring encrypted ticket. The external player follows that
+   URL's redirect to the provider. `POST /logout` ends the application session.
 
 Mutations require CSRF. Sessions and pending approvals survive process restarts.
 `real_debrid_device_authorization` holds expiring approval attempts and completion receipts
-for both sign-in and account linking; `login_identity` holds durable sign-in identity mappings.
-Authorization completion writes the user/connection receipt and clears the lease atomically.
+for account linking; `login_identity` holds durable Google issuer/subject mappings.
+Authorization completion writes the connection receipt and clears the lease atomically.
 Pending polls release their lease; failed polls preserve the original error if cleanup also fails.
 Leases and checkpoints fence local writes and reduce repeated exchanges, but cannot guarantee
 exactly-once token redemption at Real-Debrid across a crash or lease expiry.
 Provider exceptions are translated into safe ProblemDetails without upstream bodies
-or credential-bearing URLs. Protected APIs enforce the current account allowlist.
+or credential-bearing URLs. Protected APIs enforce authentication and connection ownership.
 
 Spring Security owns authentication context, session fixation protection, CSRF and logout;
 Spring Session JDBC owns browser-session persistence. The Real-Debrid adapter handles its
@@ -175,7 +241,7 @@ There is no disabled gateway, optional-client lookup or separate Temporal activa
 The local profile starts both PostgreSQL and Temporal through Compose. Run normally:
 
 ```sh
-./gradlew bootRun
+./gradlew :app:bootRun
 ```
 
 Use `SPRING_TEMPORAL_CONNECTION_TARGET` and `SPRING_TEMPORAL_NAMESPACE` to select another
@@ -210,7 +276,7 @@ per-connection identification children. They page unlinked entries, bound concur
 Activities and use Temporal retries. Each failed/unresolved entry is attempted again
 on the next requested sync. Accepted entries are skipped. Children can Continue-As-New
 at a settled batch boundary without rescanning inventory or losing their cursor or totals.
-Completed executions expose `result: {identified, unresolved, failed, skipped}` on
+Completed executions expose `result: {identified, unresolved, failed, skipped, removed}` on
 `GET /api/sync/current`; running/failed/canceled executions have `result: null`.
 These counts describe entries selected for identification in that sync, not the total
 library size. Already accepted entries are not selected. A committed result recovered
@@ -229,17 +295,11 @@ For local development, `application-local.yaml` also imports the ignored file
 `.local/openai-secrets.properties`, where the same property name can be stored privately.
 No key or personal account/project identifier belongs in checked-in configuration.
 
-Provider selection uses Spring AI's standard `spring.ai.model.chat` setting. All three provider
-integrations are installed; no application provider registry or optional identification
-path is needed. To use Ollama instead, set both:
-
-```sh
-SPRING_AI_MODEL_CHAT=ollama APP_IDENTIFICATION_MODEL=qwen3:8b ./gradlew bootRun
-```
-
-`app.identification.model` is the single configured model name used by provider options
-and frozen Temporal policy. Ollama's endpoint is `spring.ai.ollama.base-url`, with bearer
-authentication under `app.ollama.api-key` when required. No model is pulled automatically.
+Provider selection uses Spring AI's standard `spring.ai.model.chat` setting, supplied by
+`APP_AI_PROVIDER` in the checked-in YAML. **OpenAI and Gemini** are installed; Ollama is
+not included in the current build. There is no application provider registry or optional
+identification path. `app.identification.model` (environment `IDENTIFICATION_MODEL`)
+is the single model name used by provider options and frozen Temporal policy.
 The selected provider must be configured and available; there is no automatic fallback.
 Changing provider/model while old workflows remain active can reject their frozen policy;
 finish or deliberately cancel old work before switching.
@@ -260,11 +320,11 @@ spring:
 For example, after configuring that key, select Gemini for one local run:
 
 ```sh
-SPRING_AI_MODEL_CHAT=google-genai APP_IDENTIFICATION_MODEL=gemini-3.8-flash ./gradlew bootRun
+APP_AI_PROVIDER=google-genai IDENTIFICATION_MODEL="your-supported-Gemini-model-ID" ./gradlew :app:bootRun
 ```
 
 Use a model available to your account and supported by the Gemini `generateContent` API;
-the example model is configurable and has not been live-tested here. This slice uses
+choose its current ID from your provider account. This integration uses
 Gemini Developer API authentication, not Vertex AI/Cloud IAM or Google user sign-in.
 Unused Gemini configuration does not require a key or initialize its SDK client.
 
@@ -277,7 +337,7 @@ retries. Temporal owns transient 408/409/429/5xx and SDK I/O retries; ordinary c
 errors are permanent. Wrapped SDK exceptions are classified without persisting their
 messages, bodies or causes. The SDK does not expose Retry-After through these exceptions.
 
-The same tools, prompt, grounding checks and persistence path serve all three providers.
+The same tools, prompt, grounding checks and persistence path serve both providers.
 Spring AI preserves Gemini thought signatures on their original message parts between
 tool turns. Thought parts remain in memory; they are not logged or placed in Temporal
 history. Each model response is checked through Spring AI's tool-execution eligibility
@@ -335,9 +395,8 @@ A separate authoritative TMDB fetch supplies canonical metadata before the sole 
 acceptance transaction. Existence/grounding checks cannot prove semantic correctness;
 a weaker model can still select the wrong plausible searched work.
 
-Ollama connect/read timeouts live in `app.ollama.connect-timeout` and `request-timeout`;
-their sum must stay below the identification heartbeat timeout. The custom transport
-uses Spring AI's configured response error handler. For the pinned Spring AI 2.1.0,
+Gemini's whole-call timeout is bounded by `app.gemini.request-timeout` and must stay
+below the identification heartbeat timeout. For the pinned Spring AI 2.1.0,
 `spring.ai.retry.max-attempts: 0` means no *internal* retries (it maps to Spring's
 `maxRetries`); Temporal owns retries. HTTP 408/429/5xx are transient; authentication
 and other ordinary client rejections are permanent. Recheck this version-specific
@@ -357,7 +416,11 @@ checks prevent obsolete Activities from accepting results. Activity failure logs
 workflow ID, run ID, activity ID/type and attempt without raw exception bodies. Micrometer's
 `media.library.activity` timer counts/durations attempts with only bounded `activity` and
 `outcome` tags; user/entry/workflow IDs never become metric labels. Actuator security
-exposure remains unchanged. Exporters/dashboards are a later operational choice.
+exposure remains unchanged. Boot's `spring-boot-starter-opentelemetry` supplies the
+tracing auto-configuration and log correlation. Trace export is disabled by default;
+`OTEL_EXPORTER_ENABLED=true` opts in through `management.tracing.export.otlp.enabled`.
+OTLP metrics and log export stay disabled; no collector is required for local spans
+and log correlation. Exporters/dashboards are a later operational choice.
 
 ## Checks and current scope
 
@@ -386,25 +449,26 @@ Testcontainers supplies disposable PostgreSQL, and Temporal's native harness cov
 retries, cancellation, child workflows and replay. Kotest property tests generate source
 text and attempt sequences to exercise encryption/tamper and write-fencing invariants.
 Failed property checks report a seed for reproduction. Transport regression tests cover
-Ollama and OpenAI request counts/retry classification, OpenAI reasoning/tool replay,
+Gemini and OpenAI request counts/retry classification, OpenAI reasoning/tool replay,
 provider options and TMDB encoding/shape validation. Public-title
-and adversarial evaluation seeds live in `src/test/resources/identification/evaluation-cases.json`;
+and adversarial evaluation seeds live in
+`features/identification/src/test/resources/identification/evaluation-cases.json`;
 these rubrics are for a later opt-in model evaluation, not automated semantic-quality claims. No personal credentials or live
 provider/model calls are needed.
 
 Generate local coverage reports with:
 
 ```sh
-./gradlew koverHtmlReport koverXmlReport
+./gradlew :app:koverHtmlReport :app:koverXmlReport
 ```
 
-Reports are under `build/reports/kover/`; generated jOOQ bindings are excluded.
-Coverage is diagnostic; no arbitrary percentage gate or CI setup is imposed.
+Reports are under `app/build/reports/kover/`; generated jOOQ bindings are excluded.
+Coverage is diagnostic; no arbitrary percentage gate is imposed.
 
-The Kotlin connection, scan, identification and private media-read paths are implemented.
-React integration and stateless playback are next; the existing UI still uses Python's
-contract. Python remains available. There is no automatic cross-user identification
-reuse, account-sharing grant model, OIDC provider, deployment setup.
+Google sign-in, Real-Debrid connections, scan/identification, private media reads and
+stateless playback are implemented and connected to the React UI. Python is no longer
+a tracked backend. Automatic cross-user identification reuse, account-sharing grants,
+TV support and production deployment remain outside the implemented scope.
 
 References: [Real-Debrid API](https://api.real-debrid.com/),
 [jOOQ Gradle plugin](https://www.jooq.org/doc/latest/manual/code-generation/codegen-execution/codegen-gradle/),
@@ -419,27 +483,21 @@ connection `id`. Provider-specific credentials, tokens and failures belong to
 `provider.realdebrid`; `credentials` supplies shared encryption only, configured under
 `app.credentials`. The encryption key can also be supplied as `CONNECTION_ENCRYPTION_KEY`.
 
-`authorization` owns the current Real-Debrid device-authorization process shared by
-sign-in and connection linking. The `login` controller establishes an application
-session; the connection authorization controller links an account for an existing user.
-The session principal contains only `userId`. Real-Debrid's operator allowlist is checked
-against persisted verified login identities on each authenticated request; admission
-therefore survives disconnecting all service connections, and policy changes still apply.
-This is not yet a general multi-provider OAuth engine. A second provider should add its
-own concrete protocol integration before shared interfaces are extracted.
+`authorization` owns the Real-Debrid device-approval process for linking accounts to
+an already authenticated app user. Spring Security's OAuth2 login and `AppOidcUserService`
+establish the Google-backed application session. `AppPrincipal` carries the local
+`userId` together with the OIDC principal; no Real-Debrid credentials are stored in it.
+Disconnecting every service connection does not delete the app identity or sign-in session.
+There is no Real-Debrid login or operator allowlist. This is not a general multi-provider
+OAuth engine; a second provider should add its concrete protocol integration first.
 
 A model tool records a decision; only the validated database transaction accepts a
 media association. Temporal execution status describes orchestration completion and
-does not guarantee that every entry was identified. Unidentified entries include
-unattempted, unresolved and failed attempts. The existing `/api/entries/unlinked` URL
-continues to expose this set; each entry now includes `identificationStatus` and
-`identificationReason`. Status is `NOT_ATTEMPTED`, `IN_PROGRESS`, `UNRESOLVED`, `FAILED`,
-or `INTERRUPTED`; accepted entries read through a media item are `IDENTIFIED`.
-`INTERRUPTED` means an unfinished attempt's write deadline expired or its scan/authorization
-was superseded, not a claim that a pod is alive or dead. Unsupported works are unresolved
-with an explanatory reason. Failures have a safe fixed explanation; detailed sanitized
-failure diagnostics remain in Temporal history and correlated logs. Provider error bodies
-never enter this read model. Outcomes are private and re-evaluated on a later sync.
+does not guarantee that every entry was identified. Unsupported or ambiguous works remain
+unresolved with an explanatory reason. Exhausted failures have a safe fixed explanation;
+sanitized diagnostics remain in Temporal history and correlated logs. Provider error bodies
+never enter the processing read model. These private outcomes are re-evaluated on a later
+sync. The current public API exposes accepted media and copies, not an unlinked-entry endpoint.
 
 The canonical media response exposes `backdropUrl`, matching `media.backdrop_url`;
 poster artwork is a different concept. Neither the old schema column names nor old

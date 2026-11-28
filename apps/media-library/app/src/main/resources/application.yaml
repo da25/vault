@@ -96,7 +96,10 @@ server:
   address: 127.0.0.1
   # Only the same-origin reverse proxy (Next.js locally, the load balancer in production) reaches
   # this loopback listener; honor its X-Forwarded-* headers for OAuth2 redirect URIs.
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        strategy: framework
   servlet:
     session:
       cookie:
@@ -169,12 +172,19 @@ app:
 
 # Boot provides structured JSON directly; Micrometer/OpenTelemetry adds traceId/spanId automatically.
 management:
+  logging:
+    export:
+      otlp:
+        enabled: false # Keep private logs local; no log collector is configured.
+  otlp:
+    metrics:
+      export:
+        enabled: false # Keep the starter's metrics exporter dormant without a collector.
   tracing:
     sampling:
       probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
-  otlp:
-    tracing:
-      export:
+    export:
+      otlp:
         enabled: ${OTEL_EXPORTER_ENABLED:false}
 
 logging:

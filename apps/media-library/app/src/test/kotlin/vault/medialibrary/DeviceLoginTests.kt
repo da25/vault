@@ -1,12 +1,7 @@
 package vault.medialibrary
 
-import com.google.crypto.tink.InsecureSecretKeyAccess
-import com.google.crypto.tink.KeysetHandle
-import com.google.crypto.tink.TinkJsonProtoKeysetFormat
-import com.google.crypto.tink.aead.PredefinedAeadParameters
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -19,9 +14,6 @@ import vault.medialibrary.authorization.DeviceAuthorizationState
 import vault.medialibrary.authorization.DeviceAuthorizationState.Approved
 import vault.medialibrary.authorization.DeviceAuthorizationState.Authorized
 import vault.medialibrary.authorization.DeviceAuthorizationState.AwaitingApproval
-import vault.medialibrary.credentials.CredentialCodec
-import vault.medialibrary.credentials.CredentialSettings
-import vault.medialibrary.credentials.CryptoConfiguration
 import vault.medialibrary.provider.realdebrid.DeviceCredentials
 import vault.medialibrary.provider.realdebrid.RealDebridCredentials
 import vault.medialibrary.provider.realdebrid.RealDebridTokens
