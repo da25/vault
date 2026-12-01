@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import { GoogleLogo } from "./BrandLogos";
 
 export function SignInGate({
   href = "/oauth2/authorization/google",
@@ -14,8 +15,13 @@ export function SignInGate({
       <div className="vault-gate-glow" aria-hidden="true" />
       <div className="vault-gate-card">
         <h1 className="vault-gate-title">Vault</h1>
-        <a className="sym-play-primary vault-gate-cta" href={href}>
-          <span>Continue with Google</span>
+        <a
+          className="sym-play-primary vault-gate-cta"
+          href={href}
+          aria-label="Sign in with Google"
+          title="Sign in with Google"
+        >
+          <GoogleLogo size={16} />
           <ArrowRight size={13} aria-hidden="true" />
         </a>
         {error && (

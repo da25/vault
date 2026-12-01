@@ -22,33 +22,303 @@ import {
 } from "lucide-react";
 import { isPlayerId, PLAYER_OPTIONS, type PlayerId } from "../lib/preferences";
 import { feedback, warmFeedback } from "../lib/feedback";
+import type { Provider } from "../lib/queries";
+import { ProviderLogo } from "./BrandLogos";
 
 export type SyncPhase = "idle" | "syncing" | "ready";
 
 export interface ConnectedAccount {
   id: string;
+  provider: Provider["id"];
   providerLabel: string;
-  badge: string;
+  logoUrl?: string;
   accountName: string;
+  status: "ACTIVE" | "REAUTHORIZATION_REQUIRED";
+  lastSyncedAt?: string | null;
 }
 
-/** Single 3-state wordless sync button on the top bar: idle (sync) -> syncing (hover to cancel) -> ready (solid white refresh). */
+function formatLastSynced(iso?: string | null): string {
+  if (!iso) return "Never";
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return "Just now";
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+/** Multi-select connection filter popover positioned next to the sort dropdown. */
+export function ConnectionFilterControl({
+  accounts,
+  selectedIds,
+  sound,
+  onChange,
+}: {
+  accounts: ConnectedAccount[];
+  selectedIds: string[];
+  sound: boolean;
+  onChange: (nextIds: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const allSelected = selectedIds.length === 0;
+
+  const toggle = (id: string) => {
+    feedback(sound, "open");
+    if (allSelected) {
+      onChange([id]);
+      return;
+    }
+    const next = selectedIds.includes(id)
+      ? selectedIds.filter((x) => x !== id)
+      : [...selectedIds, id];
+    onChange(next.length === 0 || next.length === accounts.length ? [] : next);
+  };
+
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        feedback(sound, next ? "open" : "close");
+        setOpen(next);
+      }}
+    >
+      <Popover.Trigger
+        className="vault-select-trigger"
+        aria-label="Filter library by connection"
+        title="Filter by connection"
+      >
+        <span>{allSelected ? "All" : `${selectedIds.length}/${accounts.length}`}</span>
+        <ChevronDown size={13} className="vault-select-icon" aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner align="start" sideOffset={6} className="vault-menu-positioner">
+          <Popover.Popup className="vault-sheet-popup">
+            <button
+              type="button"
+              className="vault-menu-row"
+              aria-pressed={allSelected}
+              onClick={() => {
+                feedback(sound, "open");
+                onChange([]);
+              }}
+            >
+              <span className="vault-menu-row-main">
+                <span>All connections</span>
+              </span>
+              {allSelected && <Check size={13} aria-hidden="true" />}
+            </button>
+            <div className="vault-menu-sep" role="separator" />
+            {accounts.map((acc) => {
+              const checked = !allSelected && selectedIds.includes(acc.id);
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  className="vault-menu-row"
+                  aria-pressed={checked}
+                  onClick={() => toggle(acc.id)}
+                >
+                  <span className="vault-menu-row-main min-w-0">
+                    <ProviderLogo logoUrl={acc.logoUrl} label={acc.providerLabel} size={14} />
+                    <span className="truncate">{acc.accountName}</span>
+                  </span>
+                  {checked && <Check size={13} className="shrink-0" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** 3-state wordless sync button: 1-click when single account or ready; multi-select popover when multiple accounts are linked. */
 export function TopBarSyncControl({
   syncPhase,
   sound,
+  accounts,
+  runningConnectionIds,
   onSyncTrigger,
   onSyncStop,
   onPullNew,
+  onReconnectAccount,
 }: {
   syncPhase: SyncPhase;
   sound: boolean;
-  onSyncTrigger: () => void;
-  onSyncStop: () => void;
+  accounts: ConnectedAccount[];
+  runningConnectionIds: string[];
+  onSyncTrigger: (connectionIds: string[]) => void;
+  onSyncStop: (connectionId?: string) => void;
   onPullNew: () => void;
+  onReconnectAccount: (id: string) => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const activeAccounts = accounts.filter((a) => a.status === "ACTIVE");
+  const [pickedIds, setPickedIds] = useState<string[]>(() => activeAccounts.map((a) => a.id));
   const isReady = syncPhase === "ready";
   const isSyncing = syncPhase === "syncing";
+  const useMultiSelect = !isReady && accounts.length > 0;
+
+  const effectivePicked = pickedIds.filter((id) => activeAccounts.some((a) => a.id === id));
+
+  const buttonContent = (
+    <AnimatePresence mode="wait" initial={false}>
+      {isReady ? (
+        <motion.span
+          key="ready"
+          initial={{ opacity: 0, y: -3 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 3 }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
+          className="grid place-items-center"
+        >
+          <ArrowDownToLine size={14} aria-hidden="true" />
+        </motion.span>
+      ) : isSyncing ? (
+        <motion.span
+          key={hovered ? "stop" : "spin"}
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.85 }}
+          transition={{ duration: 0.12, ease: "easeOut" }}
+          className="grid place-items-center"
+        >
+          {hovered ? (
+            <Square size={10} fill="currentColor" aria-hidden="true" />
+          ) : (
+            <LoaderCircle size={14} className="motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
+          )}
+        </motion.span>
+      ) : (
+        <motion.span
+          key="idle"
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.85 }}
+          transition={{ duration: 0.12, ease: "easeOut" }}
+          className="grid place-items-center"
+        >
+          <RefreshCw size={13} aria-hidden="true" />
+        </motion.span>
+      )}
+    </AnimatePresence>
+  );
+
+  if (useMultiSelect) {
+    return (
+      <Popover.Root
+        open={popoverOpen}
+        onOpenChange={(next) => {
+          feedback(sound, next ? "open" : "close");
+          if (next) {
+            setPickedIds(activeAccounts.map((a) => a.id));
+          }
+          setPopoverOpen(next);
+        }}
+      >
+        <Popover.Trigger
+          className="dock-icon-btn vault-sync-btn"
+          data-phase={syncPhase}
+          aria-label="Choose connections to sync"
+          title="Sync connections"
+        >
+          {buttonContent}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner align="end" sideOffset={6} className="vault-menu-positioner">
+            <Popover.Popup className="vault-sheet-popup">
+              <span className="vault-menu-label">Sync connections</span>
+              {accounts.map((acc) => {
+                const stale = acc.status === "REAUTHORIZATION_REQUIRED";
+                const running = runningConnectionIds.includes(acc.id);
+                const checked = !stale && effectivePicked.includes(acc.id);
+                return (
+                  <div key={acc.id} className="vault-account-row">
+                    <button
+                      type="button"
+                      className="vault-menu-row flex-1"
+                      disabled={stale}
+                      aria-pressed={checked}
+                      onClick={() => {
+                        feedback(sound, "open");
+                        setPickedIds((prev) =>
+                          prev.includes(acc.id) ? prev.filter((id) => id !== acc.id) : [...prev, acc.id],
+                        );
+                      }}
+                    >
+                      <span className="vault-menu-row-main min-w-0">
+                        <ProviderLogo logoUrl={acc.logoUrl} label={acc.providerLabel} size={14} />
+                        <span className="truncate">{acc.accountName}</span>
+                        {stale ? (
+                          <span className="vault-attention-dot" title="Reconnection required" />
+                        ) : running ? (
+                          <LoaderCircle
+                            size={11}
+                            className="shrink-0 text-white/60 motion-safe:animate-spin [animation-duration:1.8s]"
+                            aria-label="Syncing"
+                          />
+                        ) : (
+                          <span className="text-[10.5px] text-white/40">{formatLastSynced(acc.lastSyncedAt)}</span>
+                        )}
+                      </span>
+                      {checked && <Check size={13} className="shrink-0" aria-hidden="true" />}
+                    </button>
+                    {running && (
+                      <button
+                        type="button"
+                        className="vault-account-unlink"
+                        aria-label={`Cancel sync for ${acc.accountName}`}
+                        title={`Cancel sync for ${acc.accountName}`}
+                        onClick={() => {
+                          feedback(sound, "close");
+                          onSyncStop(acc.id);
+                        }}
+                      >
+                        <Square size={10} fill="currentColor" aria-hidden="true" />
+                      </button>
+                    )}
+                    {stale && (
+                      <button
+                        type="button"
+                        className="vault-account-unlink"
+                        aria-label={`Reconnect ${acc.accountName}`}
+                        title={`Reconnect ${acc.accountName}`}
+                        onClick={() => {
+                          feedback(sound, "open");
+                          setPopoverOpen(false);
+                          onReconnectAccount(acc.id);
+                        }}
+                      >
+                        <RefreshCw size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="vault-menu-sep" role="separator" />
+              <button
+                type="button"
+                className="sym-play-primary w-full justify-center"
+                disabled={effectivePicked.length === 0}
+                onClick={() => {
+                  feedback(sound, "open");
+                  setPopoverOpen(false);
+                  onSyncTrigger(effectivePicked);
+                }}
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                <span>Sync {effectivePicked.length}</span>
+              </button>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+  }
 
   return (
     <motion.button
@@ -81,50 +351,12 @@ export function TopBarSyncControl({
           onSyncStop();
         } else {
           feedback(sound, "open");
-          onSyncTrigger();
+          const ids = activeAccounts.length > 0 ? activeAccounts.map((a) => a.id) : accounts.map((a) => a.id);
+          onSyncTrigger(ids);
         }
       }}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {isReady ? (
-          <motion.span
-            key="ready"
-            initial={{ opacity: 0, y: -3 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 3 }}
-            transition={{ duration: 0.16, ease: "easeOut" }}
-            className="grid place-items-center"
-          >
-            <ArrowDownToLine size={14} aria-hidden="true" />
-          </motion.span>
-        ) : isSyncing ? (
-          <motion.span
-            key={hovered ? "stop" : "spin"}
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.12, ease: "easeOut" }}
-            className="grid place-items-center"
-          >
-            {hovered ? (
-              <Square size={10} fill="currentColor" aria-hidden="true" />
-            ) : (
-              <LoaderCircle size={14} className="motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
-            )}
-          </motion.span>
-        ) : (
-          <motion.span
-            key="idle"
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.12, ease: "easeOut" }}
-            className="grid place-items-center"
-          >
-            <RefreshCw size={13} aria-hidden="true" />
-          </motion.span>
-        )}
-      </AnimatePresence>
+      {buttonContent}
     </motion.button>
   );
 }
@@ -137,6 +369,7 @@ export function DockRightControls({
   sound,
   onSoundToggle,
   accounts,
+  onReconnectAccount,
   onRequestDisconnect,
   onAddAccount,
   onSignOut,
@@ -147,6 +380,7 @@ export function DockRightControls({
   sound: boolean;
   onSoundToggle: () => void;
   accounts: ConnectedAccount[];
+  onReconnectAccount: (id: string) => void;
   onRequestDisconnect: (account: ConnectedAccount) => void;
   onAddAccount: () => void;
   onSignOut: () => void;
@@ -154,6 +388,7 @@ export function DockRightControls({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [accountsExpanded, setAccountsExpanded] = useState(false);
   const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "IINA";
+  const needsAttention = accounts.some((a) => a.status === "REAUTHORIZATION_REQUIRED");
 
   return (
     <Popover.Root
@@ -164,8 +399,13 @@ export function DockRightControls({
         if (!next) setAccountsExpanded(false);
       }}
     >
-      <Popover.Trigger className="dock-icon-btn" aria-label="Library options" title="Library options">
+      <Popover.Trigger
+        className="dock-icon-btn relative"
+        aria-label={needsAttention ? "Library options — account needs attention" : "Library options"}
+        title={needsAttention ? "Account needs reconnection" : "Library options"}
+      >
         <Ellipsis size={16} aria-hidden="true" />
+        {needsAttention && <span className="vault-attention-dot vault-dock-dot" aria-hidden="true" />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="vault-menu-positioner">
@@ -246,6 +486,7 @@ export function DockRightControls({
                 <span>Accounts</span>
               </span>
               <span className="vault-accounts-meta">
+                {needsAttention && <span className="vault-attention-dot" aria-hidden="true" />}
                 <span className="vault-count-pill">{accounts.length}</span>
                 <ChevronDown
                   size={13}
@@ -267,29 +508,50 @@ export function DockRightControls({
                   className="overflow-hidden"
                 >
                   <div className="vault-accounts-list">
-                    {accounts.map((acc) => (
-                      <div key={acc.id} className="vault-account-row">
-                        <span className="vault-account-info">
-                          <span className="vault-provider-badge">{acc.badge}</span>
-                          <span className="vault-account-name" title={`${acc.providerLabel} · ${acc.accountName}`}>
-                            {acc.accountName}
+                    {accounts.map((acc) => {
+                      const stale = acc.status === "REAUTHORIZATION_REQUIRED";
+                      return (
+                        <div key={acc.id} className="vault-account-row">
+                          <span className="vault-account-info">
+                            <ProviderLogo logoUrl={acc.logoUrl} label={acc.providerLabel} size={15} />
+                            <span className="vault-account-name" title={`${acc.providerLabel} · ${acc.accountName}`}>
+                              {acc.accountName}
+                            </span>
+                            {stale && <span className="vault-attention-dot" title="Reconnection required" />}
                           </span>
-                        </span>
-                        <button
-                          type="button"
-                          className="vault-account-unlink"
-                          aria-label={`Disconnect ${acc.accountName}`}
-                          title={`Disconnect ${acc.accountName}`}
-                          onClick={() => {
-                            feedback(sound, "close");
-                            setPopoverOpen(false);
-                            onRequestDisconnect(acc);
-                          }}
-                        >
-                          <Unlink size={12} aria-hidden="true" />
-                        </button>
-                      </div>
-                    ))}
+                          <span className="vault-account-actions">
+                            {stale && (
+                              <button
+                                type="button"
+                                className="vault-account-unlink"
+                                aria-label={`Reconnect ${acc.accountName}`}
+                                title={`Reconnect ${acc.accountName}`}
+                                onClick={() => {
+                                  feedback(sound, "open");
+                                  setPopoverOpen(false);
+                                  onReconnectAccount(acc.id);
+                                }}
+                              >
+                                <RefreshCw size={12} aria-hidden="true" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="vault-account-unlink"
+                              aria-label={`Disconnect ${acc.accountName}`}
+                              title={`Disconnect ${acc.accountName}`}
+                              onClick={() => {
+                                feedback(sound, "close");
+                                setPopoverOpen(false);
+                                onRequestDisconnect(acc);
+                              }}
+                            >
+                              <Unlink size={12} aria-hidden="true" />
+                            </button>
+                          </span>
+                        </div>
+                      );
+                    })}
 
                     <button
                       type="button"

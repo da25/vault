@@ -26,7 +26,6 @@ import vault.medialibrary.sync.ActivityBoundaryInterceptor
 import vault.medialibrary.sync.ConnectionScanWorkflow
 import vault.medialibrary.sync.ConnectionScanWorkflowImpl
 import vault.medialibrary.sync.InventoryActivities
-import vault.medialibrary.sync.InventoryOperations
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -73,7 +72,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         Browser().login()
         val lost = AtomicBoolean()
         val operations =
-            object : InventoryOperations by activities {
+            object : InventoryActivities by activities {
                 override fun scan(scope: ScanScope): Long {
                     val removed = activities.scan(scope)
                     if (lost.compareAndSet(
@@ -130,7 +129,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         val starts = CopyOnWriteArrayList<Long>()
         val overallDeadline = AtomicReference<Instant>()
         val operations =
-            object : InventoryOperations by activities {
+            object : InventoryActivities by activities {
                 override fun scan(scope: ScanScope): Long {
                     starts.add(
                         Activity
@@ -182,7 +181,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         Browser().login()
         val entered = CountDownLatch(1)
         val operations =
-            object : InventoryOperations by activities {
+            object : InventoryActivities by activities {
                 override fun scan(scope: ScanScope): Long {
                     entered.countDown()
                     while (true) {
@@ -216,7 +215,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             val saved = CountDownLatch(1)
             val release = CountDownLatch(1)
             val operations =
-                object : InventoryOperations by activities {
+                object : InventoryActivities by activities {
                     override fun scan(scope: ScanScope): Long {
                         activities.scan(scope)
                         saved.countDown()

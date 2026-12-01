@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { Maximize2, Minimize2, Play, X } from "lucide-react";
-import { api, unwrap } from "@/lib/client";
+import { Maximize2, Minimize2, X } from "lucide-react";
+import { api, unwrap, VaultError } from "@/lib/client";
 import { feedback } from "../lib/feedback";
 import { formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
-import { mediaEntriesQuery, type Media } from "../lib/queries";
+import { mediaEntriesQuery, queryKeys, type Media } from "../lib/queries";
+import type { ConnectedAccount } from "./VaultDock";
+import { ProviderLogo } from "./BrandLogos";
 import { CinemaArtwork } from "./CinemaArtwork";
 import { PillScroller } from "./PillScroller";
 import { TrailerPlayer } from "./TrailerPlayer";
@@ -42,6 +44,8 @@ function sameBox(a: StageBox | null, b: StageBox): boolean {
 /** Shelf-anchored, native compositor-sticky 16:9 trailer stage with auto-hide chrome and fullscreen. */
 export function TrailerStage({
   media,
+  accounts,
+  connectionIds,
   player,
   sound,
   shelfRef,
@@ -50,6 +54,8 @@ export function TrailerStage({
   onClose,
 }: {
   media: Media;
+  accounts: ConnectedAccount[];
+  connectionIds: string[];
   player: PlayerId;
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
@@ -57,6 +63,7 @@ export function TrailerStage({
   trailerPositions: React.RefObject<Map<string, number>>;
   onClose: () => void;
 }) {
+  const client = useQueryClient();
   const shellRef = useRef<HTMLDivElement>(null);
   const quietTimer = useRef<number | null>(null);
   const lastWakeRef = useRef(0);
@@ -65,12 +72,17 @@ export function TrailerStage({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quiet, setQuiet] = useState(false);
 
-  const entries = useQuery(mediaEntriesQuery(media.id));
+  const entries = useQuery(mediaEntriesQuery(media.id, connectionIds));
   const play = useMutation({
     mutationFn: async (entryId: string) =>
-      unwrap(await api.POST("/api/playback", { body: { entryId } })),
+      unwrap(await api.POST("/api/playbacks", { body: { entryId } })),
     onSuccess: (result) => {
       launchInPlayer(player, result.streamUrl);
+    },
+    onError: (err) => {
+      if (err instanceof VaultError && err.status === 409) {
+        void client.invalidateQueries({ queryKey: queryKeys.connections });
+      }
     },
   });
 
@@ -233,7 +245,7 @@ export function TrailerStage({
             onPointerMove={wakeChrome}
             onPointerEnter={wakeChrome}
             onDoubleClick={(e) => {
-              if (e.target instanceof HTMLElement && e.target.closest("button, a")) return;
+              if (e.target instanceof HTMLElement && e.target.closest("button, a, media-mute-button")) return;
               toggleFullscreen();
             }}
           >
@@ -300,20 +312,25 @@ export function TrailerStage({
                   {list.map((entry, index) => {
                     const size = entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : null;
                     const opening = play.isPending && play.variables === entry.id;
+                    const account = accounts.find((a) => a.id === entry.connectionId);
+                    const accountLabel = account ? account.accountName : undefined;
+                    const tooltip = accountLabel ? `${entry.name} · ${accountLabel}` : entry.name;
                     return (
                       <button
                         key={entry.id}
                         type="button"
                         className="sym-pill"
-                        title={entry.name}
-                        aria-label={`Play ${entry.name}`}
+                        title={tooltip}
+                        aria-label={`Play ${tooltip}`}
                         disabled={play.isPending}
                         onClick={() => {
                           feedback(sound, "play");
                           play.mutate(entry.id);
                         }}
                       >
-                        <Play size={11} fill="currentColor" aria-hidden="true" />
+                        {account && (
+                          <ProviderLogo logoUrl={account.logoUrl} label={account.providerLabel} size={13} />
+                        )}
                         {opening ? (
                           <span>…</span>
                         ) : (

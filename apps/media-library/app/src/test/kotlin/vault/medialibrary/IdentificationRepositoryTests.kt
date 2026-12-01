@@ -11,7 +11,6 @@ import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
 import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.identification.IdentificationRepository
-import vault.medialibrary.identification.IdentificationStatus
 import vault.medialibrary.identification.IdentificationWriteRejected
 import vault.medialibrary.inventory.InventoryRepository
 import vault.medialibrary.inventory.InventoryScanner
@@ -19,7 +18,8 @@ import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.media.MediaRepository
 import vault.medialibrary.media.MediaSort
-import vault.medialibrary.provider.tmdb.MovieMetadata
+import vault.medialibrary.media.MediaType
+import java.net.URI
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertFailsWith
@@ -60,10 +60,10 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
         }
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM entry_identification")).isEqualTo(1)
         assertThat(repository.select(command.scope, null, 100).size).isEqualTo(2)
-        val visible = media.list(localUserId(), "movie", MediaSort.RECENT, "", null, 48).items
-        assertThat(visible.single().backdropUrl).isEqualTo("https://artwork.invalid/backdrop")
+        val visible = media.list(localUserId(), MediaType.movie, MediaSort.RECENT, "", null, 48).items
+        assertThat(visible.single().backdropUrl).isEqualTo(URI.create("https://artwork.invalid/backdrop"))
         assertThat(visible.map { it.title }).isEqualTo(listOf("Synthetic title"))
-        assertThat(media.list(UUID.randomUUID(), "movie", MediaSort.RECENT, "", null, 48).items).isEmpty()
+        assertThat(media.list(UUID.randomUUID(), MediaType.movie, MediaSort.RECENT, "", null, 48).items).isEmpty()
         val mediaId = assertNotNull(visible.single().id)
         assertThat(media.entriesForMedia(localUserId(), mediaId, null, 100).items).hasSize(1)
         assertThat(media.entriesForMedia(UUID.randomUUID(), mediaId, null, 100).items).isEmpty()
@@ -79,7 +79,7 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
         val publicMedia = json.readTree(mediaResponse.response.contentAsString)["items"].single()
         assertThat(publicMedia["backdropUrl"].asString()).isEqualTo("https://artwork.invalid/backdrop")
         assertThat(publicMedia.has("artworkUrl")).isFalse()
-        assertThat(media.list(localUserId(), "movie", MediaSort.TITLE, "%", null, 48).items).isEmpty()
+        assertThat(media.list(localUserId(), MediaType.movie, MediaSort.TITLE, "%", null, 48).items).isEmpty()
     }
 
     @Test

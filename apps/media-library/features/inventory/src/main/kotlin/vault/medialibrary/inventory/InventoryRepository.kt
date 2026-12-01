@@ -7,15 +7,18 @@ import org.jooq.impl.DSL.field
 import org.jooq.impl.DSL.row
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import vault.medialibrary.DebridInventoryEntry
 import vault.medialibrary.connection.ConnectionNotFound
+import vault.medialibrary.connection.ConnectionReauthorizationRequired
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.DebridConnectionRecord
 import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
 import vault.medialibrary.jooq.tables.references.DEBRID_ENTRY
 import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
 import vault.medialibrary.persistence.databaseNow
-import vault.medialibrary.provider.DebridInventoryEntry
 import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.ZoneOffset.UTC
 import java.util.UUID
 
@@ -38,6 +41,39 @@ class InventoryRepository(private val dsl: DSLContext) {
                         .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
                 ).orderBy(DEBRID_CONNECTION.ID)
                 .fetch()
+        return connections.map { connection ->
+            ScanRequest(
+                userId = userId,
+                connectionId = requireNotNull(connection[SERVICE_CONNECTION.ID]),
+                authorizationGeneration = requireNotNull(connection[SERVICE_CONNECTION.AUTHORIZATION_GENERATION]),
+                policy = policy,
+            )
+        }
+    }
+
+    fun scanRequests(userId: UUID, connectionIds: Set<UUID>, policy: ScanPolicy): List<ScanRequest> {
+        val connections =
+            dsl
+                .select(
+                    SERVICE_CONNECTION.ID,
+                    SERVICE_CONNECTION.AUTHORIZATION_GENERATION,
+                    SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED,
+                ).from(SERVICE_CONNECTION)
+                .join(DEBRID_CONNECTION)
+                .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
+                .where(
+                    SERVICE_CONNECTION.ID
+                        .`in`(connectionIds)
+                        .and(SERVICE_CONNECTION.USER_ID.eq(userId))
+                        .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
+                ).orderBy(DEBRID_CONNECTION.ID)
+                .fetch()
+        if (connections.size != connectionIds.size) {
+            throw ConnectionNotFound()
+        }
+        if (connections.any { it[SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED] == true }) {
+            throw ConnectionReauthorizationRequired()
+        }
         return connections.map { connection ->
             ScanRequest(
                 userId = userId,
@@ -131,6 +167,7 @@ class InventoryRepository(private val dsl: DSLContext) {
                     DEBRID_ENTRY.ADDED_AT,
                     DEBRID_ENTRY.COMPLETED_AT,
                     DEBRID_ENTRY.LAST_SEEN_SCAN_ID,
+                    DEBRID_ENTRY.LAST_SEEN_EPOCH,
                 ).valuesOfRows(
                     entries.map {
                         row(
@@ -143,11 +180,13 @@ class InventoryRepository(private val dsl: DSLContext) {
                             it.addedAt.atOffset(UTC),
                             it.completedAt?.atOffset(UTC),
                             attempt.id,
+                            attempt.scope.epoch,
                         )
                     },
                 ).onConflict(DEBRID_ENTRY.CONNECTION_ID, DEBRID_ENTRY.SOURCE_ID)
                 .doUpdate()
                 .set(DEBRID_ENTRY.LAST_SEEN_SCAN_ID, excluded(DEBRID_ENTRY.LAST_SEEN_SCAN_ID))
+                .set(DEBRID_ENTRY.LAST_SEEN_EPOCH, excluded(DEBRID_ENTRY.LAST_SEEN_EPOCH))
                 .where(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id))
                 .returning(DEBRID_ENTRY.ID)
                 .fetch()
@@ -164,19 +203,53 @@ class InventoryRepository(private val dsl: DSLContext) {
             return 0L
         }
         writable(attempt, connection)
+        // Clean up any partial-attempt orphans written earlier in this same epoch by a failed attempt.
+        dsl
+            .deleteFrom(DEBRID_ENTRY)
+            .where(
+                DEBRID_ENTRY.CONNECTION_ID
+                    .eq(attempt.scope.request.connectionId)
+                    .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.eq(attempt.scope.epoch))
+                    .and(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id)),
+            ).execute()
         val removed =
             dsl
-                .deleteFrom(DEBRID_ENTRY)
+                .selectCount()
+                .from(DEBRID_ENTRY)
                 .where(
                     DEBRID_ENTRY.CONNECTION_ID
                         .eq(attempt.scope.request.connectionId)
-                        .and(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id)),
-                ).execute()
-                .toLong()
+                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(connection.completedEpoch!!))
+                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.lt(attempt.scope.epoch)),
+                ).fetchOne(0, Long::class.java) ?: 0L
+        connection.completedEpoch = attempt.scope.epoch
         connection.scanCompleted = true
         connection.scanOpen = false
+        connection.lastSyncedAt = OffsetDateTime.ofInstant(dsl.databaseNow(), ZoneOffset.UTC)
         connection.store()
         return removed
+    }
+
+    @Transactional
+    fun purgeStaleEntries(batchSize: Int = 500): Int {
+        require(batchSize > 0)
+        val staleIds =
+            dsl
+                .select(DEBRID_ENTRY.ID)
+                .from(DEBRID_ENTRY)
+                .join(DEBRID_CONNECTION)
+                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                .where(DEBRID_ENTRY.LAST_SEEN_EPOCH.lt(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                .limit(batchSize)
+                .fetch(DEBRID_ENTRY.ID)
+                .filterNotNull()
+        if (staleIds.isEmpty()) {
+            return 0
+        }
+        return dsl
+            .deleteFrom(DEBRID_ENTRY)
+            .where(DEBRID_ENTRY.ID.`in`(staleIds))
+            .execute()
     }
 
     @Transactional

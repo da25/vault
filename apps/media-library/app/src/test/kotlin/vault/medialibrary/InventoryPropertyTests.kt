@@ -14,7 +14,6 @@ import vault.medialibrary.inventory.InventoryRepository
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.inventory.StaleInventoryScan
-import vault.medialibrary.provider.DebridInventoryEntry
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID

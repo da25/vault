@@ -3,8 +3,8 @@ package vault.medialibrary.identification
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import tools.jackson.databind.json.JsonMapper
+import vault.medialibrary.MediaCatalog
 import vault.medialibrary.connection.SourceDetailsReader
-import vault.medialibrary.provider.tmdb.MediaCatalog
 import java.time.Instant
 
 private val logger = KotlinLogging.logger {}
@@ -34,14 +34,7 @@ class EntryIdentifier internal constructor(
         val request = entry.command.scope.request
         val tools =
             toolFactory.create(
-                source = {
-                    sourceDetails.readDetails(
-                        userId = request.userId,
-                        connectionId = request.connectionId,
-                        authorizationGeneration = request.authorizationGeneration,
-                        sourceId = entry.sourceId,
-                    )
-                },
+                source = { sourceDetails.readDetails(request.connection, entry.sourceId) },
                 checkpoint = checkpoint,
             )
         chat.run(entry, tools)

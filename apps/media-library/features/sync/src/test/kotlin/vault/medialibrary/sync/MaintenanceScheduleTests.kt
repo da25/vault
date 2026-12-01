@@ -45,11 +45,13 @@ internal class MaintenanceScheduleTests {
     ) {
         val calls = AtomicInteger()
         worker.registerActivitiesImplementations(
-            object : MaintenanceOperations {
+            object : MaintenanceActivities {
                 override fun purgeExpiredAuthorizations(): Int {
                     calls.incrementAndGet()
                     return 3
                 }
+
+                override fun purgeStaleEntries(batchSize: Int): Int = 0
             },
         )
         environment.start()
@@ -84,13 +86,19 @@ internal class MaintenanceScheduleTests {
                 any<ScheduleOptions>(),
             )
         } returns mockk<ScheduleHandle>()
+        every {
+            scheduleClient.createSchedule(
+                STALE_ENTRIES_SCHEDULE_ID,
+                any<Schedule>(),
+                any<ScheduleOptions>(),
+            )
+        } returns mockk<ScheduleHandle>()
 
         val registrar =
             MaintenanceScheduleRegistrar(
                 scheduleClient = scheduleClient,
                 settings = SyncSettings(
                     taskQueue = "inventory",
-                    connectionConcurrency = 4,
                     cleanupInterval = Duration.ofMinutes(5),
                 ),
             )
@@ -119,6 +127,13 @@ internal class MaintenanceScheduleTests {
                 any(),
             )
         } throws ScheduleAlreadyRunningException(RuntimeException("already exists"))
+        every {
+            scheduleClient.createSchedule(
+                STALE_ENTRIES_SCHEDULE_ID,
+                any(),
+                any(),
+            )
+        } returns mockk<ScheduleHandle>()
         every { scheduleClient.getHandle(EXPIRED_AUTHORIZATIONS_SCHEDULE_ID) } returns handle
         every { handle.update(capture(updater)) } returns Unit
 
@@ -127,7 +142,6 @@ internal class MaintenanceScheduleTests {
                 scheduleClient = scheduleClient,
                 settings = SyncSettings(
                     taskQueue = "inventory",
-                    connectionConcurrency = 4,
                     cleanupInterval = Duration.ofMinutes(10),
                 ),
             )

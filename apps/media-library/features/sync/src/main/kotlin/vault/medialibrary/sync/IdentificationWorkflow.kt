@@ -2,9 +2,6 @@ package vault.medialibrary.sync
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import io.temporal.activity.ActivityCancellationType
-import io.temporal.activity.ActivityOptions
-import io.temporal.common.RetryOptions
 import io.temporal.failure.ActivityFailure
 import io.temporal.failure.CanceledFailure
 import io.temporal.workflow.Async
@@ -15,9 +12,7 @@ import io.temporal.workflow.WorkflowMethod
 import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationSummary
 import vault.medialibrary.inventory.ScanScope
-import java.time.Duration
 import java.util.UUID
 
 data class IdentificationBatch
@@ -30,13 +25,13 @@ constructor(
     @param:JsonProperty("after")
     val after: UUID? = null,
     @param:JsonProperty("summary")
-    val summary: IdentificationSummary = IdentificationSummary(),
+    val summary: SyncResult = SyncResult(),
 )
 
 @WorkflowInterface
 interface IdentificationWorkflow {
     @WorkflowMethod
-    fun identify(batch: IdentificationBatch): IdentificationSummary
+    fun identify(batch: IdentificationBatch): SyncResult
 }
 
 private data class InFlightIdentification(
@@ -45,52 +40,33 @@ private data class InFlightIdentification(
 )
 
 private sealed interface Settlement {
-    val summary: IdentificationSummary
+    val summary: SyncResult
 
-    data class Recorded(override val summary: IdentificationSummary) : Settlement
+    data class Recorded(override val summary: SyncResult) : Settlement
 
     data class Canceled(
-        override val summary: IdentificationSummary,
+        override val summary: SyncResult,
         val failure: CanceledFailure,
     ) : Settlement
 }
 
 class IdentificationWorkflowImpl : IdentificationWorkflow {
-    override fun identify(batch: IdentificationBatch): IdentificationSummary {
+    override fun identify(batch: IdentificationBatch): SyncResult {
         val policy = batch.policy
         val selection =
             Workflow.newActivityStub(
-                IdentificationOperations::class.java,
-                ActivityOptions
-                    .newBuilder()
-                    .setStartToCloseTimeout(Duration.ofSeconds(30))
-                    .setRetryOptions(
-                        RetryOptions
-                            .newBuilder()
-                            .setMaximumAttempts(5)
-                            .build(),
-                    ).build(),
+                IdentificationActivities::class.java,
+                IDENTIFICATION_SELECTION_ACTIVITY_OPTIONS,
             )
         val operations =
             Workflow.newActivityStub(
-                IdentificationOperations::class.java,
-                ActivityOptions
-                    .newBuilder()
-                    .setStartToCloseTimeout(policy.attemptTimeout)
-                    .setScheduleToCloseTimeout(policy.totalTimeout)
-                    .setHeartbeatTimeout(policy.heartbeatTimeout)
-                    .setCancellationType(ActivityCancellationType.WAIT_CANCELLATION_COMPLETED)
-                    .setRetryOptions(
-                        RetryOptions
-                            .newBuilder()
-                            .setMaximumAttempts(policy.maxAttempts)
-                            .build(),
-                    ).build(),
+                IdentificationActivities::class.java,
+                identificationActivityOptions(policy),
             )
         var after = batch.after
         var summary = batch.summary
         while (true) {
-            val entries = selection.select(batch.scope, after, policy.batchSize)
+            val entries = selection.select(batch.scope, after, policy.batchSize, policy.identificationVersion)
             if (entries.isEmpty()) {
                 return summary
             }
@@ -107,10 +83,10 @@ class IdentificationWorkflowImpl : IdentificationWorkflow {
     private fun processBatch(
         entries: List<UUID>,
         batch: IdentificationBatch,
-        operations: IdentificationOperations,
-        selection: IdentificationOperations,
-        initialSummary: IdentificationSummary,
-    ): IdentificationSummary {
+        operations: IdentificationActivities,
+        selection: IdentificationActivities,
+        initialSummary: SyncResult,
+    ): SyncResult {
         val remaining = ArrayDeque(entries)
         val inFlight = mutableListOf<InFlightIdentification>()
         var summary = initialSummary
@@ -166,8 +142,8 @@ class IdentificationWorkflowImpl : IdentificationWorkflow {
     private fun settle(
         task: InFlightIdentification,
         batch: IdentificationBatch,
-        selection: IdentificationOperations,
-        summary: IdentificationSummary,
+        selection: IdentificationActivities,
+        summary: SyncResult,
     ): Settlement = try {
         Settlement.Recorded(summary.record(task.result.get()))
     } catch (failure: ActivityFailure) {

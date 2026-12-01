@@ -7,9 +7,7 @@ plugins {
 
 dependencies {
     implementation(project(":platform:common"))
-    implementation(project(":platform:crypto"))
     implementation(project(":platform:persistence"))
-    implementation(project(":connectors:http"))
     implementation(project(":connectors:real-debrid"))
     implementation(project(":connectors:tmdb"))
     implementation(project(":features:identity"))

@@ -97,7 +97,7 @@ internal class ScanCleanupTests {
         val failuresBeforeClose: Int = Int.MAX_VALUE,
         val failScan: Boolean = false,
         val blockScan: Boolean = false,
-    ) : InventoryOperations {
+    ) : InventoryActivities {
         val closes = AtomicInteger()
         val entered = CountDownLatch(1)
 

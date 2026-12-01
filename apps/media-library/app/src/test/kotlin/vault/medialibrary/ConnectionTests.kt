@@ -2,22 +2,61 @@ package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.web.client.RestClientException
 import tools.jackson.databind.JsonNode
 import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
+import vault.medialibrary.connection.ServiceProviderSchemaVerifier
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
-import vault.medialibrary.provider.realdebrid.RealDebridCredentials
-import vault.medialibrary.provider.realdebrid.RealDebridFailure
+import vault.medialibrary.realdebrid.RealDebridCredentials
+import vault.medialibrary.realdebrid.RealDebridFailure
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.test.assertFailsWith
 
 internal class ConnectionTests : ApplicationIntegrationTest() {
+    @Autowired
+    private lateinit var providerSchemaVerifier: ServiceProviderSchemaVerifier
+
+    @Test
+    fun `service provider database enum matches Kotlin ServiceProvider entries`() {
+        providerSchemaVerifier.verify()
+    }
+
+    @Test
+    fun `adversarial API inputs are rejected at the controller boundary`() {
+        val browser = Browser()
+        assertThat(browser.login(42)).hasStatus(200)
+
+        assertThat(
+            browser.request(
+                post("/api/connection-authorizations")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"provider":"unknown_provider"}"""),
+            ),
+        ).hasStatus(400)
+
+        assertThat(
+            browser.request(
+                post("/api/syncs")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"connectionIds":[]}"""),
+            ),
+        ).hasStatus(400)
+
+        assertThat(browser.request(get("/api/media").param("type", "tv"))).hasStatus(400)
+        assertThat(browser.request(get("/api/media").param("limit", "0"))).hasStatus(400)
+        assertThat(browser.request(get("/api/media").param("limit", "101"))).hasStatus(400)
+        assertThat(browser.request(get("/api/connections/not-a-uuid"))).hasStatus(400)
+    }
+
     @Test
     fun `connection summaries are scoped to the signed-in user and never include credentials`() {
         val first = Browser()
@@ -32,8 +71,25 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
             assertThat(
                 json.readTree(result.response.contentAsString),
             ).isEqualTo(
-                json.readTree("""[{"id":"$connectionId","externalAccountId":"$accountId","provider":"real_debrid"}]"""),
+                json.readTree(
+                    """{"items":[{"id":"$connectionId","externalAccountId":"$accountId","provider":"real_debrid","status":"ACTIVE","lastSyncedAt":null}]}""",
+                ),
             )
+            val single = browser.request(get("/api/connections/$connectionId"))
+            assertThat(single).hasStatus(200)
+            assertThat(
+                json.readTree(single.response.contentAsString)["id"].asString(),
+            ).isEqualTo(connectionId.toString())
+            val providers = browser.request(get("/api/providers"))
+            assertThat(providers).hasStatus(200)
+            val firstProvider = json.readTree(providers.response.contentAsString)["items"][0]
+            assertThat(firstProvider["id"].asString()).isEqualTo("real_debrid")
+            val logoUrl = firstProvider["logoUrl"].asString()
+            assertThat(logoUrl).isEqualTo("/api/providers/real_debrid/logo")
+            val logo = browser.request(get(logoUrl))
+            assertThat(logo).hasStatus(200)
+            assertThat(logo.response.contentType).startsWith("image/svg+xml")
+            assertThat(logo.response.contentAsString).contains("<svg")
         }
     }
 
@@ -61,9 +117,9 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         val page = torrents.torrents(userId, id, page = 2, limit = 1)
         assertThat(page.totalCount).isEqualTo(3)
         assertThat(page.entries).hasSize(1)
-        assertThat(page.entries[0].id).isEqualTo("42-torrent-2")
-        assertThat(page.entries[0].filename).isEqualTo("原始 Title 2 (2025)")
-        assertThat(page.entries[0].bytes).isEqualTo(7577983069L)
+        assertThat(page.entries[0].sourceId).isEqualTo("42-torrent-2")
+        assertThat(page.entries[0].name).isEqualTo("原始 Title 2 (2025)")
+        assertThat(page.entries[0].sizeBytes).isEqualTo(7577983069L)
         assertThat(provider.torrentCalls.get()).isEqualTo(1)
         assertThat(provider.refreshCalls.get()).isEqualTo(0)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media")).isEqualTo(0)
@@ -218,7 +274,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
 
     @Test
     fun `saved connection logs never include tokens private titles or upstream bodies`() {
-        withCapturedLogs("vault.medialibrary.connection") { events ->
+        withCapturedLogs("vault.medialibrary.realdebrid") { events ->
             val browser = Browser()
             assertThat(browser.login()).hasStatus(200)
             val userId = browser.user!!.id

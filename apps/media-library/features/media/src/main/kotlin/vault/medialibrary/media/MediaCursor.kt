@@ -8,35 +8,6 @@ import java.time.OffsetDateTime
 import java.util.Base64
 import java.util.UUID
 
-data class CursorPage<T>(
-    val items: List<T>,
-    val nextCursor: String?,
-) {
-    companion object {
-        fun <R, T> fromLimitPlusOne(
-            rows: List<R>,
-            limit: Int,
-            transform: (R) -> T,
-            cursorOf: (R) -> String,
-        ): CursorPage<T> {
-            val hasMore = rows.size > limit
-            val pageRows =
-                if (hasMore) {
-                    rows.subList(0, limit)
-                } else {
-                    rows
-                }
-            val nextCursor =
-                if (hasMore && pageRows.isNotEmpty()) {
-                    cursorOf(pageRows.last())
-                } else {
-                    null
-                }
-            return CursorPage(items = pageRows.map(transform), nextCursor = nextCursor)
-        }
-    }
-}
-
 class InvalidCursorException : DomainException(HttpStatus.BAD_REQUEST, "Invalid pagination cursor")
 
 internal sealed interface MediaCursor {

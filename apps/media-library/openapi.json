@@ -17,10 +17,58 @@
         "required" : [ "email", "id" ],
         "type" : "object"
       },
-      "ConnectionSummary" : {
+      "Completed" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/ConnectionAuthorization"
+        }, {
+          "properties" : {
+            "connectionId" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "connectionId", "expiresAt", "id", "provider", "status" ]
+      },
+      "Connection" : {
         "properties" : {
           "externalAccountId" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lastSyncedAt" : {
+            "format" : "date-time",
             "type" : [ "string", "null" ]
+          },
+          "provider" : {
+            "enum" : [ "real_debrid" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "REAUTHORIZATION_REQUIRED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "externalAccountId", "id", "provider", "status" ],
+        "type" : "object"
+      },
+      "ConnectionAuthorization" : {
+        "discriminator" : {
+          "propertyName" : "status"
+        },
+        "oneOf" : [ {
+          "$ref" : "#/components/schemas/Pending"
+        }, {
+          "$ref" : "#/components/schemas/Completed"
+        } ],
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
           },
           "id" : {
             "format" : "uuid",
@@ -29,9 +77,53 @@
           "provider" : {
             "enum" : [ "real_debrid" ],
             "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "COMPLETED" ],
+            "type" : "string"
           }
         },
-        "required" : [ "id", "provider" ],
+        "required" : [ "expiresAt", "id", "provider", "status" ],
+        "type" : "object"
+      },
+      "CreateConnectionAuthorizationRequest" : {
+        "properties" : {
+          "connectionId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "provider" : {
+            "enum" : [ "real_debrid" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "provider" ],
+        "type" : "object"
+      },
+      "CreatePlaybackRequest" : {
+        "properties" : {
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "entryId" ],
+        "type" : "object"
+      },
+      "CreateSyncRequest" : {
+        "properties" : {
+          "connectionIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 1,
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "connectionIds" ],
         "type" : "object"
       },
       "CsrfToken" : {
@@ -48,11 +140,11 @@
         },
         "type" : "object"
       },
-      "CursorPageEntrySummary" : {
+      "CursorPageMedia" : {
         "properties" : {
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/EntrySummary"
+              "$ref" : "#/components/schemas/Media"
             },
             "type" : "array"
           },
@@ -63,11 +155,11 @@
         "required" : [ "items" ],
         "type" : "object"
       },
-      "CursorPageMediaSummary" : {
+      "CursorPageMediaEntry" : {
         "properties" : {
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/MediaSummary"
+              "$ref" : "#/components/schemas/MediaEntry"
             },
             "type" : "array"
           },
@@ -78,19 +170,30 @@
         "required" : [ "items" ],
         "type" : "object"
       },
-      "DeviceAuthorization" : {
+      "CursorPageSync" : {
         "properties" : {
-          "expiresAt" : {
-            "format" : "date-time",
-            "type" : "string"
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Sync"
+            },
+            "type" : "array"
           },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "interval" : {
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "DeviceCodeFlow" : {
+        "properties" : {
+          "pollIntervalSeconds" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "type" : {
+            "enum" : [ "DEVICE_CODE" ],
+            "type" : "string"
           },
           "userCode" : {
             "type" : "string"
@@ -100,11 +203,83 @@
             "type" : "string"
           }
         },
-        "required" : [ "expiresAt", "id", "interval", "userCode", "verificationUrl" ],
+        "required" : [ "pollIntervalSeconds", "type", "userCode", "verificationUrl" ],
         "type" : "object"
       },
-      "EntrySummary" : {
+      "ItemsConnection" : {
         "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Connection"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ItemsProvider" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Provider"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ItemsSync" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Sync"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "Media" : {
+        "properties" : {
+          "backdropUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "connectionIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "movie" ],
+            "type" : "string"
+          },
+          "youtubeTrailerKey" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "connectionIds", "id", "title", "type" ],
+        "type" : "object"
+      },
+      "MediaEntry" : {
+        "properties" : {
+          "connectionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -120,10 +295,91 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "id", "name", "sizeBytes" ],
+        "required" : [ "connectionId", "id", "name", "sizeBytes" ],
         "type" : "object"
       },
-      "IdentificationSummary" : {
+      "Pending" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/ConnectionAuthorization"
+        }, {
+          "properties" : {
+            "flow" : {
+              "$ref" : "#/components/schemas/DeviceCodeFlow"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "expiresAt", "flow", "id", "provider", "status" ]
+      },
+      "Playback" : {
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "streamUrl" : {
+            "format" : "uri",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "streamUrl" ],
+        "type" : "object"
+      },
+      "Provider" : {
+        "properties" : {
+          "authFlow" : {
+            "enum" : [ "DEVICE_CODE" ],
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "enum" : [ "real_debrid" ],
+            "type" : "string"
+          },
+          "logoUrl" : {
+            "format" : "uri",
+            "type" : "string"
+          }
+        },
+        "required" : [ "authFlow", "displayName", "id", "logoUrl" ],
+        "type" : "object"
+      },
+      "Sync" : {
+        "properties" : {
+          "connectionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "result" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SyncResult"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "RUNNING", "PAUSED", "COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "connectionId", "id", "startedAt", "status" ],
+        "type" : "object"
+      },
+      "SyncResult" : {
         "properties" : {
           "failed" : {
             "format" : "int64",
@@ -148,78 +404,6 @@
         },
         "required" : [ "failed", "identified", "removed", "skipped", "unresolved" ],
         "type" : "object"
-      },
-      "MediaSummary" : {
-        "properties" : {
-          "backdropUrl" : {
-            "type" : [ "string", "null" ]
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "title" : {
-            "type" : "string"
-          },
-          "type" : {
-            "type" : "string"
-          },
-          "youtubeTrailerKey" : {
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "id", "title", "type" ],
-        "type" : "object"
-      },
-      "PlayRequest" : {
-        "properties" : {
-          "entryId" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "entryId" ],
-        "type" : "object"
-      },
-      "PlayResult" : {
-        "properties" : {
-          "streamUrl" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "streamUrl" ],
-        "type" : "object"
-      },
-      "SyncStarted" : {
-        "properties" : {
-          "runId" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "runId" ],
-        "type" : "object"
-      },
-      "SyncStatus" : {
-        "properties" : {
-          "result" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/IdentificationSummary"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "runId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "status" : {
-            "enum" : [ "RUNNING", "PAUSED", "COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "runId", "status" ],
-        "type" : "object"
       }
     }
   },
@@ -231,11 +415,11 @@
   "paths" : {
     "/api/auth/csrf" : {
       "get" : {
-        "operationId" : "csrf",
+        "operationId" : "getCsrfToken",
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CsrfToken"
                 }
@@ -247,36 +431,25 @@
         "tags" : [ "auth-controller" ]
       }
     },
-    "/api/connections" : {
-      "get" : {
-        "operationId" : "list_1",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "items" : {
-                    "$ref" : "#/components/schemas/ConnectionSummary"
-                  },
-                  "type" : "array"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "connection-controller" ]
-      }
-    },
-    "/api/connections/real-debrid/authorizations" : {
+    "/api/connection-authorizations" : {
       "post" : {
-        "operationId" : "start_1",
+        "operationId" : "createConnectionAuthorization",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateConnectionAuthorizationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "201" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DeviceAuthorization"
+                  "$ref" : "#/components/schemas/ConnectionAuthorization"
                 }
               }
             },
@@ -286,9 +459,9 @@
         "tags" : [ "connection-authorization-controller" ]
       }
     },
-    "/api/connections/real-debrid/authorizations/{id}" : {
+    "/api/connection-authorizations/{id}" : {
       "delete" : {
-        "operationId" : "cancel_1",
+        "operationId" : "cancelConnectionAuthorization",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -304,11 +477,9 @@
           }
         },
         "tags" : [ "connection-authorization-controller" ]
-      }
-    },
-    "/api/connections/real-debrid/authorizations/{id}/complete" : {
-      "post" : {
-        "operationId" : "complete",
+      },
+      "get" : {
+        "operationId" : "getConnectionAuthorization",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -321,15 +492,49 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ConnectionSummary"
+                  "$ref" : "#/components/schemas/ConnectionAuthorization"
                 }
               }
             },
-            "description" : "Connection linked"
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connection-authorization-controller" ]
+      }
+    },
+    "/api/connection-authorizations/{id}/complete" : {
+      "post" : {
+        "operationId" : "completeConnectionAuthorization",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionAuthorization"
+                }
+              }
+            },
+            "description" : "Authorization completed and connection linked"
           },
           "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionAuthorization"
+                }
+              }
+            },
             "description" : "Approval pending; poll again after Retry-After seconds",
             "headers" : {
               "Retry-After" : {
@@ -344,9 +549,27 @@
         "tags" : [ "connection-authorization-controller" ]
       }
     },
+    "/api/connections" : {
+      "get" : {
+        "operationId" : "listConnections",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ItemsConnection"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connection-controller" ]
+      }
+    },
     "/api/connections/{id}" : {
       "delete" : {
-        "operationId" : "disconnect",
+        "operationId" : "deleteConnection",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -362,15 +585,40 @@
           }
         },
         "tags" : [ "connection-controller" ]
+      },
+      "get" : {
+        "operationId" : "getConnection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connection-controller" ]
       }
     },
     "/api/me" : {
       "get" : {
-        "operationId" : "currentUser",
+        "operationId" : "getCurrentUser",
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/AppUser"
                 }
@@ -384,14 +632,14 @@
     },
     "/api/media" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "listMedia",
         "parameters" : [ {
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
             "default" : "movie",
-            "pattern" : "movie",
+            "enum" : [ "movie" ],
             "type" : "string"
           }
         }, {
@@ -415,6 +663,21 @@
           }
         }, {
           "in" : "query",
+          "name" : "connectionId",
+          "required" : false,
+          "schema" : {
+            "default" : [ ],
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        }, {
+          "in" : "query",
           "name" : "cursor",
           "required" : false,
           "schema" : {
@@ -437,9 +700,36 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageMediaSummary"
+                  "$ref" : "#/components/schemas/CursorPageMedia"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
+    "/api/media/{id}" : {
+      "get" : {
+        "operationId" : "getMedia",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Media"
                 }
               }
             },
@@ -451,7 +741,7 @@
     },
     "/api/media/{id}/entries" : {
       "get" : {
-        "operationId" : "entries",
+        "operationId" : "listMediaEntries",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -459,6 +749,21 @@
           "schema" : {
             "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : false,
+          "schema" : {
+            "default" : [ ],
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array",
+            "uniqueItems" : true
           }
         }, {
           "in" : "query",
@@ -484,9 +789,9 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageEntrySummary"
+                  "$ref" : "#/components/schemas/CursorPageMediaEntry"
                 }
               }
             },
@@ -496,43 +801,152 @@
         "tags" : [ "media-controller" ]
       }
     },
-    "/api/playback" : {
+    "/api/playbacks" : {
       "post" : {
-        "operationId" : "play",
+        "operationId" : "createPlayback",
         "requestBody" : {
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/PlayRequest"
+                "$ref" : "#/components/schemas/CreatePlaybackRequest"
               }
             }
           },
           "required" : true
         },
         "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Playback"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "playback-controller" ]
+      }
+    },
+    "/api/providers" : {
+      "get" : {
+        "operationId" : "listProviders",
+        "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PlayResult"
+                  "$ref" : "#/components/schemas/ItemsProvider"
                 }
               }
             },
             "description" : "OK"
           }
         },
-        "tags" : [ "playback-controller" ]
+        "tags" : [ "provider-controller" ]
       }
     },
-    "/api/sync" : {
+    "/api/providers/{provider}/logo" : {
+      "get" : {
+        "operationId" : "logo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "provider",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "real_debrid" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/svg+xml" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "provider-controller" ]
+      }
+    },
+    "/api/syncs" : {
+      "get" : {
+        "operationId" : "listSyncs",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "RUNNING", "PAUSED", "COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 512,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "maximum" : 50,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageSync"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sync-controller" ]
+      },
       "post" : {
-        "operationId" : "start",
+        "operationId" : "createSync",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateSyncRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "202" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/SyncStarted"
+                  "$ref" : "#/components/schemas/ItemsSync"
                 }
               }
             },
@@ -542,13 +956,13 @@
         "tags" : [ "sync-controller" ]
       }
     },
-    "/api/sync/current" : {
+    "/api/syncs/{id}" : {
       "get" : {
-        "operationId" : "current",
+        "operationId" : "getSync",
         "parameters" : [ {
-          "in" : "query",
-          "name" : "runId",
-          "required" : false,
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
           "schema" : {
             "format" : "uuid",
             "type" : "string"
@@ -557,9 +971,9 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/SyncStatus"
+                  "$ref" : "#/components/schemas/Sync"
                 }
               }
             },
@@ -569,12 +983,12 @@
         "tags" : [ "sync-controller" ]
       }
     },
-    "/api/sync/{runId}/cancel" : {
+    "/api/syncs/{id}/cancel" : {
       "post" : {
-        "operationId" : "cancel",
+        "operationId" : "cancelSync",
         "parameters" : [ {
           "in" : "path",
-          "name" : "runId",
+          "name" : "id",
           "required" : true,
           "schema" : {
             "format" : "uuid",
@@ -583,6 +997,13 @@
         } ],
         "responses" : {
           "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Sync"
+                }
+              }
+            },
             "description" : "Accepted"
           }
         },

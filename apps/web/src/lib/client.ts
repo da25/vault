@@ -52,12 +52,23 @@ export const api = createClient<paths>({
 });
 api.use(csrfMiddleware);
 
-export async function fetchMediaEntries(mediaId: string, signal?: AbortSignal) {
-  const entries: components["schemas"]["EntrySummary"][] = [];
+export async function fetchMediaEntries(
+  mediaId: string,
+  signal?: AbortSignal,
+  connectionIds?: string[],
+) {
+  const entries: components["schemas"]["MediaEntry"][] = [];
   let cursor: string | undefined;
   do {
+    const query: { limit: number; cursor?: string; connectionId?: string[] } = {
+      limit: 100,
+      cursor,
+    };
+    if (connectionIds && connectionIds.length > 0) {
+      query.connectionId = connectionIds;
+    }
     const page = unwrap(await api.GET("/api/media/{id}/entries", {
-      params: { path: { id: mediaId }, query: { limit: 100, cursor } },
+      params: { path: { id: mediaId }, query },
       signal,
     }));
     entries.push(...page.items);
@@ -79,13 +90,17 @@ export async function logout(): Promise<void> {
 
 export class VaultError extends Error {
   readonly status: number;
+  readonly problemType?: string;
+  readonly activeSyncId?: string;
   readonly requestId?: string;
   readonly build?: string;
 
-  constructor(message: string, response: Response) {
+  constructor(message: string, response: Response, problem?: Record<string, unknown>) {
     super(message);
     this.name = "VaultError";
     this.status = response.status;
+    if (typeof problem?.type === "string") this.problemType = problem.type;
+    if (typeof problem?.activeSyncId === "string") this.activeSyncId = problem.activeSyncId;
     const requestId = response.headers.get("X-Request-ID");
     const build = response.headers.get("X-Vault-Build");
     if (requestId && /^[0-9a-f]{16}$/.test(requestId)) this.requestId = requestId;
@@ -95,13 +110,14 @@ export class VaultError extends Error {
 
 export function requireSuccess({ response, error }: { response: Response; error?: unknown }) {
   if (response.ok) return;
-  const problem = typeof error === "object" && error !== null ? error : undefined;
-  const message = problem && "detail" in problem && typeof problem.detail === "string"
+  const problem =
+    typeof error === "object" && error !== null ? (error as Record<string, unknown>) : undefined;
+  const message = problem && typeof problem.detail === "string"
     ? problem.detail
-    : problem && "title" in problem && typeof problem.title === "string"
+    : problem && typeof problem.title === "string"
       ? problem.title
       : `Vault request failed (${response.status})`;
-  throw new VaultError(message, response);
+  throw new VaultError(message, response, problem);
 }
 
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {

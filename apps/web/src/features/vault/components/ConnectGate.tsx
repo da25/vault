@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, LoaderCircle, LogOut } from "lucide-react";
 import { feedback } from "../lib/feedback";
+import { ProviderLogo } from "./BrandLogos";
 
 export interface DevicePrompt {
   providerLabel: string;
@@ -13,17 +14,13 @@ export interface DevicePrompt {
 
 export interface ProviderOption {
   id: string;
-  badge: string;
   label: string;
+  logoUrl: string;
 }
-
-const DEFAULT_PROVIDERS: ProviderOption[] = [
-  { id: "real_debrid", badge: "RD", label: "Real-Debrid" },
-];
 
 export function ConnectGate({
   sound,
-  providers = DEFAULT_PROVIDERS,
+  providers,
   device,
   pending = false,
   error,
@@ -33,7 +30,7 @@ export function ConnectGate({
   onSignOut,
 }: {
   sound: boolean;
-  providers?: ProviderOption[];
+  providers: ProviderOption[];
   device?: DevicePrompt;
   pending?: boolean;
   error?: string;
@@ -173,7 +170,7 @@ export function ConnectGate({
                     }}
                   >
                     <span className="vault-provider-row-main">
-                      <span className="vault-provider-badge">{provider.badge}</span>
+                      <ProviderLogo logoUrl={provider.logoUrl} label={provider.label} size={18} />
                       <span>{provider.label}</span>
                     </span>
                     <ArrowRight size={13} className="vault-provider-arrow" aria-hidden="true" />

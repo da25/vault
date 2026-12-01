@@ -2,6 +2,7 @@ package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
@@ -18,7 +19,9 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         val originalSession = browser.cookie!!.value
         val added = browser.connect(84)
         assertThat(added).withFailMessage(added.response.contentAsString).hasStatus(200)
-        assertThat(json.readTree(added.response.contentAsString)["externalAccountId"].asString()).isEqualTo("84")
+        val addedConnId = json.readTree(added.response.contentAsString)["connectionId"].asString()
+        val connBody = json.readTree(browser.request(get("/api/connections/$addedConnId")).response.contentAsString)
+        assertThat(connBody["externalAccountId"].asString()).isEqualTo("84")
         assertThat(browser.cookie!!.value).isEqualTo(originalSession)
         val me = json.readTree(browser.request(get("/api/me")).response.contentAsString)
         assertThat(me["id"].asString()).isEqualTo(first.id.toString())
@@ -79,23 +82,38 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
 
     @Test
     fun `connection authorization requires authentication CSRF and a user-owned attempt`() {
-        val anonymous = mvc.perform(post("/api/connections/real-debrid/authorizations").with(csrf()))
+        val body = """{"provider":"real_debrid"}"""
+        val anonymous =
+            mvc.perform(
+                post("/api/connection-authorizations")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body)
+                    .with(csrf()),
+            )
         assertThat(anonymous).hasStatus(401)
         val browser = Browser()
         browser.signIn("google-42")
-        assertThat(browser.request(post("/api/connections/real-debrid/authorizations"), csrf = false)).hasStatus(403)
+        assertThat(
+            browser.request(
+                post("/api/connection-authorizations").contentType(MediaType.APPLICATION_JSON).content(body),
+                csrf = false,
+            ),
+        ).hasStatus(403)
         browser.csrf()
         assertThat(
-            browser.request(post("/api/connections/real-debrid/authorizations/${UUID.randomUUID()}/complete")),
+            browser.request(post("/api/connection-authorizations/${UUID.randomUUID()}/complete")),
         ).hasStatus(410)
-        val started = browser.request(post("/api/connections/real-debrid/authorizations"))
+        val started =
+            browser.request(
+                post("/api/connection-authorizations").contentType(MediaType.APPLICATION_JSON).content(body),
+            )
         assertThat(started).hasStatus(201)
         val attemptId = json.readTree(started.response.contentAsString)["id"].asString()
         val stranger = Browser()
         stranger.signIn("google-84")
         stranger.csrf()
         assertThat(
-            stranger.request(post("/api/connections/real-debrid/authorizations/$attemptId/complete")),
+            stranger.request(post("/api/connection-authorizations/$attemptId/complete")),
         ).hasStatus(410)
     }
 

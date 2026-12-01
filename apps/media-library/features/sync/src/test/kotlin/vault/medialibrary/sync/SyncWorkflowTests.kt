@@ -1,15 +1,10 @@
 package vault.medialibrary.sync
 
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.slot
-import io.mockk.verify
 import io.temporal.activity.Activity
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowFailedException
 import io.temporal.client.WorkflowOptions
 import io.temporal.client.WorkflowStub
-import io.temporal.client.WorkflowTargetOptions
 import io.temporal.failure.ApplicationFailure
 import io.temporal.failure.CanceledFailure
 import io.temporal.testing.TestWorkflowEnvironment
@@ -20,8 +15,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
 import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
 import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
@@ -44,78 +37,80 @@ internal class SyncWorkflowTests {
     @RegisterExtension
     val temporal: TestWorkflowExtension =
         forcedReplayWorkflowExtension(
-            SyncWorkflowImpl::class.java,
+            ConnectionSyncWorkflowImpl::class.java,
             ConnectionScanWorkflowImpl::class.java,
             IdentificationWorkflowImpl::class.java,
         )
 
     @Test
-    fun `cancellation targets exactly the authenticated users pinned run`() {
-        val client = mockk<WorkflowClient>()
-        val handle = mockk<WorkflowStub>()
-        val target = slot<WorkflowTargetOptions>()
-        every { client.newUntypedWorkflowStub(capture(target)) } returns handle
-        every { handle.cancel() } returns Unit
-        val userId = UUID.randomUUID()
-        val runId = UUID.randomUUID()
-        SyncService(client, mockk(), mockk(), mockk(), mockk()).cancel(userId, runId)
-        assertThat(target.captured.workflowId).isEqualTo(syncWorkflowId(userId))
-        assertThat(target.captured.runId).isEqualTo(runId.toString())
-        verify(exactly = 1) { handle.cancel() }
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = [1, 2, 4])
-    fun `parent bounds parallel scans settles all selected children and replays`(
-        concurrency: Int,
+    fun `connection sync runs scan then identification on configured queue and replays cleanly`(
         environment: TestWorkflowEnvironment,
         worker: Worker,
     ) {
         val fixture = Fixture()
         startWorker(environment, worker, fixture)
-        val id = "parent-${UUID.randomUUID()}"
-        stub(environment, worker, id).sync(command(5, concurrency))
-        assertThat(fixture.scanned.size).isEqualTo(5)
+        val userId = UUID.randomUUID()
+        val connId = UUID.randomUUID()
+        val workflowId = connectionSyncWorkflowId(userId, connId)
+        stub(environment, worker, workflowId).sync(command(userId, connId, worker.taskQueue))
+        assertThat(fixture.scanned).containsExactly(connId)
         assertThat(fixture.epochs.get()).isEqualTo(1L)
-        assertThat(fixture.scopes.map { it.epoch }).containsOnly(1L)
-        assertThat(fixture.closed.size).isEqualTo(5)
-        assertThat(fixture.maximum.get() <= concurrency).isTrue()
+        assertThat(fixture.closed).containsExactly(connId)
+        assertThat(fixture.selected.map { it.request.connectionId }).containsExactly(connId)
         WorkflowReplayer.replayWorkflowExecution(
-            environment.workflowClient.fetchHistory(id),
-            SyncWorkflowImpl::class.java,
+            environment.workflowClient.fetchHistory(workflowId),
+            ConnectionSyncWorkflowImpl::class.java,
         )
-        assertThat(fixture.scanned.size).isEqualTo(5)
     }
 
     @Test
-    fun `failed child waits for its sibling to settle and does not launch the next window`(
+    fun `signal-with-start coalesces multiple concurrent resync requests into exactly one follow-up pass`(
         environment: TestWorkflowEnvironment,
         worker: Worker,
     ) {
-        val request = command(3, concurrency = 2)
-        val sorted = request.connections.sortedBy { it.connectionId }
-        val fixture = Fixture(failed = sorted[0].connectionId)
+        val releaseFirstPass = CountDownLatch(1)
+        val fixture = Fixture(gateFirstScan = releaseFirstPass)
         startWorker(environment, worker, fixture)
-        assertFailsWith<WorkflowFailedException> { stub(environment, worker).sync(request) }
-        assertThat(fixture.scanned.toSet()).isEqualTo(
-            sorted
-                .take(2)
-                .map { it.connectionId }
-                .toSet(),
-        )
-        assertThat(fixture.closed.size).isEqualTo(2)
-        assertThat(fixture.active.get()).isEqualTo(0)
+        val userId = UUID.randomUUID()
+        val connId = UUID.randomUUID()
+        val workflowId = connectionSyncWorkflowId(userId, connId)
+        val cmd = command(userId, connId, worker.taskQueue)
+
+        val wf = stub(environment, worker, workflowId)
+        val batch = environment.workflowClient.newSignalWithStartRequest()
+        batch.add(wf::sync, cmd)
+        batch.add(wf::requestResync)
+        val execution = environment.workflowClient.signalWithStart(batch)
+
+        assertThat(fixture.entered.await(10, TimeUnit.SECONDS)).isTrue()
+        // Send 5 rapid resync signals while pass #1 is running — all must coalesce into 1 follow-up pass.
+        repeat(5) {
+            val next = stub(environment, worker, workflowId)
+            val signalBatch = environment.workflowClient.newSignalWithStartRequest()
+            signalBatch.add(next::sync, cmd)
+            signalBatch.add(next::requestResync)
+            val signaled = environment.workflowClient.signalWithStart(signalBatch)
+            assertThat(signaled.runId).isEqualTo(execution.runId)
+        }
+        releaseFirstPass.countDown()
+
+        WorkflowStub.fromTyped(wf).getResult(20, TimeUnit.SECONDS, Any::class.java)
+        assertThat(fixture.epochs.get()).isEqualTo(2L)
+        assertThat(fixture.scanned).hasSize(2)
+        assertThat(fixture.selected).hasSize(2)
     }
 
     @Test
-    fun `parent cancellation reaches children waits for cleanup and remains cancellation`(
+    fun `cancellation reaches child scan waits for cleanup and remains cancellation`(
         environment: TestWorkflowEnvironment,
         worker: Worker,
     ) {
         val fixture = Fixture(block = true)
         startWorker(environment, worker, fixture)
-        val workflow = stub(environment, worker)
-        WorkflowClient.start(workflow::sync, command(2, concurrency = 2))
+        val userId = UUID.randomUUID()
+        val connId = UUID.randomUUID()
+        val workflow = stub(environment, worker, connectionSyncWorkflowId(userId, connId))
+        WorkflowClient.start(workflow::sync, command(userId, connId, worker.taskQueue))
         assertThat(fixture.entered.await(10, TimeUnit.SECONDS)).isTrue()
         val handle = WorkflowStub.fromTyped(workflow)
         handle.cancel()
@@ -123,49 +118,40 @@ internal class SyncWorkflowTests {
             assertFailsWith<WorkflowFailedException> { handle.getResult(20, TimeUnit.SECONDS, Void::class.java) }
         assertThat(error.cause).isInstanceOf(CanceledFailure::class.java)
         assertThat(fixture.active.get()).isEqualTo(0)
-        assertThat(fixture.closed.size).isEqualTo(fixture.scanned.size)
+        assertThat(fixture.closed).containsExactly(connId)
     }
 
     @Test
-    fun `identification begins only after every selected connection has completed and closed`(
-        environment: TestWorkflowEnvironment,
-        worker: Worker,
-    ) {
-        val fixture = Fixture(expectedConnections = 3)
+    fun `failed scan propagates failure after closing scope`(environment: TestWorkflowEnvironment, worker: Worker) {
+        val userId = UUID.randomUUID()
+        val connId = UUID.randomUUID()
+        val fixture = Fixture(failed = connId)
         startWorker(environment, worker, fixture)
-        val policy =
-            IdentificationPolicy(
-                "test",
-                IDENTIFICATION_PROMPT_VERSION,
-                100,
-                4,
-                16,
-                Duration.ofMinutes(10),
-                Duration.ofMinutes(30),
-                Duration.ofMinutes(2),
-                3,
-            )
-        stub(environment, worker).sync(command(3, concurrency = 2).copy(identification = policy))
-        assertThat(fixture.selected.size).isEqualTo(3)
-        assertThat(
-            fixture.selected
-                .map { it.request.connectionId }
-                .toSet(),
-        ).isEqualTo(fixture.scanned.toSet())
+        assertFailsWith<WorkflowFailedException> {
+            stub(environment, worker, connectionSyncWorkflowId(userId, connId))
+                .sync(command(userId, connId, worker.taskQueue))
+        }
+        assertThat(fixture.closed).containsExactly(connId)
+        assertThat(fixture.selected).isEmpty()
     }
 
     class Fixture(
         val failed: UUID? = null,
         val block: Boolean = false,
-        val expectedConnections: Int? = null,
-    ) : InventoryOperations,
-        IdentificationOperations {
+        val gateFirstScan: CountDownLatch? = null,
+    ) : InventoryActivities,
+        IdentificationActivities {
         val selected = CopyOnWriteArrayList<ScanScope>()
+        val epochs = AtomicLong()
+        val scanned = CopyOnWriteArrayList<UUID>()
+        val scopes = CopyOnWriteArrayList<ScanScope>()
+        val closed = CopyOnWriteArrayList<UUID>()
+        val active = AtomicInteger()
+        val entered = CountDownLatch(1)
 
-        override fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID> {
+        override fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int): List<UUID> {
             assertThat(active.get()).isZero()
             assertThat(closed.size).isEqualTo(scanned.size)
-            expectedConnections?.let { assertThat(scanned.size).isEqualTo(it) }
             selected.add(scope)
             return emptyList()
         }
@@ -173,14 +159,6 @@ internal class SyncWorkflowTests {
         override fun recordFailure(command: IdentificationCommand): IdentificationOutcome = IdentificationOutcome.FAILED
 
         override fun identify(command: IdentificationCommand): IdentificationOutcome = error("No entries")
-
-        val epochs = AtomicLong()
-        val scanned = CopyOnWriteArrayList<UUID>()
-        val scopes = CopyOnWriteArrayList<ScanScope>()
-        val closed = CopyOnWriteArrayList<UUID>()
-        val active = AtomicInteger()
-        val maximum = AtomicInteger()
-        val entered = CountDownLatch(2)
 
         override fun allocateEpoch(): Long = epochs.incrementAndGet()
 
@@ -193,13 +171,14 @@ internal class SyncWorkflowTests {
         override fun scan(scope: ScanScope): Long {
             scopes.add(scope)
             scanned.add(scope.request.connectionId)
-            maximum.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+            active.incrementAndGet()
             entered.countDown()
             try {
-                if (scope.request.connectionId ==
-                    failed
-                ) {
+                if (scope.request.connectionId == failed) {
                     throw ApplicationFailure.newNonRetryableFailure("Synthetic failure", "InvalidSource")
+                }
+                if (scope.epoch == 1L && gateFirstScan != null) {
+                    assertThat(gateFirstScan.await(10, TimeUnit.SECONDS)).isTrue()
                 }
                 if (block) {
                     while (true) {
@@ -207,7 +186,7 @@ internal class SyncWorkflowTests {
                         Thread.sleep(20)
                     }
                 }
-                Thread.sleep(100)
+                Thread.sleep(50)
                 return 0L
             } finally {
                 active.decrementAndGet()
@@ -215,8 +194,7 @@ internal class SyncWorkflowTests {
         }
     }
 
-    private fun command(count: Int, concurrency: Int): SyncCommand {
-        val userId = UUID.randomUUID()
+    private fun command(userId: UUID, connectionId: UUID, identificationTaskQueue: String): ConnectionSyncCommand {
         val policy =
             ScanPolicy(
                 1,
@@ -226,11 +204,9 @@ internal class SyncWorkflowTests {
                 1,
                 Duration.ofMinutes(2),
             )
-        return SyncCommand(
-            List(count) {
-                ScanRequest(userId, UUID.randomUUID(), UUID.randomUUID(), policy)
-            },
-            concurrency,
+        return ConnectionSyncCommand(
+            request = ScanRequest(userId, connectionId, UUID.randomUUID(), policy),
+            identification =
             IdentificationPolicy(
                 "test",
                 IDENTIFICATION_PROMPT_VERSION,
@@ -242,24 +218,22 @@ internal class SyncWorkflowTests {
                 Duration.ofMinutes(2),
                 3,
             ),
+            identificationTaskQueue = identificationTaskQueue,
         )
     }
 
-    private fun startWorker(environment: TestWorkflowEnvironment, worker: Worker, operations: InventoryOperations) {
+    private fun startWorker(environment: TestWorkflowEnvironment, worker: Worker, operations: InventoryActivities) {
         worker.registerActivitiesImplementations(operations)
         environment.start()
     }
 
-    private fun stub(
-        environment: TestWorkflowEnvironment,
-        worker: Worker,
-        id: String = "parent-${UUID.randomUUID()}",
-    ): SyncWorkflow = environment.workflowClient.newWorkflowStub(
-        SyncWorkflow::class.java,
-        WorkflowOptions
-            .newBuilder()
-            .setWorkflowId(id)
-            .setTaskQueue(worker.taskQueue)
-            .build(),
-    )
+    private fun stub(environment: TestWorkflowEnvironment, worker: Worker, id: String): ConnectionSyncWorkflow =
+        environment.workflowClient.newWorkflowStub(
+            ConnectionSyncWorkflow::class.java,
+            WorkflowOptions
+                .newBuilder()
+                .setWorkflowId(id)
+                .setTaskQueue(worker.taskQueue)
+                .build(),
+        )
 }

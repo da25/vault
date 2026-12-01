@@ -1,7 +1,7 @@
 package vault.medialibrary.playback
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.credentials.CredentialCodec
+import vault.medialibrary.CredentialCodec
 import java.time.Clock
 import java.time.Instant
 import java.util.Base64
@@ -29,8 +29,8 @@ class PlaybackTicketService(
         val payload =
             PlaybackTicketPayload(
                 entryId = entry.id,
-                connectionId = entry.connectionId,
-                authorizationGeneration = entry.authorizationGeneration,
+                connectionId = entry.connection.connectionId,
+                authorizationGeneration = entry.connection.authorizationGeneration,
                 url = url,
                 expiresAt = clock.instant().plus(settings.ticketLifetime),
             )

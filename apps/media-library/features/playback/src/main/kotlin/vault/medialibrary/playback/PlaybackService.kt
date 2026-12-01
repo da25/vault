@@ -2,9 +2,10 @@ package vault.medialibrary.playback
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
+import vault.medialibrary.PlayableFile
 import vault.medialibrary.connection.PlaybackSource
-import vault.medialibrary.provider.PlayableFile
 import java.net.URI
+import java.time.Clock
 import java.util.UUID
 
 private val logger = KotlinLogging.logger {}
@@ -16,15 +17,9 @@ class PlaybackService(
     private val tickets: PlaybackTicketService,
     private val settings: PlaybackSettings,
 ) {
-    fun resolve(userId: UUID, entryId: UUID): PlayResult {
+    fun resolve(userId: UUID, entryId: UUID): Playback {
         val entry = repository.findOwnedEntry(userId, entryId) ?: throw PlaybackEntryNotFound()
-        val playback =
-            source.playableSource(
-                entry.userId,
-                entry.connectionId,
-                entry.authorizationGeneration,
-                entry.sourceId,
-            )
+        val playback = source.playableSource(entry.connection, entry.sourceId)
         val selected = playback.files.filter { it.selected }
         if (selected.size != playback.links.size) {
             throw PlaybackUnavailable("Debrid provider did not provide a link for each selected file")
@@ -34,23 +29,21 @@ class PlaybackService(
             throw PlaybackUnavailable("No selected video was found in this debrid entry")
         }
         val (chosenFile, link) = videos.maxBy { (file, _) -> file.bytes }
-        val resolved =
-            source.resolveStream(
-                entry.userId,
-                entry.connectionId,
-                entry.authorizationGeneration,
-                link,
-            )
+        val resolved = source.resolveStream(entry.connection, link)
         if (selected.size > 1 && basename(chosenFile.path) != resolved.filename) {
             throw PlaybackUnavailable("Debrid provider returned a link for a different file")
         }
         ensureActive(entry)
         val streamTicket = tickets.issueStream(entry, resolved.downloadUrl)
+        val expiresAt = Clock.systemUTC().instant().plus(settings.ticketLifetime)
         logger.atInfo {
             message = "Playback stream issued"
             payload = mapOf("entryId" to entry.id)
         }
-        return PlayResult(streamUrl = "${PlaybackController.STREAMS_PATH}/$streamTicket")
+        return Playback(
+            streamUrl = URI.create("${PlaybackController.STREAMS_PATH}/$streamTicket"),
+            expiresAt = expiresAt,
+        )
     }
 
     fun resolveStream(ticket: String): URI {
@@ -62,7 +55,7 @@ class PlaybackService(
     }
 
     private fun ensureActive(entry: PlayableEntry) {
-        if (!repository.isActive(entry.id, entry.connectionId, entry.authorizationGeneration)) {
+        if (!repository.isActive(entry.id, entry.connection.connectionId, entry.connection.authorizationGeneration)) {
             throw PlaybackEntryNotFound()
         }
     }

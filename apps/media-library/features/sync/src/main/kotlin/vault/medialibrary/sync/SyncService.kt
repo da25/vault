@@ -1,111 +1,232 @@
 package vault.medialibrary.sync
 
+import com.google.protobuf.ByteString
+import com.google.protobuf.Timestamp
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.temporal.api.common.v1.Memo
 import io.temporal.api.enums.v1.WorkflowExecutionStatus
-import io.temporal.api.enums.v1.WorkflowIdConflictPolicy
-import io.temporal.api.enums.v1.WorkflowIdReusePolicy
+import io.temporal.api.workflow.v1.WorkflowExecutionInfo
+import io.temporal.api.workflowservice.v1.ListWorkflowExecutionsRequest
 import io.temporal.client.WorkflowClient
-import io.temporal.client.WorkflowOptions
-import io.temporal.client.WorkflowTargetOptions
+import io.temporal.client.WorkflowNotFoundException
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
-import vault.medialibrary.connection.ConnectionNotFound
+import vault.medialibrary.CursorPage
+import vault.medialibrary.DomainException
+import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationSummary
 import vault.medialibrary.inventory.InventoryRepository
 import vault.medialibrary.inventory.ScanPolicy
+import java.time.Clock
+import java.time.Instant
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private val logger = KotlinLogging.logger {}
 
+class InvalidSyncCursor : DomainException(HttpStatus.BAD_REQUEST, "Invalid sync pagination cursor")
+
+class SyncNotFound : DomainException(HttpStatus.NOT_FOUND, "No retained sync execution was found")
+
 @Service
 internal class SyncService(
     private val client: WorkflowClient,
     private val inventory: InventoryRepository,
+    private val connections: ConnectionRepository,
     private val policy: ScanPolicy,
     private val settings: SyncSettings,
     private val identification: IdentificationPolicy,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
-    fun start(userId: UUID): SyncStarted {
-        val requests =
-            inventory.allScanRequests(userId, policy).also {
-                if (it.isEmpty()) {
-                    throw ConnectionNotFound()
-                }
-            }
-        val command =
-            SyncCommand(
-                connections = requests,
-                concurrency = settings.connectionConcurrency,
-                identification = identification,
-            )
-        val workflow =
-            client.newWorkflowStub(
-                SyncWorkflow::class.java,
-                WorkflowOptions
-                    .newBuilder()
-                    .setWorkflowId(syncWorkflowId(userId))
-                    .setTaskQueue(settings.taskQueue)
-                    .setWorkflowIdConflictPolicy(WorkflowIdConflictPolicy.WORKFLOW_ID_CONFLICT_POLICY_FAIL)
-                    .setWorkflowIdReusePolicy(WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE)
-                    .build(),
-            )
-        val execution = WorkflowClient.start(workflow::sync, command)
-        logger.atInfo {
-            message = "Sync accepted by Temporal"
-            payload =
-                mapOf(
-                    "workflowId" to execution.workflowId,
-                    "runId" to execution.runId,
-                    "connections" to requests.map { it.connectionId },
+    fun start(userId: UUID, connectionIds: Set<UUID>): List<Sync> {
+        val requests = inventory.scanRequests(userId, connectionIds, policy).sortedBy { it.connectionId }
+        return requests.map { request ->
+            val command =
+                ConnectionSyncCommand(
+                    request = request,
+                    identification = identification,
+                    identificationTaskQueue = settings.identificationTaskQueue,
                 )
+            val workflow =
+                client.newWorkflowStub(
+                    ConnectionSyncWorkflow::class.java,
+                    syncWorkflowOptions(userId, request.connectionId, settings.taskQueue),
+                )
+            val batch = client.newSignalWithStartRequest()
+            batch.add(workflow::sync, command)
+            batch.add(workflow::requestResync)
+            val execution = client.signalWithStart(batch)
+            logger.atInfo {
+                message = "Connection sync accepted by Temporal"
+                payload =
+                    mapOf(
+                        "workflowId" to execution.workflowId,
+                        "runId" to execution.runId,
+                        "connectionId" to request.connectionId,
+                    )
+            }
+            Sync(
+                id = UUID.fromString(execution.runId),
+                connectionId = request.connectionId,
+                status = SyncState.RUNNING,
+                startedAt = clock.instant(),
+                finishedAt = null,
+                result = null,
+            )
         }
-        return SyncStarted(UUID.fromString(execution.runId))
     }
 
-    fun cancel(userId: UUID, runId: UUID) {
-        // Require a pinned run: never cancel a replacement execution through a stale browser request.
-        client
-            .newUntypedWorkflowStub(
-                WorkflowTargetOptions
-                    .newBuilder()
-                    .setWorkflowId(syncWorkflowId(userId))
-                    .setRunId(runId.toString())
-                    .build(),
-            ).cancel()
-    }
-
-    fun current(userId: UUID, runId: UUID?): SyncStatus {
-        val target =
-            WorkflowTargetOptions
+    fun list(userId: UUID, connectionId: UUID?, status: SyncState?, limit: Int, cursor: String?): CursorPage<Sync> {
+        val targetConnectionIds =
+            if (connectionId != null) {
+                connections.summary(userId, connectionId)
+                listOf(connectionId)
+            } else {
+                connections.findByUserId(userId).map { it.id }
+            }
+        if (targetConnectionIds.isEmpty()) {
+            return CursorPage()
+        }
+        val query = buildVisibilityQuery(userId, targetConnectionIds, status)
+        val request =
+            ListWorkflowExecutionsRequest
                 .newBuilder()
-                .setWorkflowId(syncWorkflowId(userId))
+                .setNamespace(client.options.namespace)
+                .setQuery(query)
+                .setPageSize(limit)
                 .apply {
-                    if (runId != null) {
-                        setRunId(runId.toString())
+                    if (!cursor.isNullOrBlank()) {
+                        setNextPageToken(decodeCursor(cursor))
                     }
                 }.build()
-        val description = client.newUntypedWorkflowStub(target).describe()
-        val result =
-            if (description.status == WorkflowExecutionStatus.WORKFLOW_EXECUTION_STATUS_COMPLETED) {
-                // Pin the described run: a subsequent manual sync must not change which result we read.
-                client
-                    .newUntypedWorkflowStub(
-                        WorkflowTargetOptions
-                            .newBuilder()
-                            .setWorkflowId(description.execution.workflowId)
-                            .setRunId(description.execution.runId)
-                            .build(),
-                    ).getResult(
-                        settings.resultTimeout.toMillis(),
-                        TimeUnit.MILLISECONDS,
-                        IdentificationSummary::class.java,
-                    )
+        val response = client.workflowServiceStubs.blockingStub().listWorkflowExecutions(request)
+        val items = response.executionsList.map { info -> toSync(info, fetchResultFallback = false) }
+        val nextCursor =
+            if (!response.nextPageToken.isEmpty) {
+                Base64.getUrlEncoder().withoutPadding().encodeToString(response.nextPageToken.toByteArray())
             } else {
                 null
             }
-        return SyncStatus(UUID.fromString(description.execution.runId), state(description.status), result)
+        return CursorPage(items = items, nextCursor = nextCursor)
     }
+
+    fun get(userId: UUID, id: UUID): Sync {
+        val info = findOwnedExecution(userId, id)
+        return toSync(info, fetchResultFallback = true)
+    }
+
+    fun cancel(userId: UUID, id: UUID): Sync {
+        val info = findOwnedExecution(userId, id)
+        // Require a pinned run: never cancel a replacement execution through a stale browser request.
+        client
+            .newUntypedWorkflowStub(workflowTarget(info.execution.workflowId, id.toString()))
+            .cancel()
+        return get(userId, id)
+    }
+
+    private fun findOwnedExecution(userId: UUID, runId: UUID): WorkflowExecutionInfo {
+        val ownedIds = connections.findByUserId(userId).map { it.id }
+        for (connectionId in ownedIds) {
+            val target = workflowTarget(connectionSyncWorkflowId(userId, connectionId), runId.toString())
+            try {
+                return client
+                    .newUntypedWorkflowStub(target)
+                    .describe()
+                    .rawDescription.workflowExecutionInfo
+            } catch (_: WorkflowNotFoundException) {
+                // Not on this connection; inspect the remaining owned connections.
+            }
+        }
+        throw SyncNotFound()
+    }
+
+    private fun buildVisibilityQuery(userId: UUID, connectionIds: List<UUID>, status: SyncState?): String =
+        buildString {
+            append("(")
+            connectionIds.forEachIndexed { index, id ->
+                if (index > 0) {
+                    append(" OR ")
+                }
+                append("WorkflowId = '")
+                append(connectionSyncWorkflowId(userId, id))
+                append("'")
+            }
+            append(")")
+            if (status != null) {
+                append(" AND ExecutionStatus = '")
+                append(status.visibilityValue)
+                append("'")
+            }
+        }
+
+    private fun toSync(info: WorkflowExecutionInfo, fetchResultFallback: Boolean): Sync {
+        val state = state(info.status)
+        val connectionId = readConnectionId(info)
+        var result = readResult(info.memo)
+        if (result == null && fetchResultFallback && state == SyncState.COMPLETED) {
+            result =
+                client
+                    .newUntypedWorkflowStub(workflowTarget(info.execution.workflowId, info.execution.runId))
+                    .getResult(
+                        settings.resultTimeout.toMillis(),
+                        TimeUnit.MILLISECONDS,
+                        SyncResult::class.java,
+                    )
+        }
+        return Sync(
+            id = UUID.fromString(info.execution.runId),
+            connectionId = connectionId,
+            status = state,
+            startedAt =
+            if (info.hasStartTime()) {
+                toInstant(info.startTime)
+            } else {
+                clock.instant()
+            },
+            finishedAt =
+            if (info.hasCloseTime()) {
+                toInstant(info.closeTime)
+            } else {
+                null
+            },
+            result = result,
+        )
+    }
+
+    private fun readConnectionId(info: WorkflowExecutionInfo): UUID {
+        val payload = info.memo.fieldsMap[SYNC_MEMO_CONNECTION_ID]
+        if (payload != null) {
+            val raw =
+                client.options.dataConverter.fromPayload(
+                    payload,
+                    String::class.java,
+                    String::class.java,
+                )
+            if (raw != null) {
+                return UUID.fromString(raw)
+            }
+        }
+        return UUID.fromString(info.execution.workflowId.substringAfterLast('/'))
+    }
+
+    private fun readResult(memo: Memo): SyncResult? {
+        val payload = memo.fieldsMap[SYNC_MEMO_RESULT] ?: return null
+        return client.options.dataConverter.fromPayload(
+            payload,
+            SyncResult::class.java,
+            SyncResult::class.java,
+        )
+    }
+
+    private fun decodeCursor(cursor: String): ByteString = try {
+        ByteString.copyFrom(Base64.getUrlDecoder().decode(cursor))
+    } catch (_: IllegalArgumentException) {
+        throw InvalidSyncCursor()
+    }
+
+    private fun toInstant(timestamp: Timestamp): Instant =
+        Instant.ofEpochSecond(timestamp.seconds, timestamp.nanos.toLong())
 
     private fun state(status: WorkflowExecutionStatus): SyncState = when (status) {
         WorkflowExecutionStatus.WORKFLOW_EXECUTION_STATUS_RUNNING,

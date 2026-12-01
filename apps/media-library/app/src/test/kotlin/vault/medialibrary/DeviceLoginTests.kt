@@ -6,17 +6,17 @@ import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import vault.medialibrary.authorization.ClaimedDeviceAuthorizationAttempt
-import vault.medialibrary.authorization.DeviceAuthorizationAttempt
-import vault.medialibrary.authorization.DeviceAuthorizationConflict
-import vault.medialibrary.authorization.DeviceAuthorizationService
-import vault.medialibrary.authorization.DeviceAuthorizationState
-import vault.medialibrary.authorization.DeviceAuthorizationState.Approved
-import vault.medialibrary.authorization.DeviceAuthorizationState.Authorized
-import vault.medialibrary.authorization.DeviceAuthorizationState.AwaitingApproval
-import vault.medialibrary.provider.realdebrid.DeviceCredentials
-import vault.medialibrary.provider.realdebrid.RealDebridCredentials
-import vault.medialibrary.provider.realdebrid.RealDebridTokens
+import vault.medialibrary.realdebrid.ClaimedDeviceAuthorizationAttempt
+import vault.medialibrary.realdebrid.DeviceAuthorizationAttempt
+import vault.medialibrary.realdebrid.DeviceAuthorizationConflict
+import vault.medialibrary.realdebrid.DeviceAuthorizationService
+import vault.medialibrary.realdebrid.DeviceAuthorizationState
+import vault.medialibrary.realdebrid.DeviceAuthorizationState.Approved
+import vault.medialibrary.realdebrid.DeviceAuthorizationState.Authorized
+import vault.medialibrary.realdebrid.DeviceAuthorizationState.AwaitingApproval
+import vault.medialibrary.realdebrid.DeviceCredentials
+import vault.medialibrary.realdebrid.RealDebridCredentials
+import vault.medialibrary.realdebrid.RealDebridTokens
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -31,7 +31,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
             assertThat(mvc.perform(get(path))).hasStatus(401)
         }
         assertThat(Browser().csrf()).hasStatus(200)
-        assertThat(mvc.perform(post("/api/connections/real-debrid/authorizations"))).hasStatus(403)
+        assertThat(mvc.perform(post("/api/connection-authorizations"))).hasStatus(403)
     }
 
     @Test
@@ -42,15 +42,20 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertThat(start).hasStatus(201)
         val startBody = json.readTree(start.response.contentAsString)
         val attemptId = startBody["id"].asString()
-        val code = startBody["userCode"].asString()
+        val code = startBody["flow"]["userCode"].asString()
         assertThat(start.response.contentAsString.contains("device-")).isFalse()
         assertThat(start.response.contentAsString.contains("deviceCode")).isFalse()
+        val fetched = browser.request(get("/api/connection-authorizations/$attemptId"))
+        assertThat(fetched).hasStatus(200)
+        assertThat(json.readTree(fetched.response.contentAsString)["status"].asString()).isEqualTo("PENDING")
 
         provider.approve(code, 42)
         ready()
         val complete = browser.completeAuthorization(attemptId)
         assertThat(complete).withFailMessage(complete.response.contentAsString).hasStatus(200)
-        val connId = UUID.fromString(json.readTree(complete.response.contentAsString)["id"].asString())
+        val completeBody = json.readTree(complete.response.contentAsString)
+        assertThat(completeBody["status"].asString()).isEqualTo("COMPLETED")
+        val connId = UUID.fromString(completeBody["connectionId"].asString())
         assertThat(connId.version()).isEqualTo(7)
 
         val me = browser.request(get("/api/me"))
@@ -111,7 +116,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         browser.signIn("google-42")
         val start = json.readTree(browser.startAuthorization().response.contentAsString)
         val attemptId = start["id"].asString()
-        provider.approve(start["userCode"].asString(), 42)
+        provider.approve(start["flow"]["userCode"].asString(), 42)
         provider.userFailure = true
         ready()
         val failure = browser.completeAuthorization(attemptId)
@@ -134,14 +139,14 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         stranger.signIn("google-stranger")
         stranger.csrf()
         assertThat(
-            stranger.request(delete("/api/connections/real-debrid/authorizations/$attemptId")),
+            stranger.request(delete("/api/connection-authorizations/$attemptId")),
         ).hasStatus(204)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM real_debrid_device_authorization")).isEqualTo(1)
         assertThat(
-            owner.request(delete("/api/connections/real-debrid/authorizations/$attemptId")),
+            owner.request(delete("/api/connection-authorizations/$attemptId")),
         ).hasStatus(204)
         assertThat(
-            owner.request(delete("/api/connections/real-debrid/authorizations/$attemptId")),
+            owner.request(delete("/api/connection-authorizations/$attemptId")),
         ).hasStatus(204)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM real_debrid_device_authorization")).isEqualTo(0)
         assertThat(owner.completeAuthorization(attemptId)).hasStatus(410)
@@ -273,7 +278,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
             browser.signIn("google-42")
             val start = json.readTree(browser.startAuthorization().response.contentAsString)
             val attemptId = start["id"].asString()
-            val code = start["userCode"].asString()
+            val code = start["flow"]["userCode"].asString()
             provider.approve(code, 42)
             provider.userFailure = true
             ready()

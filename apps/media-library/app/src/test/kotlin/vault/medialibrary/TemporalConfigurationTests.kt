@@ -20,9 +20,9 @@ import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.sync.ConnectionScanWorkflow
-import vault.medialibrary.sync.IdentificationOperations
-import vault.medialibrary.sync.InventoryOperations
-import vault.medialibrary.sync.MaintenanceOperations
+import vault.medialibrary.sync.IdentificationActivities
+import vault.medialibrary.sync.InventoryActivities
+import vault.medialibrary.sync.MaintenanceActivities
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -96,8 +96,9 @@ internal class TemporalConfigurationTests {
         fun inventoryActivities(): WiringActivities = WiringActivities()
 
         @Bean
-        fun identificationActivities(): IdentificationOperations = object : IdentificationOperations {
-            override fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID> = emptyList()
+        fun identificationActivities(): IdentificationActivities = object : IdentificationActivities {
+            override fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int): List<UUID> =
+                emptyList()
 
             override fun recordFailure(command: IdentificationCommand): IdentificationOutcome =
                 IdentificationOutcome.FAILED
@@ -106,12 +107,14 @@ internal class TemporalConfigurationTests {
         }
 
         @Bean
-        fun maintenanceActivities(): MaintenanceOperations = object : MaintenanceOperations {
+        fun maintenanceActivities(): MaintenanceActivities = object : MaintenanceActivities {
             override fun purgeExpiredAuthorizations(): Int = 0
+
+            override fun purgeStaleEntries(batchSize: Int): Int = 0
         }
     }
 
-    class WiringActivities : InventoryOperations {
+    class WiringActivities : InventoryActivities {
         val phases = CopyOnWriteArrayList<String>()
         val virtualScan = AtomicBoolean()
 

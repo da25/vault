@@ -8,7 +8,7 @@ import vault.medialibrary.inventory.InventoryScanner
 import vault.medialibrary.inventory.ScanScope
 
 @ActivityInterface
-interface InventoryOperations {
+interface InventoryActivities {
     fun allocateEpoch(): Long
 
     fun initialize(scope: ScanScope)
@@ -18,11 +18,11 @@ interface InventoryOperations {
     fun close(scope: ScanScope)
 }
 
-@Component
-class InventoryActivities(
+@Component("inventoryActivities")
+class InventoryActivitiesImpl(
     private val inventory: InventoryRepository,
     private val scanner: InventoryScanner,
-) : InventoryOperations {
+) : InventoryActivities {
     override fun allocateEpoch(): Long = inventory.allocateEpoch()
 
     override fun initialize(scope: ScanScope) {

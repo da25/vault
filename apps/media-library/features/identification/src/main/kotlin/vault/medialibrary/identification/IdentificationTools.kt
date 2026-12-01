@@ -14,7 +14,7 @@ import org.springframework.core.io.ClassPathResource
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.provider.tmdb.MediaCatalog
+import vault.medialibrary.MediaCatalog
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Function
 

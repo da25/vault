@@ -15,23 +15,23 @@ import java.util.UUID
 private val logger = KotlinLogging.logger {}
 
 @ActivityInterface
-interface IdentificationOperations {
-    fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID>
+interface IdentificationActivities {
+    fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int): List<UUID>
 
     fun recordFailure(command: IdentificationCommand): IdentificationOutcome
 
     fun identify(command: IdentificationCommand): IdentificationOutcome
 }
 
-@Component
-class IdentificationActivities(
+@Component("identificationActivities")
+class IdentificationActivitiesImpl(
     private val repository: IdentificationRepository,
     private val identifier: EntryIdentifier,
     private val clock: Clock = Clock.systemUTC(),
-) : IdentificationOperations {
-    override fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID> {
+) : IdentificationActivities {
+    override fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int): List<UUID> {
         require(limit in 1..100)
-        return repository.select(scope, after, limit)
+        return repository.select(scope, after, limit, identificationVersion)
     }
 
     override fun recordFailure(command: IdentificationCommand): IdentificationOutcome =

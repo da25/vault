@@ -282,7 +282,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--shelf-space);
-  padding: var(--shelf-space);
+  padding: 16px var(--shelf-space) var(--shelf-space);
   width: 100%;
   max-width: var(--shelf-max);
   margin: 0 auto;
@@ -579,22 +579,71 @@
   scale: 0.96;
 }
 
-.vault-app .vault-trailer-frame {
+.vault-app .vault-media-controller {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: hidden;
+  background: transparent;
+  --media-background-color: transparent;
+  --media-control-background: transparent;
+  --media-control-hover-background: transparent;
+  --media-primary-color: #fff;
+  --media-secondary-color: transparent;
+}
+
+/* Vertical overscan clips YouTube's top title/channel bar and bottom watermark without cropping the 16:9 frame. */
+.vault-app .vault-trailer-video {
+  position: absolute;
+  left: 0;
+  top: -72px;
+  width: 100%;
+  height: calc(100% + 144px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 260ms ease;
 }
 
-.vault-app .vault-trailer-frame.is-playing {
+.vault-app .vault-media-controller.is-playing .vault-trailer-video {
   opacity: 1;
 }
 
-.vault-app .vault-trailer-frame iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
+.vault-app .vault-trailer-controls {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vault-app .vault-media-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgb(14 14 16 / 0.62);
+  color: #fff;
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background-color 140ms ease-out, scale 100ms ease-out;
+}
+
+.vault-app .vault-media-btn:hover {
+  background: rgb(42 42 48 / 0.85);
+}
+
+.vault-app .vault-media-btn:active {
+  scale: 0.94;
+}
+
+.vault-app .cinema-stage-shell[data-quiet="true"] .vault-trailer-controls {
+  transform: translateY(-8px);
 }
 
 .vault-app .vault-trailer-recovery {
@@ -900,7 +949,7 @@
   background: #fff;
 }
 
-/* Onboarding gates (Sign in / Connect Real-Debrid) */
+/* Onboarding gates (Sign in / Connect provider) */
 .vault-gate {
   position: relative;
   min-height: 100dvh;
@@ -1175,3 +1224,25 @@
   cursor: pointer;
 }
 .vault-toast-close:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+
+.vault-account-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.vault-attention-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f87171;
+  box-shadow: 0 0 0 2px rgb(248 113 113 / 0.22);
+  flex: 0 0 auto;
+}
+
+.vault-dock-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}

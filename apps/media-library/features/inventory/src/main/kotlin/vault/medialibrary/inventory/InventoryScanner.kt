@@ -2,8 +2,8 @@ package vault.medialibrary.inventory
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
+import vault.medialibrary.DebridInventoryPage
 import vault.medialibrary.connection.InventorySource
-import vault.medialibrary.provider.DebridInventoryPage
 import java.time.Instant
 
 private val logger = KotlinLogging.logger {}

@@ -3,22 +3,26 @@ import { api, fetchMediaEntries, unwrap } from "@/lib/client";
 import type { components } from "@/lib/schema";
 
 export type AppUser = components["schemas"]["AppUser"];
-export type Connection = components["schemas"]["ConnectionSummary"];
-export type DeviceAuthorization = components["schemas"]["DeviceAuthorization"];
-export type Media = components["schemas"]["MediaSummary"];
-export type MediaEntry = components["schemas"]["EntrySummary"];
-export type Sync = components["schemas"]["SyncStatus"];
+export type Provider = components["schemas"]["Provider"];
+export type Connection = components["schemas"]["Connection"];
+export type ConnectionAuthorization = components["schemas"]["ConnectionAuthorization"];
+export type Media = components["schemas"]["Media"];
+export type MediaEntry = components["schemas"]["MediaEntry"];
+export type Sync = components["schemas"]["Sync"];
 export type MediaSort = "RECENT" | "TITLE";
 
 export const PAGE_SIZE = 48;
 
 export const queryKeys = {
   auth: ["auth", "me"] as const,
+  providers: ["providers"] as const,
   connections: ["connections"] as const,
-  sync: ["sync", "current"] as const,
+  sync: ["syncs", "latest"] as const,
   media: ["media"] as const,
-  mediaList: (sort: MediaSort, search: string) => ["media", "list", sort, search] as const,
-  mediaEntries: (mediaId: string) => ["media", "entries", mediaId] as const,
+  mediaList: (sort: MediaSort, search: string, connectionIds: readonly string[]) =>
+    ["media", "list", sort, search, ...connectionIds] as const,
+  mediaEntries: (mediaId: string, connectionIds: readonly string[]) =>
+    ["media", "entries", mediaId, ...connectionIds] as const,
 };
 
 export function isSyncRunning(sync?: Sync | null): boolean {
@@ -40,30 +44,39 @@ export function currentUserQuery() {
   });
 }
 
+export function providersQuery(enabled: boolean) {
+  return queryOptions({
+    queryKey: queryKeys.providers,
+    queryFn: async ({ signal }) => unwrap(await api.GET("/api/providers", { signal })).items,
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function connectionsQuery(enabled: boolean) {
   return queryOptions({
     queryKey: queryKeys.connections,
-    queryFn: async ({ signal }) => unwrap(await api.GET("/api/connections", { signal })),
+    queryFn: async ({ signal }) => unwrap(await api.GET("/api/connections", { signal })).items,
     enabled,
     staleTime: 60_000,
   });
 }
 
-export function currentSyncQuery() {
+export function latestSyncsQuery() {
   return queryOptions({
     queryKey: queryKeys.sync,
-    queryFn: async ({ signal }): Promise<Sync | null> => {
-      const response = await api.GET("/api/sync/current", { signal });
-      return response.response.status === 404 ? null : unwrap(response);
+    queryFn: async ({ signal }): Promise<Sync[]> => {
+      const page = unwrap(await api.GET("/api/syncs", { params: { query: { limit: 20 } }, signal }));
+      return page.items;
     },
-    refetchInterval: (query) => (isSyncRunning(query.state.data) ? 3_000 : false),
+    refetchInterval: (query) => (query.state.data?.some(isSyncRunning) ? 3_000 : false),
     refetchOnWindowFocus: false,
   });
 }
 
-export function mediaListQuery(sort: MediaSort, search: string) {
+export function mediaListQuery(sort: MediaSort, search: string, connectionIds: string[] = []) {
   return infiniteQueryOptions({
-    queryKey: queryKeys.mediaList(sort, search),
+    queryKey: queryKeys.mediaList(sort, search, connectionIds),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
@@ -73,6 +86,7 @@ export function mediaListQuery(sort: MediaSort, search: string) {
               type: "movie",
               sort,
               search,
+              connectionId: connectionIds.length > 0 ? connectionIds : undefined,
               cursor: pageParam,
               limit: PAGE_SIZE,
             },
@@ -87,10 +101,10 @@ export function mediaListQuery(sort: MediaSort, search: string) {
   });
 }
 
-export function mediaEntriesQuery(mediaId: string) {
+export function mediaEntriesQuery(mediaId: string, connectionIds: string[] = []) {
   return queryOptions({
-    queryKey: queryKeys.mediaEntries(mediaId),
-    queryFn: ({ signal }) => fetchMediaEntries(mediaId, signal),
+    queryKey: queryKeys.mediaEntries(mediaId, connectionIds),
+    queryFn: ({ signal }) => fetchMediaEntries(mediaId, signal, connectionIds),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });

@@ -14,10 +14,10 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.provider.tmdb.FanartClient
-import vault.medialibrary.provider.tmdb.FanartSettings
-import vault.medialibrary.provider.tmdb.TmdbClient
-import vault.medialibrary.provider.tmdb.TmdbSettings
+import vault.medialibrary.tmdb.FanartClient
+import vault.medialibrary.tmdb.FanartSettings
+import vault.medialibrary.tmdb.TmdbClient
+import vault.medialibrary.tmdb.TmdbSettings
 import java.net.URI
 import kotlin.test.assertFailsWith
 

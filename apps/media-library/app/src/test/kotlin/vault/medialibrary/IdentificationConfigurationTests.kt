@@ -8,7 +8,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Configuration
 import vault.medialibrary.identification.IdentificationConfigurationValidator
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.provider.tmdb.TmdbSettings
+import vault.medialibrary.tmdb.TmdbSettings
 
 internal class IdentificationConfigurationTests {
     private val runner =

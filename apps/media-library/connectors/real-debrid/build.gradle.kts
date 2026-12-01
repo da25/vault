@@ -1,8 +1,6 @@
 dependencies {
     api(project(":platform:common"))
-    implementation(project(":platform:crypto"))
     implementation(project(":platform:persistence"))
-    implementation(project(":connectors:http"))
     implementation(project(":features:identity"))
     implementation(project(":features:connections"))
     implementation(libs.resilience4j.ratelimiter)

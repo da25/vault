@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.security.core.authority.AuthorityUtils
@@ -28,16 +29,15 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.testcontainers.postgresql.PostgreSQLContainer
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.authorization.DeviceAuthorizationRepository
-import vault.medialibrary.authorization.DeviceAuthorizationSettings
-import vault.medialibrary.authorization.DeviceAuthorizationStateCodec
 import vault.medialibrary.connection.ConnectionRepository
-import vault.medialibrary.connection.ConnectionTorrentsService
-import vault.medialibrary.credentials.CredentialCodec
 import vault.medialibrary.identity.AppPrincipal
 import vault.medialibrary.identity.AppUser
 import vault.medialibrary.identity.UserRepository
-import vault.medialibrary.provider.realdebrid.RealDebridCredentials
+import vault.medialibrary.realdebrid.ConnectionTorrentsService
+import vault.medialibrary.realdebrid.DeviceAuthorizationRepository
+import vault.medialibrary.realdebrid.DeviceAuthorizationSettings
+import vault.medialibrary.realdebrid.DeviceAuthorizationStateCodec
+import vault.medialibrary.realdebrid.RealDebridCredentials
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
@@ -183,17 +183,21 @@ internal abstract class ApplicationIntegrationTest {
 
         fun startAuthorization(): MvcTestResult {
             csrf()
-            return request(post("/api/connections/real-debrid/authorizations"))
+            return request(
+                post("/api/connection-authorizations")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"provider":"real_debrid"}"""),
+            )
         }
 
         fun completeAuthorization(attemptId: String): MvcTestResult =
-            request(post("/api/connections/real-debrid/authorizations/$attemptId/complete"))
+            request(post("/api/connection-authorizations/$attemptId/complete"))
 
         fun connect(id: Long = 42): MvcTestResult {
             val started = startAuthorization()
             check(started.response.status == 201) { started.response.contentAsString }
             val body = json.readTree(started.response.contentAsString)
-            provider.approve(body["userCode"].asString(), id)
+            provider.approve(body["flow"]["userCode"].asString(), id)
             ready()
             return completeAuthorization(body["id"].asString())
         }

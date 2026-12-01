@@ -2,16 +2,12 @@ package vault.medialibrary.sync
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import io.temporal.activity.ActivityCancellationType
-import io.temporal.activity.ActivityOptions
-import io.temporal.common.RetryOptions
 import io.temporal.failure.ActivityFailure
 import io.temporal.failure.CanceledFailure
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
 import vault.medialibrary.inventory.ScanScope
-import java.time.Duration
 
 data class ScannedConnection
 @JsonCreator
@@ -32,37 +28,15 @@ interface ConnectionScanWorkflow {
 class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
     override fun scan(scope: ScanScope): ScannedConnection {
         val request = scope.request
-        val shortOptions =
-            ActivityOptions
-                .newBuilder()
-                .setStartToCloseTimeout(Duration.ofSeconds(45))
-                .setRetryOptions(
-                    RetryOptions
-                        .newBuilder()
-                        .setMaximumAttempts(5)
-                        .build(),
-                ).build()
-        val operations = Workflow.newActivityStub(InventoryOperations::class.java, shortOptions)
+        val operations = Workflow.newActivityStub(InventoryActivities::class.java, SHORT_INVENTORY_ACTIVITY_OPTIONS)
         var primaryFailure: RuntimeException? = null
         val removed: Long
         try {
             operations.initialize(scope)
-            val policy = request.policy
             val scan =
                 Workflow.newActivityStub(
-                    InventoryOperations::class.java,
-                    ActivityOptions
-                        .newBuilder()
-                        .setStartToCloseTimeout(policy.attemptTimeout)
-                        .setScheduleToCloseTimeout(policy.totalTimeout)
-                        .setHeartbeatTimeout(policy.heartbeatTimeout)
-                        .setCancellationType(ActivityCancellationType.WAIT_CANCELLATION_COMPLETED)
-                        .setRetryOptions(
-                            RetryOptions
-                                .newBuilder()
-                                .setMaximumAttempts(policy.maxAttempts)
-                                .build(),
-                        ).build(),
+                    InventoryActivities::class.java,
+                    scanActivityOptions(request.policy),
                 )
             removed = scan.scan(scope)
         } catch (error: RuntimeException) {
@@ -80,16 +54,8 @@ class ConnectionScanWorkflowImpl : ConnectionScanWorkflow {
                     .newDetachedCancellationScope {
                         Workflow
                             .newActivityStub(
-                                InventoryOperations::class.java,
-                                shortOptions
-                                    .toBuilder()
-                                    .setScheduleToCloseTimeout(request.policy.cleanupTimeout)
-                                    .setRetryOptions(
-                                        RetryOptions
-                                            .newBuilder()
-                                            .setMaximumInterval(Duration.ofSeconds(30))
-                                            .build(),
-                                    ).build(),
+                                InventoryActivities::class.java,
+                                scanCleanupActivityOptions(request.policy),
                             ).close(scope)
                     }.run()
             } catch (cleanup: ActivityFailure) {

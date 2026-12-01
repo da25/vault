@@ -5,12 +5,13 @@ import { AnimatePresence } from "motion/react";
 import { Select } from "@base-ui/react/select";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { api, requireSuccess, unwrap } from "@/lib/client";
+import { api, unwrap, VaultError } from "@/lib/client";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";
 import { TrailerStage } from "./components/TrailerStage";
 import {
+  ConnectionFilterControl,
   DockRightControls,
   TopBarSyncControl,
   type ConnectedAccount,
@@ -19,23 +20,31 @@ import {
 import { feedback } from "./lib/feedback";
 import { readSavedPlayer, savePlayer, type PlayerId } from "./lib/preferences";
 import {
-  currentSyncQuery,
   isSyncRunning,
+  latestSyncsQuery,
   mediaListQuery,
+  providersQuery,
   queryKeys,
   type AppUser,
   type Connection,
   type Media,
   type MediaSort,
-  type Sync,
+  type Provider,
 } from "./lib/queries";
 
-function toConnectedAccount(connection: Connection): ConnectedAccount {
+function toConnectedAccount(
+  connection: Connection,
+  providersById: Map<string, Provider>,
+): ConnectedAccount {
+  const provider = providersById.get(connection.provider);
   return {
     id: connection.id,
-    providerLabel: connection.provider === "real_debrid" ? "Real-Debrid" : connection.provider,
-    badge: connection.provider === "real_debrid" ? "RD" : "DB",
-    accountName: connection.externalAccountId || connection.id,
+    provider: connection.provider,
+    providerLabel: provider?.displayName ?? connection.provider,
+    logoUrl: provider?.logoUrl,
+    accountName: connection.externalAccountId,
+    status: connection.status,
+    lastSyncedAt: connection.lastSyncedAt,
   };
 }
 
@@ -45,6 +54,7 @@ export function VaultShelf({
   sound,
   onSoundToggle,
   onAddAccount,
+  onReconnectAccount,
   onDisconnect,
   onSignOut,
   accountError,
@@ -54,12 +64,14 @@ export function VaultShelf({
   sound: boolean;
   onSoundToggle: () => void;
   onAddAccount: () => void;
+  onReconnectAccount: (id: string) => void;
   onDisconnect: (id: string) => void;
   onSignOut: () => void;
   accountError?: string | null;
 }) {
   const client = useQueryClient();
   const [sort, setSort] = useState<MediaSort>("RECENT");
+  const [selectedConnectionIds, setSelectedConnectionIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
@@ -69,7 +81,19 @@ export function VaultShelf({
   const [pendingDisconnect, setPendingDisconnect] = useState<ConnectedAccount | null>(null);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
 
-  const accounts = useMemo(() => connections.map(toConnectedAccount), [connections]);
+  const providers = useQuery(providersQuery(true));
+  const providersById = useMemo(
+    () => new Map((providers.data ?? []).map((p) => [p.id, p])),
+    [providers.data],
+  );
+  const accounts = useMemo(
+    () => connections.map((c) => toConnectedAccount(c, providersById)),
+    [connections, providersById],
+  );
+  const defaultSyncConnectionIds = useMemo(() => {
+    const activeIds = connections.filter((c) => c.status === "ACTIVE").map((c) => c.id);
+    return activeIds.length > 0 ? activeIds : connections.map((c) => c.id);
+  }, [connections]);
   const userName = user.displayName || user.email;
 
   const trailerPositions = useRef(new Map<string, number>());
@@ -78,17 +102,28 @@ export function VaultShelf({
   const searchRef = useRef<HTMLInputElement>(null);
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
 
-  const syncStatus = useQuery(currentSyncQuery());
-  const latest = syncStatus.data;
-  const busy = isSyncRunning(latest);
+  const syncStatus = useQuery(latestSyncsQuery());
+  const syncList = useMemo(() => syncStatus.data ?? [], [syncStatus.data]);
+  const runningSyncs = useMemo(() => syncList.filter(isSyncRunning), [syncList]);
+  const runningByConnection = useMemo(
+    () => new Map(runningSyncs.map((s) => [s.connectionId, s])),
+    [runningSyncs],
+  );
+  const latest = syncList[0] ?? null;
+  const busy = runningSyncs.length > 0;
 
   const sync = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/sync")),
+    mutationFn: async (connectionIds: string[]) =>
+      unwrap(await api.POST("/api/syncs", { body: { connectionIds } })).items,
     retry: false,
     onSuccess: (started) => {
       setHasNewUpdates(false);
-      const optimistic: Sync = { runId: started.runId, status: "RUNNING", result: null };
-      client.setQueryData(queryKeys.sync, optimistic);
+      client.setQueryData(queryKeys.sync, started);
+    },
+    onError: (err) => {
+      if (err instanceof VaultError && err.status === 409) {
+        void client.invalidateQueries({ queryKey: queryKeys.connections });
+      }
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: queryKeys.sync });
@@ -96,14 +131,19 @@ export function VaultShelf({
   });
 
   const cancelSync = useMutation({
-    mutationFn: async (runId: string) =>
-      requireSuccess(await api.POST("/api/sync/{runId}/cancel", { params: { path: { runId } } })),
+    mutationFn: async (ids: string[]) => {
+      await Promise.all(
+        ids.map(async (id) =>
+          unwrap(await api.POST("/api/syncs/{id}/cancel", { params: { path: { id } } })),
+        ),
+      );
+    },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: queryKeys.sync });
     },
   });
 
-  const mediaQuery = useInfiniteQuery(mediaListQuery(sort, deferredSearch));
+  const mediaQuery = useInfiniteQuery(mediaListQuery(sort, deferredSearch, selectedConnectionIds));
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = mediaQuery;
 
   useEffect(() => {
@@ -143,6 +183,9 @@ export function VaultShelf({
     if (!wasBusy || busy) return;
 
     const changed = Boolean(latest?.result && (latest.result.identified > 0 || latest.result.removed > 0));
+    if (latest?.status === "FAILED") {
+      void client.invalidateQueries({ queryKey: queryKeys.connections });
+    }
     if (itemCountRef.current === 0) {
       void client.invalidateQueries({ queryKey: queryKeys.media });
     } else if (changed) {
@@ -278,41 +321,55 @@ export function VaultShelf({
     <div className="vault-app">
       <header className="vault-dock">
         <div className="vault-dock-inner">
-          <Select.Root
-            value={sort}
-            onValueChange={(value) => {
-              feedback(sound, "open");
-              setOpenMediaId(null);
-              setSort(value === "TITLE" ? "TITLE" : "RECENT");
-            }}
-          >
-            <Select.Trigger className="vault-select-trigger" aria-label="Sort media">
-              <Select.Value>{sort === "TITLE" ? "A–Z" : "Recent"}</Select.Value>
-              <Select.Icon className="vault-select-icon">
-                <ChevronDown size={13} />
-              </Select.Icon>
-            </Select.Trigger>
-            <Select.Portal>
-              <Select.Positioner alignItemWithTrigger={false} side="bottom" align="start" sideOffset={6} className="vault-select-layer">
-                <Select.Popup className="vault-select-popup">
-                  <Select.List className="flex flex-col gap-0.5">
-                    <Select.Item value="RECENT" className="vault-select-item">
-                      <Select.ItemText>Recent</Select.ItemText>
-                      <Select.ItemIndicator>
-                        <Check size={13} />
-                      </Select.ItemIndicator>
-                    </Select.Item>
-                    <Select.Item value="TITLE" className="vault-select-item">
-                      <Select.ItemText>A–Z</Select.ItemText>
-                      <Select.ItemIndicator>
-                        <Check size={13} />
-                      </Select.ItemIndicator>
-                    </Select.Item>
-                  </Select.List>
-                </Select.Popup>
-              </Select.Positioner>
-            </Select.Portal>
-          </Select.Root>
+          <div className="flex items-center gap-2">
+            <Select.Root
+              value={sort}
+              onValueChange={(value) => {
+                feedback(sound, "open");
+                setOpenMediaId(null);
+                setSort(value === "TITLE" ? "TITLE" : "RECENT");
+              }}
+            >
+              <Select.Trigger className="vault-select-trigger" aria-label="Sort media">
+                <Select.Value>{sort === "TITLE" ? "A–Z" : "Recent"}</Select.Value>
+                <Select.Icon className="vault-select-icon">
+                  <ChevronDown size={13} />
+                </Select.Icon>
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Positioner alignItemWithTrigger={false} side="bottom" align="start" sideOffset={6} className="vault-select-layer">
+                  <Select.Popup className="vault-select-popup">
+                    <Select.List className="flex flex-col gap-0.5">
+                      <Select.Item value="RECENT" className="vault-select-item">
+                        <Select.ItemText>Recent</Select.ItemText>
+                        <Select.ItemIndicator>
+                          <Check size={13} />
+                        </Select.ItemIndicator>
+                      </Select.Item>
+                      <Select.Item value="TITLE" className="vault-select-item">
+                        <Select.ItemText>A–Z</Select.ItemText>
+                        <Select.ItemIndicator>
+                          <Check size={13} />
+                        </Select.ItemIndicator>
+                      </Select.Item>
+                    </Select.List>
+                  </Select.Popup>
+                </Select.Positioner>
+              </Select.Portal>
+            </Select.Root>
+
+            {accounts.length > 0 && (
+              <ConnectionFilterControl
+                accounts={accounts}
+                selectedIds={selectedConnectionIds}
+                sound={sound}
+                onChange={(nextIds) => {
+                  setOpenMediaId(null);
+                  setSelectedConnectionIds(nextIds);
+                }}
+              />
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <div
@@ -339,6 +396,7 @@ export function VaultShelf({
               </button>
               <input
                 ref={searchRef}
+                name="search"
                 type="search"
                 value={search}
                 tabIndex={searchExpanded ? 0 : -1}
@@ -380,9 +438,16 @@ export function VaultShelf({
             <TopBarSyncControl
               syncPhase={syncPhase}
               sound={sound}
-              onSyncTrigger={() => sync.mutate()}
-              onSyncStop={() => {
-                if (latest) cancelSync.mutate(latest.runId);
+              accounts={accounts}
+              runningConnectionIds={[...runningByConnection.keys()]}
+              onSyncTrigger={(ids) => sync.mutate(ids)}
+              onSyncStop={(connectionId) => {
+                if (connectionId) {
+                  const target = runningByConnection.get(connectionId);
+                  if (target) cancelSync.mutate([target.id]);
+                } else if (runningSyncs.length > 0) {
+                  cancelSync.mutate(runningSyncs.map((s) => s.id));
+                }
               }}
               onPullNew={() => {
                 setOpenMediaId(null);
@@ -392,6 +457,7 @@ export function VaultShelf({
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }
               }}
+              onReconnectAccount={onReconnectAccount}
             />
 
             <DockRightControls
@@ -404,6 +470,7 @@ export function VaultShelf({
               sound={sound}
               onSoundToggle={onSoundToggle}
               accounts={accounts}
+              onReconnectAccount={onReconnectAccount}
               onRequestDisconnect={setPendingDisconnect}
               onAddAccount={onAddAccount}
               onSignOut={onSignOut}
@@ -422,7 +489,7 @@ export function VaultShelf({
               disabled={sync.isPending}
               onClick={() => {
                 feedback(sound, "open");
-                sync.mutate();
+                sync.mutate(defaultSyncConnectionIds);
               }}
             >
               Sync library
@@ -468,6 +535,8 @@ export function VaultShelf({
                 <TrailerStage
                   key={activeMedia.id}
                   media={activeMedia}
+                  accounts={accounts}
+                  connectionIds={selectedConnectionIds}
                   player={playerId}
                   sound={sound}
                   shelfRef={shelfRef}

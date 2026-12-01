@@ -1,11 +1,12 @@
 package vault.medialibrary.connection
 
 import tools.jackson.databind.JsonNode
+import vault.medialibrary.ConnectionRef
+import vault.medialibrary.DebridInventoryPage
+import vault.medialibrary.PlayableSource
+import vault.medialibrary.ResolvedStream
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
-import vault.medialibrary.provider.DebridInventoryPage
-import vault.medialibrary.provider.PlayableSource
-import vault.medialibrary.provider.ResolvedStream
 import java.util.UUID
 
 /** Pull capability: lists paginated inventory entries from a connected debrid account. */
@@ -28,7 +29,7 @@ interface ProviderInventorySource {
 
 /** Evidence capability: fetches sanitized source metadata for media identification (no links or credentials). */
 fun interface SourceDetailsReader {
-    fun readDetails(userId: UUID, connectionId: UUID, authorizationGeneration: UUID, sourceId: String): JsonNode
+    fun readDetails(connection: ConnectionRef, sourceId: String): JsonNode
 }
 
 /** Provider-specific implementation of [SourceDetailsReader], receiving an ownership- and generation-fenced connection. */
@@ -40,14 +41,9 @@ interface ProviderSourceDetailsReader {
 
 /** Playback capability: resolves playable files and direct stream links for a connected entry. */
 interface PlaybackSource {
-    fun playableSource(
-        userId: UUID,
-        connectionId: UUID,
-        authorizationGeneration: UUID,
-        sourceId: String,
-    ): PlayableSource
+    fun playableSource(connection: ConnectionRef, sourceId: String): PlayableSource
 
-    fun resolveStream(userId: UUID, connectionId: UUID, authorizationGeneration: UUID, link: String): ResolvedStream
+    fun resolveStream(connection: ConnectionRef, link: String): ResolvedStream
 }
 
 /** Provider-specific implementation of [PlaybackSource], receiving an ownership- and generation-fenced connection. */

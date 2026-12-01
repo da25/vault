@@ -22,13 +22,14 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         browser.csrf()
         val played =
             browser.request(
-                post("/api/playback")
+                post("/api/playbacks")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"entryId":"$entryId"}"""),
             )
-        assertThat(played).withFailMessage(played.response.contentAsString).hasStatus(200)
+        assertThat(played).withFailMessage(played.response.contentAsString).hasStatus(201)
         val playBody = json.readTree(played.response.contentAsString)
         val streamUrl = playBody["streamUrl"].asString()
+        assertThat(playBody["expiresAt"].asString()).isNotBlank()
 
         // External media players fetch stream redirects without browser session cookies.
         for (method in listOf(get(streamUrl), head(streamUrl))) {
@@ -64,7 +65,7 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         stranger.csrf()
         assertThat(
             stranger.request(
-                post("/api/playback")
+                post("/api/playbacks")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"entryId":"$entryId"}"""),
             ),
@@ -74,11 +75,11 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         owner.csrf()
         val largest =
             owner.request(
-                post("/api/playback")
+                post("/api/playbacks")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"entryId":"$entryId"}"""),
             )
-        assertThat(largest).hasStatus(200)
+        assertThat(largest).hasStatus(201)
         val largestStreamUrl = json.readTree(largest.response.contentAsString)["streamUrl"].asString()
         val largestRedirect = mvc.perform(get(largestStreamUrl))
         assertThat(largestRedirect).hasStatus(307)

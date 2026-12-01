@@ -16,8 +16,7 @@ import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.inventory.StaleInventoryScan
 import vault.medialibrary.inventory.UnstableInventory
-import vault.medialibrary.provider.DebridInventoryEntry
-import vault.medialibrary.provider.realdebrid.RealDebridFailure
+import vault.medialibrary.realdebrid.RealDebridFailure
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -183,6 +182,7 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         assertThat(otherRows.size).isEqualTo(3)
         provider.torrentStatus = 204
         scan(scope())
+        assertThat(inventory.purgeStaleEntries(500)).isEqualTo(3)
         assertThat(rows()).isEmpty()
         assertThat(rows(otherId)).isEqualTo(otherRows)
     }

@@ -12,7 +12,6 @@ import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
 import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationSummary
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
@@ -35,9 +34,13 @@ internal class IdentificationContinuationTests {
             val worker = environment.newWorker("identification-continuation")
             worker.registerWorkflowImplementationTypes(IdentificationWorkflowImpl::class.java)
             worker.registerActivitiesImplementations(
-                object : IdentificationOperations {
-                    override fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID> =
-                        ids.filter { after == null || it > after }.take(limit)
+                object : IdentificationActivities {
+                    override fun select(
+                        scope: ScanScope,
+                        after: UUID?,
+                        limit: Int,
+                        identificationVersion: Int,
+                    ): List<UUID> = ids.filter { after == null || it > after }.take(limit)
 
                     override fun identify(command: IdentificationCommand): IdentificationOutcome {
                         processed.add(command.entryId)
@@ -88,9 +91,9 @@ internal class IdentificationContinuationTests {
                 )
             val result =
                 workflow.identify(
-                    IdentificationBatch(scope, policy, summary = IdentificationSummary(unresolved = 2)),
+                    IdentificationBatch(scope, policy, summary = SyncResult(unresolved = 2)),
                 )
-            assertThat(result).isEqualTo(IdentificationSummary(identified = 12, unresolved = 2))
+            assertThat(result).isEqualTo(SyncResult(identified = 12, unresolved = 2))
             assertThat(processed).containsExactlyElementsOf(ids)
             val execution = requireNotNull(WorkflowStub.fromTyped(workflow).execution)
             var runId = execution.runId

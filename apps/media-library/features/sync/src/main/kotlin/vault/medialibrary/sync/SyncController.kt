@@ -1,43 +1,73 @@
 package vault.medialibrary.sync
 
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import vault.medialibrary.CursorPage
+import vault.medialibrary.Items
 import vault.medialibrary.identity.AppPrincipal
 import java.util.UUID
 
 @RestController
-@RequestMapping("/api/sync")
+@RequestMapping(SyncController.PATH, produces = [MediaType.APPLICATION_JSON_VALUE])
 internal class SyncController(private val sync: SyncService) {
-    @PostMapping
+    @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
     @ResponseStatus(HttpStatus.ACCEPTED)
-    fun start(
+    fun createSync(
         @AuthenticationPrincipal
         principal: AppPrincipal,
-    ): SyncStarted = sync.start(principal.userId)
+        @Valid
+        @RequestBody
+        request: CreateSyncRequest,
+    ): Items<Sync> = Items(sync.start(principal.userId, request.connectionIds))
 
-    @PostMapping("/{runId}/cancel")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    fun cancel(
-        @AuthenticationPrincipal
-        principal: AppPrincipal,
-        @PathVariable
-        runId: UUID,
-    ) {
-        sync.cancel(principal.userId, runId)
-    }
-
-    @GetMapping("/current")
-    fun current(
+    @GetMapping
+    fun listSyncs(
         @AuthenticationPrincipal
         principal: AppPrincipal,
         @RequestParam(required = false)
-        runId: UUID?,
-    ): SyncStatus = sync.current(principal.userId, runId)
+        connectionId: UUID?,
+        @RequestParam(required = false)
+        status: SyncState?,
+        @RequestParam(required = false)
+        @Size(max = 512)
+        cursor: String?,
+        @RequestParam(defaultValue = "20")
+        @Min(1)
+        @Max(50)
+        limit: Int,
+    ): CursorPage<Sync> = sync.list(principal.userId, connectionId, status, limit, cursor)
+
+    @GetMapping("/{id}")
+    fun getSync(
+        @AuthenticationPrincipal
+        principal: AppPrincipal,
+        @PathVariable
+        id: UUID,
+    ): Sync = sync.get(principal.userId, id)
+
+    @PostMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    fun cancelSync(
+        @AuthenticationPrincipal
+        principal: AppPrincipal,
+        @PathVariable
+        id: UUID,
+    ): Sync = sync.cancel(principal.userId, id)
+
+    companion object {
+        const val PATH = "/api/syncs"
+    }
 }

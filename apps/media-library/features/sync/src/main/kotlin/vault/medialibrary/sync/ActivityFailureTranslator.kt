@@ -7,12 +7,12 @@ import org.springframework.dao.TransientDataAccessException
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
+import vault.medialibrary.DebridProviderFailure
 import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.identification.AiFailureClassification
 import vault.medialibrary.identification.AiFailureClassifier
 import vault.medialibrary.inventory.UnstableInventory
 import vault.medialibrary.parseRetryAfter
-import vault.medialibrary.provider.DebridProviderFailure
 import java.time.Clock
 
 /**

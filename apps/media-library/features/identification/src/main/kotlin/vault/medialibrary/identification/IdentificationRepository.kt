@@ -6,6 +6,8 @@ import org.jooq.impl.DSL.field
 import org.jooq.impl.DSL.trueCondition
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import vault.medialibrary.IdentificationStatus
+import vault.medialibrary.MovieMetadata
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.jooq.tables.records.DebridEntryRecord
 import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
@@ -16,22 +18,24 @@ import vault.medialibrary.jooq.tables.references.IDENTIFICATION_OBSERVATION
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
 import vault.medialibrary.persistence.databaseNow
-import vault.medialibrary.provider.tmdb.MovieMetadata
 import java.time.Instant
 import java.time.ZoneOffset.UTC
 import java.util.UUID
 
 @Repository
 class IdentificationRepository(private val dsl: DSLContext) {
-    fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID> = dsl
+    fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int = 1): List<UUID> = dsl
         .select(DEBRID_ENTRY.ID)
         .from(DEBRID_ENTRY)
+        .join(DEBRID_CONNECTION)
+        .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
         .join(SERVICE_CONNECTION)
         .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
         .where(
             SERVICE_CONNECTION.USER_ID
                 .eq(scope.request.userId)
                 .and(DEBRID_ENTRY.CONNECTION_ID.eq(scope.request.connectionId))
+                .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH))
                 .and(
                     if (after == null) {
                         trueCondition()
@@ -42,7 +46,11 @@ class IdentificationRepository(private val dsl: DSLContext) {
                     dsl
                         .selectOne()
                         .from(ENTRY_IDENTIFICATION)
-                        .where(ENTRY_IDENTIFICATION.ENTRY_ID.eq(DEBRID_ENTRY.ID)),
+                        .where(
+                            ENTRY_IDENTIFICATION.ENTRY_ID
+                                .eq(DEBRID_ENTRY.ID)
+                                .and(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.ge(identificationVersion)),
+                        ),
                 ),
         ).orderBy(DEBRID_ENTRY.ID)
         .limit(limit)
@@ -106,7 +114,8 @@ class IdentificationRepository(private val dsl: DSLContext) {
         media: MovieMetadata,
     ): IdentificationOutcome {
         val entry = entry(snapshot.command) ?: return IdentificationOutcome.SKIPPED
-        if (accepted(entry.id!!)) {
+        val targetVersion = snapshot.command.policy.identificationVersion
+        if (accepted(entry.id!!, targetVersion)) {
             return IdentificationOutcome.SKIPPED
         }
         verifyLease(snapshot, entry)
@@ -121,6 +130,7 @@ class IdentificationRepository(private val dsl: DSLContext) {
                 .set(MEDIA.YEAR, media.year)
                 .set(MEDIA.BACKDROP_URL, media.backdropUrl)
                 .set(MEDIA.YOUTUBE_TRAILER_KEY, media.youtubeTrailerKey)
+                .set(MEDIA.METADATA_VERSION, snapshot.command.policy.metadataVersion)
                 .onConflict(MEDIA.TYPE, MEDIA.TMDB_ID)
                 .doUpdate()
                 .set(MEDIA.IMDB_ID, media.imdbId)
@@ -128,6 +138,7 @@ class IdentificationRepository(private val dsl: DSLContext) {
                 .set(MEDIA.YEAR, media.year)
                 .set(MEDIA.BACKDROP_URL, media.backdropUrl)
                 .set(MEDIA.YOUTUBE_TRAILER_KEY, media.youtubeTrailerKey)
+                .set(MEDIA.METADATA_VERSION, snapshot.command.policy.metadataVersion)
                 .returningResult(MEDIA.ID)
                 .fetchSingle(MEDIA.ID)!!
         dsl
@@ -139,6 +150,17 @@ class IdentificationRepository(private val dsl: DSLContext) {
             .set(ENTRY_IDENTIFICATION.PROMPT_VERSION, snapshot.command.policy.promptVersion)
             .set(ENTRY_IDENTIFICATION.EVIDENCE_SUMMARY, result.evidenceSummary)
             .set(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION, result.resolution)
+            .set(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION, targetVersion)
+            .onConflict(ENTRY_IDENTIFICATION.ENTRY_ID)
+            .doUpdate()
+            .set(ENTRY_IDENTIFICATION.MEDIA_ID, mediaId)
+            .set(ENTRY_IDENTIFICATION.SCAN_EPOCH, snapshot.command.scope.epoch)
+            .set(ENTRY_IDENTIFICATION.MODEL, snapshot.command.policy.model)
+            .set(ENTRY_IDENTIFICATION.PROMPT_VERSION, snapshot.command.policy.promptVersion)
+            .set(ENTRY_IDENTIFICATION.EVIDENCE_SUMMARY, result.evidenceSummary)
+            .set(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION, result.resolution)
+            .set(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION, targetVersion)
+            .where(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.lt(targetVersion))
             .execute()
         dsl
             .deleteFrom(IDENTIFICATION_OBSERVATION)
@@ -147,6 +169,31 @@ class IdentificationRepository(private val dsl: DSLContext) {
         releaseLease(snapshot.command.entryId)
         return IdentificationOutcome.IDENTIFIED
     }
+
+    fun selectOutdatedMedia(metadataVersion: Int, limit: Int): List<Long> = dsl
+        .select(MEDIA.TMDB_ID)
+        .from(MEDIA)
+        .where(MEDIA.TYPE.eq("movie").and(MEDIA.METADATA_VERSION.lt(metadataVersion)))
+        .orderBy(MEDIA.ID)
+        .limit(limit)
+        .fetch(MEDIA.TMDB_ID)
+        .filterNotNull()
+
+    @Transactional
+    fun refreshMediaMetadata(media: MovieMetadata, metadataVersion: Int): Int = dsl
+        .update(MEDIA)
+        .set(MEDIA.IMDB_ID, media.imdbId)
+        .set(MEDIA.TITLE, media.title)
+        .set(MEDIA.YEAR, media.year)
+        .set(MEDIA.BACKDROP_URL, media.backdropUrl)
+        .set(MEDIA.YOUTUBE_TRAILER_KEY, media.youtubeTrailerKey)
+        .set(MEDIA.METADATA_VERSION, metadataVersion)
+        .where(
+            MEDIA.TYPE
+                .eq("movie")
+                .and(MEDIA.TMDB_ID.eq(media.tmdbId))
+                .and(MEDIA.METADATA_VERSION.lt(metadataVersion)),
+        ).execute()
 
     @Transactional
     fun completedOutcome(command: IdentificationCommand): IdentificationOutcome {
@@ -157,7 +204,7 @@ class IdentificationRepository(private val dsl: DSLContext) {
     @Transactional
     fun unresolved(snapshot: EntrySnapshot, reason: String): IdentificationOutcome {
         val entry = entry(snapshot.command) ?: return IdentificationOutcome.SKIPPED
-        if (accepted(entry.id!!)) {
+        if (accepted(entry.id!!, snapshot.command.policy.identificationVersion)) {
             return IdentificationOutcome.SKIPPED
         }
         verifyLease(snapshot, entry)
@@ -182,19 +229,20 @@ class IdentificationRepository(private val dsl: DSLContext) {
     }
 
     private fun terminalOutcome(command: IdentificationCommand): IdentificationOutcome? {
-        val acceptedEpoch =
+        val existing =
             dsl
-                .select(ENTRY_IDENTIFICATION.SCAN_EPOCH)
+                .select(ENTRY_IDENTIFICATION.SCAN_EPOCH, ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION)
                 .from(ENTRY_IDENTIFICATION)
                 .where(ENTRY_IDENTIFICATION.ENTRY_ID.eq(command.entryId))
-                .fetchOne(ENTRY_IDENTIFICATION.SCAN_EPOCH)
-        if (acceptedEpoch != null) {
-            return if (acceptedEpoch ==
-                command.scope.epoch
-            ) {
-                IdentificationOutcome.IDENTIFIED
-            } else {
-                IdentificationOutcome.SKIPPED
+                .fetchOne()
+        if (existing != null) {
+            val version = requireNotNull(existing[ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION])
+            if (version >= command.policy.identificationVersion) {
+                return if (existing[ENTRY_IDENTIFICATION.SCAN_EPOCH] == command.scope.epoch) {
+                    IdentificationOutcome.IDENTIFIED
+                } else {
+                    IdentificationOutcome.SKIPPED
+                }
             }
         }
         val unresolved =
@@ -302,6 +350,10 @@ class IdentificationRepository(private val dsl: DSLContext) {
             .fetchOne()
     }
 
-    private fun accepted(entryId: UUID): Boolean =
-        dsl.fetchExists(ENTRY_IDENTIFICATION, ENTRY_IDENTIFICATION.ENTRY_ID.eq(entryId))
+    private fun accepted(entryId: UUID, identificationVersion: Int): Boolean = dsl.fetchExists(
+        ENTRY_IDENTIFICATION,
+        ENTRY_IDENTIFICATION.ENTRY_ID
+            .eq(entryId)
+            .and(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.ge(identificationVersion)),
+    )
 }

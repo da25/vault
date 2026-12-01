@@ -4,9 +4,9 @@ import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import vault.medialibrary.DebridInventoryPage
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
-import vault.medialibrary.provider.DebridInventoryPage
 import java.util.UUID
 import kotlin.test.assertFailsWith
 

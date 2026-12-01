@@ -76,8 +76,8 @@ internal class MediaPaginationTests : ApplicationIntegrationTest() {
         assertThat(entriesPage2["items"].toList().map { it["name"].asString() }).containsExactly("Charlie 1080p")
         assertThat(entriesPage2["nextCursor"].isNull).isTrue()
         assertThat(titlePage1["items"][0].propertyNames())
-            .containsExactlyInAnyOrder("id", "type", "title", "backdropUrl", "youtubeTrailerKey")
+            .containsExactlyInAnyOrder("id", "type", "title", "backdropUrl", "youtubeTrailerKey", "connectionIds")
         assertThat(entriesPage1["items"][0].propertyNames())
-            .containsExactlyInAnyOrder("id", "name", "sizeBytes", "videoResolution")
+            .containsExactlyInAnyOrder("id", "connectionId", "name", "sizeBytes", "videoResolution")
     }
 }

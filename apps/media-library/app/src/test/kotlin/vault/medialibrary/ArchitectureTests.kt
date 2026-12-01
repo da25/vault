@@ -40,7 +40,8 @@ class ArchitectureTests {
                 "java.net..",
                 "java.sql..",
                 "vault.medialibrary.connection..",
-                "vault.medialibrary.credentials..",
+                "vault.medialibrary.realdebrid..",
+                "vault.medialibrary.tmdb..",
             ).check(classes)
         noClasses()
             .that()
@@ -48,26 +49,31 @@ class ArchitectureTests {
             .should()
             .dependOnClassesThat()
             .haveSimpleNameEndingWith("Repository")
+            .orShould()
+            .dependOnClassesThat()
+            .haveSimpleName("CredentialCodec")
             .check(classes)
     }
 
     @Test
-    fun `provider adapters do not depend on application features or persistence`() {
+    fun `provider clients do not depend on application features or persistence`() {
         noClasses()
             .that()
-            .resideInAPackage("vault.medialibrary.provider..")
+            .resideInAPackage("vault.medialibrary.tmdb..")
+            .or()
+            .haveSimpleNameStartingWith("RealDebridClient")
+            .or()
+            .haveSimpleNameStartingWith("RealDebridApi")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage(
                 "vault.medialibrary.connection..",
-                "vault.medialibrary.login..",
-                "vault.medialibrary.authorization..",
-                "vault.medialibrary.credentials..",
                 "vault.medialibrary.identity..",
                 "vault.medialibrary.inventory..",
+                "vault.medialibrary.identification..",
+                "vault.medialibrary.media..",
+                "vault.medialibrary.playback..",
                 "vault.medialibrary.sync..",
-                "vault.medialibrary.security..",
-                "vault.medialibrary.web..",
                 "vault.medialibrary.jooq..",
                 "org.jooq..",
                 "org.springframework.jdbc..",
@@ -81,19 +87,15 @@ class ArchitectureTests {
             .resideInAnyPackage(
                 "vault.medialibrary.inventory..",
                 "vault.medialibrary.identification..",
+                "vault.medialibrary.media..",
                 "vault.medialibrary.playback..",
                 "vault.medialibrary.sync..",
-                "vault.medialibrary.web..",
             ).should()
             .dependOnClassesThat()
-            .resideInAPackage("vault.medialibrary.provider.realdebrid..")
-            .orShould()
-            .dependOnClassesThat()
-            .haveFullyQualifiedName("vault.medialibrary.provider.tmdb.TmdbClient")
-            .orShould()
-            .dependOnClassesThat()
-            .haveFullyQualifiedName("vault.medialibrary.connection.RealDebridAccess")
-            .check(classes)
+            .resideInAnyPackage(
+                "vault.medialibrary.realdebrid..",
+                "vault.medialibrary.tmdb..",
+            ).check(classes)
     }
 
     @Test

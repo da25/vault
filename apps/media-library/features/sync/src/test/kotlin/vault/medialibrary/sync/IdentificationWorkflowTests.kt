@@ -16,7 +16,6 @@ import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
 import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationSummary
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
@@ -43,9 +42,13 @@ internal class IdentificationWorkflowTests {
         val ids = (1L..4L).map { UUID(0, it) }
         val attempts = CopyOnWriteArrayList<Pair<UUID, Int>>()
         worker.registerActivitiesImplementations(
-            object : IdentificationOperations {
-                override fun select(scope: ScanScope, after: UUID?, limit: Int): List<UUID> =
-                    ids.filter { after == null || it > after }.take(limit)
+            object : IdentificationActivities {
+                override fun select(
+                    scope: ScanScope,
+                    after: UUID?,
+                    limit: Int,
+                    identificationVersion: Int,
+                ): List<UUID> = ids.filter { after == null || it > after }.take(limit)
 
                 override fun recordFailure(command: IdentificationCommand): IdentificationOutcome =
                     IdentificationOutcome.FAILED
@@ -99,9 +102,9 @@ internal class IdentificationWorkflowTests {
                     .setTaskQueue(worker.taskQueue)
                     .build(),
             )
-        val carried = IdentificationSummary(identified = 5, unresolved = 2, failed = 3, skipped = 4)
+        val carried = SyncResult(identified = 5, unresolved = 2, failed = 3, skipped = 4)
         val result = workflow.identify(IdentificationBatch(scope, policy, summary = carried))
-        assertThat(result).isEqualTo(IdentificationSummary(identified = 8, unresolved = 2, failed = 4, skipped = 4))
+        assertThat(result).isEqualTo(SyncResult(identified = 8, unresolved = 2, failed = 4, skipped = 4))
         assertThat(attempts.count { it.first == ids[0] }).isEqualTo(2)
         assertThat(attempts.count { it.first == ids[1] }).isEqualTo(1)
         assertThat(attempts.map { it.first }).containsAll(ids)

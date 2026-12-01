@@ -5,17 +5,31 @@ spring:
     namespace: ${TEMPORAL_NAMESPACE:default}
     workers:
       - task-queue: ${app.sync.task-queue}
+        capacity:
+          max-concurrent-activity-executors: ${app.sync.connector-max-concurrent-activities}
+        rate-limits:
+          max-task-queue-activities-per-second: ${app.sync.connector-activities-per-second}
         virtual-threads:
           using-virtual-threads-on-activity-worker: true
         workflow-classes:
-          - vault.medialibrary.sync.SyncWorkflowImpl
+          - vault.medialibrary.sync.ConnectionSyncWorkflowImpl
           - vault.medialibrary.sync.ConnectionScanWorkflowImpl
-          - vault.medialibrary.sync.IdentificationWorkflowImpl
           - vault.medialibrary.sync.MaintenanceWorkflowImpl
+          - vault.medialibrary.sync.StaleEntryPurgeWorkflowImpl
         activity-beans:
           - inventoryActivities
-          - identificationActivities
           - maintenanceActivities
+      - task-queue: ${app.sync.identification-task-queue}
+        capacity:
+          max-concurrent-activity-executors: ${app.sync.identification-max-concurrent-activities}
+        rate-limits:
+          max-task-queue-activities-per-second: ${app.sync.identification-activities-per-second}
+        virtual-threads:
+          using-virtual-threads-on-activity-worker: true
+        workflow-classes:
+          - vault.medialibrary.sync.IdentificationWorkflowImpl
+        activity-beans:
+          - identificationActivities
   ai:
     retry:
       # Spring AI 2.1.0 maps this to Spring RetryPolicy.maxRetries (not total attempts).
@@ -132,9 +146,14 @@ app:
     max-ticket-length: ${PLAYBACK_MAX_TICKET_LENGTH:4096}
     video-suffixes: [.mkv, .mp4, .m4v, .avi, .mov, .webm, .ts, .m2ts, .wmv]
   sync:
-    task-queue: ${SYNC_TASK_QUEUE:inventory}
-    connection-concurrency: ${SYNC_CONNECTION_CONCURRENCY:4}
+    task-queue: ${SYNC_TASK_QUEUE:connector-real-debrid}
+    identification-task-queue: ${SYNC_IDENTIFICATION_TASK_QUEUE:identification}
+    connector-max-concurrent-activities: ${SYNC_CONNECTOR_MAX_CONCURRENT_ACTIVITIES:8}
+    connector-activities-per-second: ${SYNC_CONNECTOR_ACTIVITIES_PER_SECOND:5.0}
+    identification-max-concurrent-activities: ${SYNC_IDENTIFICATION_MAX_CONCURRENT_ACTIVITIES:16}
+    identification-activities-per-second: ${SYNC_IDENTIFICATION_ACTIVITIES_PER_SECOND:20.0}
     cleanup-interval: ${SYNC_CLEANUP_INTERVAL:30d}
+    stale-entry-cleanup-interval: ${SYNC_STALE_ENTRY_CLEANUP_INTERVAL:1d}
     cleanup-jitter: ${SYNC_CLEANUP_JITTER:15s}
     result-timeout: ${SYNC_RESULT_TIMEOUT:5s}
   inventory:
@@ -192,9 +211,8 @@ management:
 logging:
   group:
     debrid:
-      - vault.medialibrary.authorization
       - vault.medialibrary.connection
-      - vault.medialibrary.provider.realdebrid
+      - vault.medialibrary.realdebrid
       - vault.medialibrary.inventory
       - vault.medialibrary.sync
   structured:

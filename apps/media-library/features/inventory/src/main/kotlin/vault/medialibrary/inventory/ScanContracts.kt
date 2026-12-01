@@ -1,12 +1,14 @@
 package vault.medialibrary.inventory
 
 import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import org.hibernate.validator.constraints.time.DurationMin
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.validation.annotation.Validated
+import vault.medialibrary.ConnectionRef
 import java.time.Duration
 import java.util.UUID
 
@@ -22,7 +24,11 @@ constructor(
     val authorizationGeneration: UUID,
     @param:JsonProperty("policy")
     val policy: ScanPolicy,
-)
+) {
+    @get:JsonIgnore
+    val connection: ConnectionRef
+        get() = ConnectionRef(userId, connectionId, authorizationGeneration)
+}
 
 @Validated
 @ConfigurationProperties("app.inventory.scan")

@@ -3,11 +3,12 @@ package vault.medialibrary.connection
 import org.springframework.context.annotation.Primary
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
+import vault.medialibrary.ConnectionRef
+import vault.medialibrary.DebridInventoryPage
+import vault.medialibrary.PlayableSource
+import vault.medialibrary.ResolvedStream
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
-import vault.medialibrary.provider.DebridInventoryPage
-import vault.medialibrary.provider.PlayableSource
-import vault.medialibrary.provider.ResolvedStream
 import java.util.UUID
 
 private fun <T> indexByProvider(adapters: List<T>, providerOf: (T) -> ServiceProvider): Map<ServiceProvider, T> {
@@ -31,6 +32,9 @@ private fun resolveConnection(
     }
     return connection
 }
+
+private fun resolveConnection(connections: ConnectionRepository, ref: ConnectionRef): ServiceConnectionRecord =
+    resolveConnection(connections, ref.userId, ref.connectionId, ref.authorizationGeneration)
 
 @Primary
 @Component
@@ -61,15 +65,10 @@ internal class RoutingSourceDetailsReader(
 ) : SourceDetailsReader {
     private val byProvider = indexByProvider(readers) { it.provider }
 
-    override fun readDetails(
-        userId: UUID,
-        connectionId: UUID,
-        authorizationGeneration: UUID,
-        sourceId: String,
-    ): JsonNode {
-        val connection = resolveConnection(connections, userId, connectionId, authorizationGeneration)
-        val adapter = byProvider[connection.provider] ?: throw ConnectionNotFound()
-        return adapter.readDetails(connection, sourceId)
+    override fun readDetails(connection: ConnectionRef, sourceId: String): JsonNode {
+        val record = resolveConnection(connections, connection)
+        val adapter = byProvider[record.provider] ?: throw ConnectionNotFound()
+        return adapter.readDetails(record, sourceId)
     }
 }
 
@@ -81,25 +80,15 @@ internal class RoutingPlaybackSource(
 ) : PlaybackSource {
     private val byProvider = indexByProvider(sources) { it.provider }
 
-    override fun playableSource(
-        userId: UUID,
-        connectionId: UUID,
-        authorizationGeneration: UUID,
-        sourceId: String,
-    ): PlayableSource {
-        val connection = resolveConnection(connections, userId, connectionId, authorizationGeneration)
-        val adapter = byProvider[connection.provider] ?: throw ConnectionNotFound()
-        return adapter.playableSource(connection, sourceId)
+    override fun playableSource(connection: ConnectionRef, sourceId: String): PlayableSource {
+        val record = resolveConnection(connections, connection)
+        val adapter = byProvider[record.provider] ?: throw ConnectionNotFound()
+        return adapter.playableSource(record, sourceId)
     }
 
-    override fun resolveStream(
-        userId: UUID,
-        connectionId: UUID,
-        authorizationGeneration: UUID,
-        link: String,
-    ): ResolvedStream {
-        val connection = resolveConnection(connections, userId, connectionId, authorizationGeneration)
-        val adapter = byProvider[connection.provider] ?: throw ConnectionNotFound()
-        return adapter.resolveStream(connection, link)
+    override fun resolveStream(connection: ConnectionRef, link: String): ResolvedStream {
+        val record = resolveConnection(connections, connection)
+        val adapter = byProvider[record.provider] ?: throw ConnectionNotFound()
+        return adapter.resolveStream(record, link)
     }
 }

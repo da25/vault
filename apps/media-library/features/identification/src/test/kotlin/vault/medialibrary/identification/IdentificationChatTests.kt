@@ -23,10 +23,10 @@ import tools.jackson.databind.json.JsonMapper
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.provider.tmdb.FanartClient
-import vault.medialibrary.provider.tmdb.FanartSettings
-import vault.medialibrary.provider.tmdb.TmdbClient
-import vault.medialibrary.provider.tmdb.TmdbSettings
+import vault.medialibrary.tmdb.FanartClient
+import vault.medialibrary.tmdb.FanartSettings
+import vault.medialibrary.tmdb.TmdbClient
+import vault.medialibrary.tmdb.TmdbSettings
 import java.net.URI
 import java.time.Duration
 import java.time.Instant

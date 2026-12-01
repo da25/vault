@@ -1,18 +1,22 @@
 package vault.medialibrary.playback
 
 import org.springframework.http.HttpStatus
+import vault.medialibrary.ConnectionRef
 import vault.medialibrary.DomainException
+import java.net.URI
+import java.time.Instant
 import java.util.UUID
 
-data class PlayRequest(val entryId: UUID)
+data class CreatePlaybackRequest(val entryId: UUID)
 
-data class PlayResult(val streamUrl: String)
+data class Playback(
+    val streamUrl: URI,
+    val expiresAt: Instant,
+)
 
 data class PlayableEntry(
     val id: UUID,
-    val userId: UUID,
-    val connectionId: UUID,
-    val authorizationGeneration: UUID,
+    val connection: ConnectionRef,
     val name: String,
     val sourceId: String,
 )

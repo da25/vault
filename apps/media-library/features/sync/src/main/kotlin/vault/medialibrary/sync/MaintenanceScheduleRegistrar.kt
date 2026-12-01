@@ -1,21 +1,18 @@
 package vault.medialibrary.sync
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.temporal.api.enums.v1.ScheduleOverlapPolicy
-import io.temporal.client.WorkflowOptions
 import io.temporal.client.schedules.Schedule
 import io.temporal.client.schedules.ScheduleActionStartWorkflow
 import io.temporal.client.schedules.ScheduleAlreadyRunningException
 import io.temporal.client.schedules.ScheduleClient
 import io.temporal.client.schedules.ScheduleIntervalSpec
-import io.temporal.client.schedules.ScheduleOptions
-import io.temporal.client.schedules.SchedulePolicy
 import io.temporal.client.schedules.ScheduleSpec
 import io.temporal.client.schedules.ScheduleUpdate
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
+import java.time.Duration
 
 private val logger = KotlinLogging.logger {}
 
@@ -28,15 +25,37 @@ internal class MaintenanceScheduleRegistrar(
 ) {
     @EventListener(ApplicationReadyEvent::class)
     fun ensureSchedules() {
-        val desired = expiredAuthorizationsSchedule()
+        ensureSchedule(
+            scheduleId = EXPIRED_AUTHORIZATIONS_SCHEDULE_ID,
+            desired =
+            schedule(
+                workflowType = MaintenanceWorkflow::class.java,
+                workflowId = EXPIRED_AUTHORIZATIONS_WORKFLOW_ID,
+                interval = settings.cleanupInterval,
+            ),
+            interval = settings.cleanupInterval,
+        )
+        ensureSchedule(
+            scheduleId = STALE_ENTRIES_SCHEDULE_ID,
+            desired =
+            schedule(
+                workflowType = StaleEntryPurgeWorkflow::class.java,
+                workflowId = STALE_ENTRIES_WORKFLOW_ID,
+                interval = settings.staleEntryCleanupInterval,
+            ),
+            interval = settings.staleEntryCleanupInterval,
+        )
+    }
+
+    private fun ensureSchedule(scheduleId: String, desired: Schedule, interval: Duration) {
         try {
             scheduleClient.createSchedule(
-                EXPIRED_AUTHORIZATIONS_SCHEDULE_ID,
+                scheduleId,
                 desired,
-                ScheduleOptions.newBuilder().build(),
+                EMPTY_SCHEDULE_OPTIONS,
             )
         } catch (_: ScheduleAlreadyRunningException) {
-            scheduleClient.getHandle(EXPIRED_AUTHORIZATIONS_SCHEDULE_ID).update { input ->
+            scheduleClient.getHandle(scheduleId).update { input ->
                 ScheduleUpdate(
                     Schedule
                         .newBuilder(input.description.schedule)
@@ -51,36 +70,27 @@ internal class MaintenanceScheduleRegistrar(
             message = "Temporal maintenance schedule ensured"
             payload =
                 mapOf(
-                    "scheduleId" to EXPIRED_AUTHORIZATIONS_SCHEDULE_ID,
-                    "interval" to settings.cleanupInterval.toString(),
+                    "scheduleId" to scheduleId,
+                    "interval" to interval.toString(),
                     "taskQueue" to settings.taskQueue,
                 )
         }
     }
 
-    private fun expiredAuthorizationsSchedule(): Schedule = Schedule
+    private fun schedule(workflowType: Class<*>, workflowId: String, interval: Duration): Schedule = Schedule
         .newBuilder()
         .setAction(
             ScheduleActionStartWorkflow
                 .newBuilder()
-                .setWorkflowType(MaintenanceWorkflow::class.java)
-                .setOptions(
-                    WorkflowOptions
-                        .newBuilder()
-                        .setWorkflowId(EXPIRED_AUTHORIZATIONS_WORKFLOW_ID)
-                        .setTaskQueue(settings.taskQueue)
-                        .build(),
-                ).build(),
+                .setWorkflowType(workflowType)
+                .setOptions(scheduledWorkflowOptions(workflowId, settings.taskQueue))
+                .build(),
         ).setSpec(
             ScheduleSpec
                 .newBuilder()
-                .setIntervals(listOf(ScheduleIntervalSpec(settings.cleanupInterval)))
+                .setIntervals(listOf(ScheduleIntervalSpec(interval)))
                 .setJitter(settings.cleanupJitter)
                 .build(),
-        ).setPolicy(
-            SchedulePolicy
-                .newBuilder()
-                .setOverlap(ScheduleOverlapPolicy.SCHEDULE_OVERLAP_POLICY_SKIP)
-                .build(),
-        ).build()
+        ).setPolicy(SKIP_OVERLAP_SCHEDULE_POLICY)
+        .build()
 }

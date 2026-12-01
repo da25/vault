@@ -45,6 +45,12 @@ constructor(
     @param:JsonProperty("maxAttempts")
     @get:Min(1)
     val maxAttempts: Int,
+    @param:JsonProperty("identificationVersion")
+    @get:Min(1)
+    val identificationVersion: Int = 1,
+    @param:JsonProperty("metadataVersion")
+    @get:Min(1)
+    val metadataVersion: Int = 1,
 ) {
     init {
         require(model.isNotBlank() && promptVersion.isNotBlank()) {
@@ -54,6 +60,8 @@ constructor(
         require(concurrency in 1..16) { "Identification concurrency must be in 1..16" }
         require(toolCallLimit in 1..100) { "Identification tool-call-limit must be in 1..100" }
         require(maxAttempts > 0) { "Identification max-attempts must be positive" }
+        require(identificationVersion > 0) { "Identification version must be positive" }
+        require(metadataVersion > 0) { "Metadata version must be positive" }
         require(attemptTimeout >= Duration.ofSeconds(30) && totalTimeout >= attemptTimeout) {
             "Identification attempt-timeout must be at least 30s and no longer than total-timeout"
         }

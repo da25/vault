@@ -15,7 +15,7 @@ import { VaultShelf } from "./VaultShelf";
 
 export function VaultApp() {
   const client = useQueryClient();
-  const [addingAccount, setAddingAccount] = useState(false);
+  const [connectMode, setConnectMode] = useState<{ open: boolean; reconnectId?: string }>({ open: false });
   const [sound, setSound] = useState<boolean>(readSavedSound);
   const [loginFailed, setLoginFailed] = useState(false);
 
@@ -48,15 +48,18 @@ export function VaultApp() {
   const connections = useQuery(connectionsQuery(Boolean(me.data)));
 
   const refreshAuth = useCallback(() => {
-    setAddingAccount(false);
+    setConnectMode({ open: false });
+    client.setQueryData(queryKeys.auth, null);
+    void client.cancelQueries({ queryKey: queryKeys.connections });
     client.removeQueries({ queryKey: queryKeys.media });
     client.removeQueries({ queryKey: queryKeys.sync });
     client.removeQueries({ queryKey: queryKeys.connections });
+    client.removeQueries({ queryKey: queryKeys.providers });
     void client.invalidateQueries({ queryKey: queryKeys.auth });
   }, [client]);
 
   const refreshConnections = useCallback(() => {
-    setAddingAccount(false);
+    setConnectMode({ open: false });
     client.removeQueries({ queryKey: queryKeys.media });
     client.removeQueries({ queryKey: queryKeys.sync });
     void client.invalidateQueries({ queryKey: queryKeys.connections });
@@ -76,7 +79,7 @@ export function VaultApp() {
   const activeConnections = connections.data ?? [];
 
   let content: React.ReactNode;
-  if (me.isPending || (me.data && connections.isPending)) {
+  if (me.isPending) {
     content = (
       <div className="vault-app">
         <main className="vault-gate" role="status" aria-label="Opening Vault">
@@ -84,17 +87,15 @@ export function VaultApp() {
         </main>
       </div>
     );
-  } else if (me.error || connections.error) {
-    const err = me.error ?? connections.error;
-    const retry = me.error ? () => void me.refetch() : () => void connections.refetch();
+  } else if (me.error) {
     content = (
       <div className="vault-app">
         <main className="vault-gate">
           <div className="vault-gate-card">
             <p className="vault-gate-error" role="alert">
-              {err instanceof Error ? err.message : "Could not connect to Vault."}
+              {me.error instanceof Error ? me.error.message : "Could not connect to Vault."}
             </p>
-            <button type="button" className="sym-pill" onClick={retry}>
+            <button type="button" className="sym-pill" onClick={() => void me.refetch()}>
               Retry
             </button>
           </div>
@@ -113,13 +114,37 @@ export function VaultApp() {
         />
       </div>
     );
-  } else if (activeConnections.length === 0 || addingAccount) {
+  } else if (connections.isPending) {
+    content = (
+      <div className="vault-app">
+        <main className="vault-gate" role="status" aria-label="Opening Vault">
+          <LoaderCircle size={18} className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
+        </main>
+      </div>
+    );
+  } else if (connections.error) {
+    content = (
+      <div className="vault-app">
+        <main className="vault-gate">
+          <div className="vault-gate-card">
+            <p className="vault-gate-error" role="alert">
+              {connections.error instanceof Error ? connections.error.message : "Could not connect to Vault."}
+            </p>
+            <button type="button" className="sym-pill" onClick={() => void connections.refetch()}>
+              Retry
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  } else if (activeConnections.length === 0 || connectMode.open) {
     content = (
       <div className="vault-app">
         <ConnectFlow
           sound={sound}
+          reconnectConnectionId={connectMode.reconnectId}
           onConnected={refreshConnections}
-          onBack={activeConnections.length > 0 ? () => setAddingAccount(false) : undefined}
+          onBack={activeConnections.length > 0 ? () => setConnectMode({ open: false }) : undefined}
           onSignOut={() => signOut.mutate()}
         />
       </div>
@@ -127,12 +152,13 @@ export function VaultApp() {
   } else {
     content = (
       <VaultShelf
-        key={activeConnections.map((c) => c.id).join()}
+        key={activeConnections.map((c) => `${c.id}:${c.status}`).join()}
         user={me.data}
         connections={activeConnections}
         sound={sound}
         onSoundToggle={toggleSound}
-        onAddAccount={() => setAddingAccount(true)}
+        onAddAccount={() => setConnectMode({ open: true })}
+        onReconnectAccount={(id) => setConnectMode({ open: true, reconnectId: id })}
         onDisconnect={(id) => disconnect.mutate(id)}
         onSignOut={() => signOut.mutate()}
         accountError={
