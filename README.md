@@ -9,6 +9,8 @@ Currently supports movies; TV playback and collections are deferred.
 - `apps/media-library/`: Kotlin/Spring Boot backend, Temporal workflows, migrations and OpenAPI spec; see its [setup guide](apps/media-library/README.md).
 - `apps/web/`: Next.js Vault UI.
 - Root: repo rules and CI.
+- `.playground/`: ignored reference codebases, notes, experiments and helper scripts shared by
+  the repository. Keep helpers in `.playground/scripts/`; application builds must not depend on it.
 
 ## Setup
 

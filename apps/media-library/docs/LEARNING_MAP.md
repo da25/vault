@@ -5,7 +5,7 @@
 > Each **thread** is as isolated as possible and lists its prerequisites, so you never have to
 > understand five things at once. We'll walk them in order; ask me to expand any thread into a lesson.
 >
-> **Companion working notes** (kept in the project's `.playground/docs/` scratch area, not part of
+> **Companion working notes** (kept in the repository-root `.playground/docs/` scratch area, not part of
 > this tracked doc set): `AUDIT.md` (critique/findings), `SYNC_EXPLAINER.md` (deep dive on scan+identify),
 > `decision-ledger.md` (settled design decisions).
 > Each thread's lesson lives in `lessons/` (e.g. [`lessons/A1-module-architecture.md`](lessons/A1-module-architecture.md)).

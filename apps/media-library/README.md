@@ -182,8 +182,8 @@ Lock order is service connection → debrid scan state → entry → identificat
 
 ## HTTP walkthrough
 
-Start with the web UI. The checked-in `requests/` files still contain legacy login
-requests and are not a current end-to-end walkthrough. The canonical contract is
+Start with the web UI. The obsolete IntelliJ HTTP walkthroughs have been removed.
+The canonical contract is
 [`openapi.json`](openapi.json), exported offline with `./gradlew :app:exportOpenApi`.
 The current flow, through the UI's same-origin proxy, is:
 
@@ -264,10 +264,10 @@ budgets. Multiple deployed replicas would need a deliberately coordinated rate b
 Pacing does not add HTTP retries; Temporal owns scan retries. Ordinary token refresh
 retains authorization generation; reauthorization invalidates both HTTP access and writes.
 
-`POST /api/sync/cancel?runId=<runId>` requests cancellation of that user's specified run
+`POST /api/sync/{runId}/cancel` requests cancellation of that user's specified run
 and returns 202; poll its current status to observe cancellation/cleanup. A run ID is
-required so a stale browser action cannot cancel a replacement execution. Use the
-separate `requests/cancel-sync.http` file deliberately. Result retrieval is bounded to
+required so a stale browser action cannot cancel a replacement execution. Invoke
+cancellation deliberately rather than as a background health check. Result retrieval is bounded to
 five seconds. Application database sessions use a 30s statement timeout, 5s lock timeout
 and 5s pool acquisition/connect limits through standard Hikari/pgJDBC configuration.
 

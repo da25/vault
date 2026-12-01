@@ -33,3 +33,7 @@ See [README.md](README.md) for setup, configuration and checks.
 - Preserve product behavior before removing code. Keep changes scoped; batch checks instead of
   restarting services after each small edit. No live sync/reset or commit without authorization.
 - Optional skill sources are in README. Ignored playground notes are not runtime dependencies.
+- Keep scratch work, reference clones, downloaded archives, experiments and decision notes in
+  the repository-root `.playground/`; do not create module-local playgrounds. Keep helper files
+  together in `.playground/scripts/` without additional subfolders. Preserve playground contents
+  unless the user approves the exact deletion scope.
