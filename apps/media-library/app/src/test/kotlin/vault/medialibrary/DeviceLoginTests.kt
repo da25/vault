@@ -222,7 +222,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         )) {
             val restored = loginStates.decode(codec.encode(state))
             assertThat(json.readTree(json.writeValueAsBytes(restored))["stage"].asString()).isEqualTo(stage)
-            assertThat(restored.javaClass).isEqualTo(state.javaClass)
+            assertThat(restored::class).isEqualTo(state::class)
             assertThat(restored.device.deviceCode).isEqualTo(waiting.device.deviceCode)
             if (restored is Authorized) {
                 assertThat(restored.tokens.accessToken).isEqualTo(tokens.accessToken)

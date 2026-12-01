@@ -139,7 +139,7 @@ class TmdbClient(
                 }
             }
         return candidates
-            .maxWithOrNull(compareBy<TrailerCandidate>({ it.official }, { it.english }, { it.key }))
+            .maxWithOrNull(compareBy({ it.official }, { it.english }, { it.key }))
             ?.key
     }
 
@@ -169,7 +169,7 @@ class TmdbClient(
                 }
             }
         return candidates
-            .maxWithOrNull(compareBy<BackdropCandidate>({ it.voteCount }, { it.voteAverage }, { it.path }))
+            .maxWithOrNull(compareBy({ it.voteCount }, { it.voteAverage }, { it.path }))
             ?.path
     }
 

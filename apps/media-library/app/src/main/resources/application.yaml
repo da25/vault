@@ -64,7 +64,10 @@ spring:
           google:
             client-id: ${GOOGLE_CLIENT_ID:}
             client-secret: ${GOOGLE_CLIENT_SECRET:}
-            scope: openid, email, profile
+            scope:
+              - openid
+              - email
+              - profile
   mvc:
     problemdetails:
       enabled: true

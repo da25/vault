@@ -26,7 +26,7 @@ class ApiExceptionHandler {
             .status(error.status)
             .headers { headers ->
                 if (error.retryAfterSeconds != null) {
-                    headers.set(HttpHeaders.RETRY_AFTER, error.retryAfterSeconds.toString())
+                    headers[HttpHeaders.RETRY_AFTER] = error.retryAfterSeconds.toString()
                 }
             }.body(problem)
     }
