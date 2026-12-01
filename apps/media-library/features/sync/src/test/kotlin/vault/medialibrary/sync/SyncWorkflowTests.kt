@@ -58,7 +58,7 @@ internal class SyncWorkflowTests {
         every { handle.cancel() } returns Unit
         val userId = UUID.randomUUID()
         val runId = UUID.randomUUID()
-        SyncService(client, mockk(), mockk(), mockk(), mockk(), mockk()).cancel(userId, runId)
+        SyncService(client, mockk(), mockk(), mockk(), mockk()).cancel(userId, runId)
         assertThat(target.captured.workflowId).isEqualTo(syncWorkflowId(userId))
         assertThat(target.captured.runId).isEqualTo(runId.toString())
         verify(exactly = 1) { handle.cancel() }

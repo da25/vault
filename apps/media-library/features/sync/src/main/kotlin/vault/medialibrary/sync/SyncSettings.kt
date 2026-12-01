@@ -22,8 +22,6 @@ class SyncSettings(
     val cleanupJitter: Duration = Duration.ofSeconds(15),
     @get:DurationMin(seconds = 1)
     val resultTimeout: Duration = Duration.ofSeconds(5),
-    @get:DurationMin(seconds = 0)
-    val autoSyncCooldown: Duration = Duration.ofMinutes(5),
 ) {
     init {
         require(taskQueue.isNotBlank()) { "app.sync.task-queue must be nonblank" }
@@ -33,6 +31,5 @@ class SyncSettings(
             "app.sync.cleanup-jitter must be non-negative and less than cleanup-interval"
         }
         require(resultTimeout >= Duration.ofSeconds(1)) { "app.sync.result-timeout must be at least 1s" }
-        require(!autoSyncCooldown.isNegative) { "app.sync.auto-sync-cooldown must be non-negative" }
     }
 }

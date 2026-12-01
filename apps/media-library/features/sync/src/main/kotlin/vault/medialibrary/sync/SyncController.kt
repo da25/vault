@@ -1,7 +1,6 @@
 package vault.medialibrary.sync
 
 import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -22,19 +21,6 @@ internal class SyncController(private val sync: SyncService) {
         @AuthenticationPrincipal
         principal: AppPrincipal,
     ): SyncStarted = sync.start(principal.userId)
-
-    @PostMapping("/auto")
-    fun autoStart(
-        @AuthenticationPrincipal
-        principal: AppPrincipal,
-    ): ResponseEntity<SyncStarted> {
-        val started = sync.autoStart(principal.userId)
-        return if (started != null) {
-            ResponseEntity.accepted().body(started)
-        } else {
-            ResponseEntity.noContent().build()
-        }
-    }
 
     @PostMapping("/{runId}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)

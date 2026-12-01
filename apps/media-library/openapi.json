@@ -542,24 +542,6 @@
         "tags" : [ "sync-controller" ]
       }
     },
-    "/api/sync/auto" : {
-      "post" : {
-        "operationId" : "autoStart",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/SyncStarted"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "sync-controller" ]
-      }
-    },
     "/api/sync/current" : {
       "get" : {
         "operationId" : "current",

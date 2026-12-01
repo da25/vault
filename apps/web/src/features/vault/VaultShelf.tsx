@@ -77,28 +77,10 @@ export function VaultShelf({
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const searchRef = useRef<HTMLInputElement>(null);
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
-  const autoSyncRequested = useRef(false);
 
   const syncStatus = useQuery(currentSyncQuery());
   const latest = syncStatus.data;
   const busy = isSyncRunning(latest);
-
-  // Quietly trigger cooldown-aware background sync once per session mount.
-  useEffect(() => {
-    if (autoSyncRequested.current || connections.length === 0) return;
-    autoSyncRequested.current = true;
-    void api
-      .POST("/api/sync/auto")
-      .then((res) => {
-        if (res.response.status === 202 && res.data) {
-          const optimistic: Sync = { runId: res.data.runId, status: "RUNNING", result: null };
-          client.setQueryData(queryKeys.sync, optimistic);
-        }
-      })
-      .catch(() => {
-        // Best-effort; manual sync remains available on the top bar.
-      });
-  }, [connections.length, client]);
 
   const sync = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/sync")),
@@ -147,15 +129,6 @@ export function VaultShelf({
     ],
     [mediaQuery.data],
   );
-
-  // Only poll /api/media while syncing an empty library so returning users never hammer Postgres.
-  useEffect(() => {
-    if (!busy || items.length > 0) return;
-    const timer = window.setInterval(() => {
-      void client.invalidateQueries({ queryKey: queryKeys.media });
-    }, 10_000);
-    return () => window.clearInterval(timer);
-  }, [busy, items.length, client]);
 
   // When a sync finishes: auto-populate an empty shelf, or light up the solid-white refresh button.
   const prevBusyRef = useRef(busy);

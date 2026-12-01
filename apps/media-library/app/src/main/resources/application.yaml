@@ -137,7 +137,6 @@ app:
     cleanup-interval: ${SYNC_CLEANUP_INTERVAL:30d}
     cleanup-jitter: ${SYNC_CLEANUP_JITTER:15s}
     result-timeout: ${SYNC_RESULT_TIMEOUT:5s}
-    auto-sync-cooldown: ${SYNC_AUTO_COOLDOWN:5m}
   inventory:
     scan:
       page-size: ${INVENTORY_SCAN_PAGE_SIZE:100}

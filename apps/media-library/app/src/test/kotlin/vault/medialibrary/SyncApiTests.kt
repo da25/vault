@@ -220,25 +220,14 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    fun `auto sync respects cooldown while manual bodyless sync bypasses it and reports removed entries`() {
+    fun `sync removes stale entries absent from the provider and reports removed count`() {
         val browser = Browser()
-        browser.signIn("google-auto")
-        browser.csrf()
-        // No connections yet -> 204 No Content.
-        assertThat(browser.request(post("/api/sync/auto"))).hasStatus(204)
-
-        browser.connect(42)
+        browser.login(42)
         val userId = localUserId()
-        browser.csrf()
-        val autoStarted = browser.request(post("/api/sync/auto"))
-        assertThat(autoStarted).hasStatus(202)
-        val firstRun = runId(autoStarted)
+        val firstRun = runId(start(browser))
         finish(userId, firstRun)
 
-        // Immediately calling auto-sync again within cooldown -> 204 No Content.
-        assertThat(browser.request(post("/api/sync/auto"))).hasStatus(204)
-
-        // Insert a stale entry absent from the provider and trigger manual bodyless sync -> bypasses cooldown & reports removed=1.
+        // Insert a stale entry absent from the provider and run a fresh sync -> reports removed=1.
         jdbc.update(
             """
             INSERT INTO debrid_entry (id, connection_id, source_id, name, hash, size_bytes, status, added_at)
@@ -255,7 +244,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
             """.trimIndent(),
             connectionId(42),
         )
-        val manual = browser.request(post("/api/sync"))
+        val manual = start(browser)
         assertThat(manual).hasStatus(202)
         val secondRun = runId(manual)
         finish(userId, secondRun)

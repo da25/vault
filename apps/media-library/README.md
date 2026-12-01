@@ -204,7 +204,7 @@ The current flow, through the UI's same-origin proxy, is:
    inventory. `GET /api/connections/{id}/torrents?page=1&limit=100` previews a page.
 7. `POST /api/sync` takes no body, starts all active owned connections and returns
    a run-ID receipt. `GET /api/sync/current` reads native Temporal status; concurrent
-   manual starts return 409. `POST /api/sync/auto` applies the auto-sync cooldown.
+   manual starts return 409.
    `POST /api/sync/{runId}/cancel` cancels that specific run.
 8. `GET /api/media` accepts `type=movie`, `sort=RECENT|TITLE`, `search`, `cursor`
    and `limit` (1–100). `/api/media/{id}/entries` accepts `cursor` and `limit`.

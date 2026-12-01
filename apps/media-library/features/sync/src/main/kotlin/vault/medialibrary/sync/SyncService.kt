@@ -5,8 +5,6 @@ import io.temporal.api.enums.v1.WorkflowExecutionStatus
 import io.temporal.api.enums.v1.WorkflowIdConflictPolicy
 import io.temporal.api.enums.v1.WorkflowIdReusePolicy
 import io.temporal.client.WorkflowClient
-import io.temporal.client.WorkflowExecutionAlreadyStarted
-import io.temporal.client.WorkflowNotFoundException
 import io.temporal.client.WorkflowOptions
 import io.temporal.client.WorkflowTargetOptions
 import org.springframework.stereotype.Service
@@ -15,9 +13,6 @@ import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.identification.IdentificationSummary
 import vault.medialibrary.inventory.InventoryRepository
 import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import java.time.Clock
-import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -30,7 +25,6 @@ internal class SyncService(
     private val policy: ScanPolicy,
     private val settings: SyncSettings,
     private val identification: IdentificationPolicy,
-    private val clock: Clock,
 ) {
     fun start(userId: UUID): SyncStarted {
         val requests =
@@ -39,47 +33,6 @@ internal class SyncService(
                     throw ConnectionNotFound()
                 }
             }
-        return startRequests(userId, requests)
-    }
-
-    /** Starts a background sync for all active connections unless one is already running or finished within cooldown. */
-    fun autoStart(userId: UUID): SyncStarted? {
-        val target =
-            WorkflowTargetOptions
-                .newBuilder()
-                .setWorkflowId(syncWorkflowId(userId))
-                .build()
-        val existing =
-            try {
-                client.newUntypedWorkflowStub(target).describe()
-            } catch (_: WorkflowNotFoundException) {
-                null
-            }
-        if (existing != null) {
-            if (existing.status == WorkflowExecutionStatus.WORKFLOW_EXECUTION_STATUS_RUNNING ||
-                existing.status == WorkflowExecutionStatus.WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW
-            ) {
-                return SyncStarted(UUID.fromString(existing.execution.runId))
-            }
-            if (existing.status == WorkflowExecutionStatus.WORKFLOW_EXECUTION_STATUS_COMPLETED) {
-                val closedAt = existing.closeTime
-                if (closedAt != null && Duration.between(closedAt, clock.instant()) < settings.autoSyncCooldown) {
-                    return null
-                }
-            }
-        }
-        val requests = inventory.allScanRequests(userId, policy)
-        if (requests.isEmpty()) {
-            return null
-        }
-        return try {
-            startRequests(userId, requests)
-        } catch (ex: WorkflowExecutionAlreadyStarted) {
-            SyncStarted(UUID.fromString(ex.execution.runId))
-        }
-    }
-
-    private fun startRequests(userId: UUID, requests: List<ScanRequest>): SyncStarted {
         val command =
             SyncCommand(
                 connections = requests,
