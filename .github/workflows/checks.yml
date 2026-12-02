@@ -28,7 +28,7 @@ jobs:
       ci: ${{ steps.filter.outputs.ci }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -113,7 +113,7 @@ jobs:
         run: npm audit --audit-level=high
       - name: Dependency Review (PRs only)
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
 
@@ -148,6 +148,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: write
     concurrency:
       group: deploy-backend-${{ inputs.environment || 'production' }}
       cancel-in-progress: false
@@ -170,8 +171,9 @@ jobs:
           GCP_REGION: ${{ secrets.GCP_REGION }}
         run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Build and push layered container image
+        id: build-push
         uses: docker/build-push-action@v7
         with:
           context: ./apps/media-library
@@ -181,6 +183,12 @@ jobs:
             ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.GCP_AR_REPO }}/${{ secrets.GCP_IMAGE_NAME }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Attest container image provenance (SLSA)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.GCP_AR_REPO }}/${{ secrets.GCP_IMAGE_NAME }}
+          subject-digest: ${{ steps.build-push.outputs.digest }}
+          push-to-registry: false
       - name: Deploy Cloud Run API Service (preserves AlloyDB Auth Proxy sidecar)
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
