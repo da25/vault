@@ -62,7 +62,7 @@ jobs:
         run: ./gradlew :app:bootJar :features:sync:test --no-daemon --console=plain --dependency-verification=lenient
       - name: Upload tested Spring Boot JAR
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: media-library-jar
           path: |
@@ -114,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Download tested Spring Boot JAR
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: media-library-jar
           path: apps/media-library/app/build/libs
