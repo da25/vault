@@ -1,0 +1,45 @@
+# Google Cloud Platform production profile (Cloud Run Service + Cloud Run Worker Pool + AlloyDB Express + Temporal Cloud).
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: 0
+      idle-timeout: 60000 # Release idle connections quickly so AlloyDB Express can scale to zero.
+  temporal:
+    start-workers: ${TEMPORAL_START_WORKERS:true}
+    connection:
+      target: ${TEMPORAL_TARGET}
+      enable-https: ${TEMPORAL_ENABLE_HTTPS:true}
+      api-key: ${TEMPORAL_API_KEY:}
+    namespace: ${TEMPORAL_NAMESPACE}
+  ai:
+    model:
+      chat: google-genai
+    google:
+      genai:
+        vertex-ai: true
+        project-id: ${GOOGLE_CLOUD_PROJECT}
+        location: ${VERTEX_AI_LOCATION:global}
+
+server:
+  address: 0.0.0.0
+  port: ${PORT:8080}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+app:
+  sync:
+    deployment-name: ${TEMPORAL_DEPLOYMENT_NAME:}
+    build-id: ${TEMPORAL_BUILD_ID:}
