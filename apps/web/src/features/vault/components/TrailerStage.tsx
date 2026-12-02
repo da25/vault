@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { api, unwrap, VaultError } from "@/lib/client";
 import { feedback } from "../lib/feedback";
-import { formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
+import { extractReleaseBadges, formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
 import { mediaEntriesQuery, queryKeys, type Media } from "../lib/queries";
 import type { ConnectedAccount } from "./VaultDock";
 import { ProviderLogo } from "./BrandLogos";
@@ -71,13 +71,21 @@ export function TrailerStage({
   const [hoveringControls, setHoveringControls] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quiet, setQuiet] = useState(false);
+  const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
 
   const entries = useQuery(mediaEntriesQuery(media.id, connectionIds));
   const play = useMutation({
     mutationFn: async (entryId: string) =>
       unwrap(await api.POST("/api/playbacks", { body: { entryId } })),
-    onSuccess: (result) => {
-      launchInPlayer(player, result.streamUrl);
+    onSuccess: (result, entryId) => {
+      void launchInPlayer(player, result.streamUrl).then((outcome) => {
+        if (outcome === "copied") {
+          setCopiedEntryId(entryId);
+          window.setTimeout(() => {
+            setCopiedEntryId((prev) => (prev === entryId ? null : prev));
+          }, 1800);
+        }
+      });
     },
     onError: (err) => {
       if (err instanceof VaultError && err.status === 409) {
@@ -311,7 +319,9 @@ export function TrailerStage({
                 <PillScroller label="Available copies" itemCount={list.length} className="w-full">
                   {list.map((entry, index) => {
                     const size = entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : null;
+                    const badges = extractReleaseBadges(entry.name);
                     const opening = play.isPending && play.variables === entry.id;
+                    const copied = copiedEntryId === entry.id;
                     const account = accounts.find((a) => a.id === entry.connectionId);
                     const accountLabel = account ? account.accountName : undefined;
                     const tooltip = accountLabel ? `${entry.name} · ${accountLabel}` : entry.name;
@@ -333,11 +343,18 @@ export function TrailerStage({
                         )}
                         {opening ? (
                           <span>…</span>
+                        ) : copied ? (
+                          <span>Copied</span>
                         ) : (
                           <>
                             {entry.videoResolution && <span>{entry.videoResolution}</span>}
+                            {badges.map((badge) => (
+                              <span key={badge} className="text-white/75">
+                                {badge}
+                              </span>
+                            ))}
                             {size && <span className="text-white/55">{size}</span>}
-                            {!entry.videoResolution && !size && <span>{index + 1}</span>}
+                            {!entry.videoResolution && badges.length === 0 && !size && <span>{index + 1}</span>}
                           </>
                         )}
                       </button>

@@ -31,6 +31,28 @@ class EntryIdentifier internal constructor(
         ) { "Unsupported identification policy" }
         checkpoint()
         val entry = repository.begin(command, attempt, deadline) ?: return repository.completedOutcome(command)
+        IdentificationPreFilter.refusalReason(entry.name)?.let { reason ->
+            logger.atInfo {
+                message = "Entry refused by deterministic pre-filter"
+                payload =
+                    mapOf(
+                        "entryId" to command.entryId,
+                        "reason" to reason,
+                    )
+            }
+            return repository.unresolved(entry, reason)
+        }
+        repository.findAcceptedByHash(entry.hash, command.policy.identificationVersion)?.let { cached ->
+            logger.atInfo {
+                message = "Entry identified via info-hash consensus cache"
+                payload =
+                    mapOf(
+                        "entryId" to command.entryId,
+                        "mediaId" to cached.mediaId,
+                    )
+            }
+            return repository.acceptCached(entry, cached)
+        }
         val request = entry.command.scope.request
         val tools =
             toolFactory.create(

@@ -3,6 +3,7 @@ package vault.medialibrary.identification
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.impl.DSL.field
+import org.jooq.impl.DSL.lower
 import org.jooq.impl.DSL.trueCondition
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -21,6 +22,18 @@ import vault.medialibrary.persistence.databaseNow
 import java.time.Instant
 import java.time.ZoneOffset.UTC
 import java.util.UUID
+
+data class CachedHashIdentification(
+    val mediaId: UUID,
+    val resolution: String?,
+)
+
+private val INFO_HASH_PATTERN = Regex("^[a-f0-9]{40}$")
+private val DEGENERATE_HASHES =
+    setOf(
+        "da39a3ee5e6b4b0d3255bfef95601890afd80709", // sha1("")
+        "0".repeat(40),
+    )
 
 @Repository
 class IdentificationRepository(private val dsl: DSLContext) {
@@ -159,6 +172,73 @@ class IdentificationRepository(private val dsl: DSLContext) {
             .set(ENTRY_IDENTIFICATION.PROMPT_VERSION, snapshot.command.policy.promptVersion)
             .set(ENTRY_IDENTIFICATION.EVIDENCE_SUMMARY, result.evidenceSummary)
             .set(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION, result.resolution)
+            .set(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION, targetVersion)
+            .where(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.lt(targetVersion))
+            .execute()
+        dsl
+            .deleteFrom(IDENTIFICATION_OBSERVATION)
+            .where(IDENTIFICATION_OBSERVATION.ENTRY_ID.eq(entry.id))
+            .execute()
+        releaseLease(snapshot.command.entryId)
+        return IdentificationOutcome.IDENTIFIED
+    }
+
+    /**
+     * Looks up an existing accepted movie identification for the same 40-char torrent info-hash
+     * at or above [minIdentificationVersion], avoiding redundant LLM and TMDB calls.
+     */
+    fun findAcceptedByHash(hash: String, minIdentificationVersion: Int): CachedHashIdentification? {
+        val normalized = hash.trim().lowercase()
+        if (!INFO_HASH_PATTERN.matches(normalized) || normalized in DEGENERATE_HASHES) {
+            return null
+        }
+        return dsl
+            .select(
+                ENTRY_IDENTIFICATION.MEDIA_ID,
+                ENTRY_IDENTIFICATION.VIDEO_RESOLUTION,
+            ).from(ENTRY_IDENTIFICATION)
+            .join(DEBRID_ENTRY)
+            .on(DEBRID_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+            .where(
+                lower(DEBRID_ENTRY.HASH)
+                    .eq(normalized)
+                    .and(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.ge(minIdentificationVersion)),
+            ).orderBy(ENTRY_IDENTIFICATION.ACCEPTED_AT.desc())
+            .limit(1)
+            .fetchOne { record ->
+                CachedHashIdentification(
+                    mediaId = record.get(ENTRY_IDENTIFICATION.MEDIA_ID)!!,
+                    resolution = record.get(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION),
+                )
+            }
+    }
+
+    @Transactional
+    fun acceptCached(snapshot: EntrySnapshot, cached: CachedHashIdentification): IdentificationOutcome {
+        val entry = entry(snapshot.command) ?: return IdentificationOutcome.SKIPPED
+        val targetVersion = snapshot.command.policy.identificationVersion
+        if (accepted(entry.id!!, targetVersion)) {
+            return IdentificationOutcome.SKIPPED
+        }
+        verifyLease(snapshot, entry)
+        dsl
+            .insertInto(ENTRY_IDENTIFICATION)
+            .set(ENTRY_IDENTIFICATION.ENTRY_ID, entry.id)
+            .set(ENTRY_IDENTIFICATION.MEDIA_ID, cached.mediaId)
+            .set(ENTRY_IDENTIFICATION.SCAN_EPOCH, snapshot.command.scope.epoch)
+            .set(ENTRY_IDENTIFICATION.MODEL, snapshot.command.policy.model)
+            .set(ENTRY_IDENTIFICATION.PROMPT_VERSION, snapshot.command.policy.promptVersion)
+            .set(ENTRY_IDENTIFICATION.EVIDENCE_SUMMARY, "Matched by info-hash consensus from existing identification")
+            .set(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION, cached.resolution)
+            .set(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION, targetVersion)
+            .onConflict(ENTRY_IDENTIFICATION.ENTRY_ID)
+            .doUpdate()
+            .set(ENTRY_IDENTIFICATION.MEDIA_ID, cached.mediaId)
+            .set(ENTRY_IDENTIFICATION.SCAN_EPOCH, snapshot.command.scope.epoch)
+            .set(ENTRY_IDENTIFICATION.MODEL, snapshot.command.policy.model)
+            .set(ENTRY_IDENTIFICATION.PROMPT_VERSION, snapshot.command.policy.promptVersion)
+            .set(ENTRY_IDENTIFICATION.EVIDENCE_SUMMARY, "Matched by info-hash consensus from existing identification")
+            .set(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION, cached.resolution)
             .set(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION, targetVersion)
             .where(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.lt(targetVersion))
             .execute()

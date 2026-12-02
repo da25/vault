@@ -178,6 +178,12 @@ class RealDebridClient(
         operation() ?: throw RealDebridFailure("Missing Real-Debrid response")
     } catch (_: HttpClientErrorException.Unauthorized) {
         throw RealDebridAuthorizationRejected()
+    } catch (ex: HttpClientErrorException) {
+        when (ex.statusCode.value()) {
+            451 -> throw RealDebridFailure("Real-Debrid refused this request (451); the release may be blocked or the account temporarily paused")
+            509 -> throw RealDebridFailure("Real-Debrid account slots or bandwidth limit exceeded")
+            else -> throw ex
+        }
     }
 
     fun torrents(accessToken: String, page: Int, limit: Int): DebridInventoryPage {

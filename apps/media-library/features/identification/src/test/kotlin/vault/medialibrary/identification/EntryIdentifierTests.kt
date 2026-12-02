@@ -92,6 +92,7 @@ internal class EntryIdentifierTests {
         val snapshot = EntrySnapshot(command, "source", "原始 Original (2025)", "hash", 12, UUID.randomUUID(), deadline)
         val repository = mockk<IdentificationRepository>()
         every { repository.begin(command, 1, deadline) } returns snapshot
+        every { repository.findAcceptedByHash("hash", policy.identificationVersion) } returns null
         val identified = Identification.Identified(17, "Title agrees", null)
         val metadata = MovieMetadata(17, "tt-test", "Canonical", 2025, null, null)
         every { repository.accept(snapshot, identified, metadata) } returns IdentificationOutcome.IDENTIFIED
@@ -117,6 +118,72 @@ internal class EntryIdentifierTests {
         verify(exactly = 1) { repository.accept(snapshot, identified, metadata) }
         assertThat(model.calls).isEqualTo(3)
         server.verify()
+    }
+
+    @Test
+    fun `reuses existing info-hash identification without calling model or catalog`() {
+        val model = ScriptedModel(emptyList())
+        val policy =
+            IdentificationPolicy(
+                "test",
+                IDENTIFICATION_PROMPT_VERSION,
+                100,
+                4,
+                16,
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(30),
+                Duration.ofMinutes(2),
+                3,
+            )
+        val scan =
+            ScanPolicy(
+                100,
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(30),
+                Duration.ofSeconds(60),
+                3,
+                Duration.ofMinutes(2),
+            )
+        val scope = ScanScope(ScanRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), scan), 1)
+        val command = IdentificationCommand(scope, UUID.randomUUID(), policy)
+        val deadline = Instant.now().plusSeconds(60)
+        val infoHash = "a".repeat(40)
+        val snapshot = EntrySnapshot(command, "source", "Interstellar.2014.2160p.REMUX.mkv", infoHash, 50_000_000_000, UUID.randomUUID(), deadline)
+        val cached = CachedHashIdentification(UUID.randomUUID(), "2160p")
+        val repository = mockk<IdentificationRepository>()
+        every { repository.begin(command, 1, deadline) } returns snapshot
+        every { repository.findAcceptedByHash(infoHash, policy.identificationVersion) } returns cached
+        every { repository.acceptCached(snapshot, cached) } returns IdentificationOutcome.IDENTIFIED
+
+        val identifier =
+            EntryIdentifier(
+                IdentificationChat(
+                    ChatClient.builder(model),
+                    ToolCallingAdvisor.builder(),
+                    ObservationRegistry.NOOP,
+                    JsonMapper.builder().build(),
+                ),
+                policy,
+                repository,
+                JsonMapper.builder().build(),
+                mockk(),
+                mockk<SourceDetailsReader>(),
+            )
+
+        assertThat(identifier.identify(command, 1, deadline) {}).isEqualTo(IdentificationOutcome.IDENTIFIED)
+        verify(exactly = 1) { repository.acceptCached(snapshot, cached) }
+        assertThat(model.calls).isZero()
+    }
+
+    @Test
+    fun `pre-filter refuses pure audio, jav codes, and multi-film collections before model call`() {
+        assertThat(IdentificationPreFilter.refusalReason("MUSE Simulation Theory [DELUXE] FLAC CD 2018")).isNotNull()
+        assertThat(IdentificationPreFilter.refusalReason("PKPD-234.mp4")).isNotNull()
+        assertThat(IdentificationPreFilter.refusalReason("The Dirty Harry Collection (1971-1988)")).isNotNull()
+        assertThat(IdentificationPreFilter.refusalReason("The Matrix Trilogy 1080p BluRay")).isNotNull()
+        // Single films with "Collection" in the edition name or concert videos with video tags must pass through
+        assertThat(IdentificationPreFilter.refusalReason("Seven.Samurai.1954.Criterion.Collection.1080p.BluRay.mkv")).isNull()
+        assertThat(IdentificationPreFilter.refusalReason("Interstellar.2014.2160p.UHD.BluRay.FLAC.mkv")).isNull()
     }
 
     private class ScriptedModel(val script: List<Pair<String, String>>) : ChatModel {
