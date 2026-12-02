@@ -1,0 +1,12 @@
+project_id         = "your-gcp-project-id"
+project_number     = "123456789012"
+region             = "us-west1"
+billing_account_id = "012345-6789AB-CDEF01"
+budget_amount      = "200"
+budget_currency    = "INR"
+github_repo        = "owner/vault"
+
+# Copy from Temporal Cloud UI -> Workers -> Create Worker Deployment -> Access
+temporal_impersonator_emails = [
+  "serverless-<account-id>@prod-example.iam.gserviceaccount.com",
+]

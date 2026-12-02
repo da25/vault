@@ -20,3 +20,11 @@ node_modules/
 /.claude/skills/
 /.agents/.skill-lock.json
 /skills-lock.json
+
+# Terraform local state and secret variable files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tfplan
