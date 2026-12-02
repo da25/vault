@@ -41,5 +41,6 @@ logging:
 
 app:
   sync:
+    stale-entry-cleanup-interval: ${SYNC_STALE_ENTRY_CLEANUP_INTERVAL:7d}
     deployment-name: ${TEMPORAL_DEPLOYMENT_NAME:}
     build-id: ${TEMPORAL_BUILD_ID:}
