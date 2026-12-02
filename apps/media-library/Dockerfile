@@ -1,9 +1,39 @@
-# Multi-stage Java 25 runtime image for Cloud Run Service (API) and Cloud Run Worker Pool (Temporal Workers).
-# Extracts Spring Boot fat JAR into separate lib/ (cached) and app.jar layers for fast deploys and cold starts.
+# Multi-stage Java 25 runtime image with Project Leyden AOT Cache (-XX:AOTCache)
+# for Cloud Run Service (API) and Cloud Run Worker Pool (Temporal Workers).
 FROM eclipse-temurin:25-jre-noble AS extract
-WORKDIR /extract
-COPY app/build/libs/*.jar /extract/fat.jar
-RUN java -Djarmode=tools -jar /extract/fat.jar extract --destination /extract/out
+WORKDIR /app
+
+COPY app/build/libs/*.jar /tmp/app.jar
+RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app \
+    && rm -f /tmp/app.jar
+
+# Build-time Java 25 Leyden AOT training run (exact same JRE, GC, and /app classpath as runtime).
+# Uses an ephemeral random Tink key and disables live DB/Temporal network calls during training.
+RUN set -eu; \
+    KEY_B64="$( (printf '\x1a\x20'; head -c 32 /dev/urandom) | base64 -w0 )"; \
+    TINK_JSON="{\"primaryKeyId\":1,\"key\":[{\"keyData\":{\"typeUrl\":\"type.googleapis.com/google.crypto.tink.AesGcmKey\",\"value\":\"${KEY_B64}\",\"keyMaterialType\":\"SYMMETRIC\"},\"status\":\"ENABLED\",\"keyId\":1,\"outputPrefixType\":\"TINK\"}]}"; \
+    java -XX:+UseG1GC \
+      -XX:AOTCacheOutput=/app/app.aot \
+      -Dspring.context.exit=onRefresh \
+      -jar /app/app.jar \
+      --spring.profiles.active=gcp \
+      --spring.flyway.enabled=false \
+      --spring.jooq.sql-dialect=POSTGRES \
+      --spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/vault \
+      --spring.datasource.username=aot \
+      --spring.datasource.hikari.initialization-fail-timeout=-1 \
+      --spring.datasource.hikari.connection-timeout=250 \
+      --spring.temporal.start-workers=false \
+      --spring.temporal.connection.target=127.0.0.1:7233 \
+      --spring.temporal.namespace=default \
+      --spring.ai.model.chat=openai \
+      --spring.ai.openai.api-key=aot-train \
+      --spring.security.oauth2.client.registration.google.client-id=aot-train \
+      --spring.security.oauth2.client.registration.google.client-secret=aot-train \
+      "--app.credentials.encryption-key=${TINK_JSON}" \
+      --app.tmdb.api-key=aot-train \
+      --app.fanart.api-key=aot-train \
+      --app.schema-verification.enabled=false
 
 FROM eclipse-temurin:25-jre-noble
 ARG SPRING_PROFILES_ACTIVE=gcp
@@ -12,8 +42,9 @@ ARG JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC -XX:+ExitOnOutOfMe
 RUN useradd --uid 10001 --create-home appuser
 WORKDIR /app
 
-COPY --from=extract --chown=appuser:appuser /extract/out/lib /app/lib
-COPY --from=extract --chown=appuser:appuser /extract/out/fat.jar /app/app.jar
+COPY --from=extract --chown=appuser:appuser /app/lib /app/lib
+COPY --from=extract --chown=appuser:appuser /app/app.jar /app/app.jar
+COPY --from=extract --chown=appuser:appuser /app/app.aot /app/app.aot
 
 USER appuser
 ENV PORT=8080 \
@@ -21,4 +52,4 @@ ENV PORT=8080 \
     JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS}
 
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:AOTCache=/app/app.aot", "-jar", "/app/app.jar"]

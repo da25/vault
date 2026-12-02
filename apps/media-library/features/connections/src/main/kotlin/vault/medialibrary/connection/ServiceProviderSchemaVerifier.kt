@@ -2,11 +2,13 @@ package vault.medialibrary.connection
 
 import org.jooq.DSLContext
 import org.springframework.beans.factory.SmartInitializingSingleton
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import vault.medialibrary.jooq.enums.ServiceProvider
 
 /** Fails startup immediately if the PostgreSQL service_provider enum drifts from the Kotlin enum. */
 @Component
+@ConditionalOnProperty(name = ["app.schema-verification.enabled"], matchIfMissing = true)
 class ServiceProviderSchemaVerifier(private val dsl: DSLContext) : SmartInitializingSingleton {
     override fun afterSingletonsInstantiated() {
         verify()
