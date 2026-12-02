@@ -17,12 +17,18 @@ spring:
     namespace: ${TEMPORAL_NAMESPACE}
   ai:
     model:
-      chat: google-genai
+      chat: ${APP_AI_PROVIDER:openai}
     google:
       genai:
         vertex-ai: true
-        project-id: ${GOOGLE_CLOUD_PROJECT}
+        project-id: ${GOOGLE_CLOUD_PROJECT:}
         location: ${VERTEX_AI_LOCATION:global}
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
 
 server:
   address: 0.0.0.0

@@ -74,5 +74,6 @@ variable "secret_names" {
     "fanart-api-key",
     "google-client-secret",
     "temporal-api-key",
+    "openai-api-key",
   ]
 }
