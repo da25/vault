@@ -9,7 +9,7 @@ flyway = "12.4.0"
 spotless = "8.12.0"
 ktlint = "1.8.0"
 kover = "0.9.11"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 detekt-kotlin = "2.4.10"
 
 temporal = "1.40.0"
