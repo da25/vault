@@ -12,7 +12,7 @@ RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app \
 # BuildKit's injected OTEL_EXPORTER_OTLP_* env vars (e.g. unix:///dev/otel-grpc.sock).
 RUN set -eu; \
     unset OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_TRACES_ENDPOINT OTEL_EXPORTER_OTLP_METRICS_ENDPOINT OTEL_EXPORTER_OTLP_LOGS_ENDPOINT OTEL_EXPORTER_OTLP_PROTOCOL; \
-    KEY_B64="$( (printf '\x1a\x20'; head -c 32 /dev/urandom) | base64 -w0 )"; \
+    KEY_B64="$( (printf '\032\040'; head -c 32 /dev/urandom) | base64 -w0 )"; \
     TINK_JSON="{\"primaryKeyId\":1,\"key\":[{\"keyData\":{\"typeUrl\":\"type.googleapis.com/google.crypto.tink.AesGcmKey\",\"value\":\"${KEY_B64}\",\"keyMaterialType\":\"SYMMETRIC\"},\"status\":\"ENABLED\",\"keyId\":1,\"outputPrefixType\":\"TINK\"}]}"; \
     java -XX:+UseG1GC \
       -XX:AOTCacheOutput=/app/app.aot \
