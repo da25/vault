@@ -8,6 +8,7 @@ dependencies {
         // The starter includes its embedded test server; keep that out of the deployed application.
         exclude(group = "io.temporal", module = "temporal-testing")
     }
+    api(libs.temporal.kotlin)
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
