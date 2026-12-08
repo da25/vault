@@ -180,8 +180,12 @@ class RealDebridClient(
         throw RealDebridAuthorizationRejected()
     } catch (ex: HttpClientErrorException) {
         when (ex.statusCode.value()) {
-            451 -> throw RealDebridFailure("Real-Debrid refused this request (451); the release may be blocked or the account temporarily paused")
+            451 -> throw RealDebridFailure(
+                "Real-Debrid refused this request (451); the release may be blocked or the account temporarily paused",
+            )
+
             509 -> throw RealDebridFailure("Real-Debrid account slots or bandwidth limit exceeded")
+
             else -> throw ex
         }
     }
