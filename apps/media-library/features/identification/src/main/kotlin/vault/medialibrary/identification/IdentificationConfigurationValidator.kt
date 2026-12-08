@@ -1,46 +1,131 @@
 package vault.medialibrary.identification
 
+import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatProperties
+import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiConnectionProperties
 import org.springframework.ai.model.openai.autoconfigure.OpenAiAutoConfigurationUtil.resolveCommonProperties
 import org.springframework.ai.model.openai.autoconfigure.OpenAiCommonProperties
 import org.springframework.ai.model.openai.autoconfigure.OpenAiResponsesChatProperties
 import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.diagnostics.AbstractFailureAnalyzer
+import org.springframework.boot.diagnostics.FailureAnalysis
 import org.springframework.stereotype.Component
 
-/** Validate the selected provider against Temporal's deadlines, using Spring AI's native connection resolution. */
+/** Raised at startup when the active AI provider configuration cannot execute safely at runtime. */
+class IdentificationConfigurationException(
+    message: String,
+    val action: String,
+) : IllegalStateException(message)
+
+/** Renders actionable startup failure diagnostics instead of a raw Spring bean creation stack trace. */
+class IdentificationConfigurationFailureAnalyzer :
+    AbstractFailureAnalyzer<IdentificationConfigurationException>() {
+    override fun analyze(
+        rootFailure: Throwable,
+        cause: IdentificationConfigurationException,
+    ): FailureAnalysis = FailureAnalysis(cause.message ?: "Invalid identification AI configuration", cause.action, cause)
+}
+
+/** Validate the selected provider against Temporal's deadlines and Spring AI model constraints at startup. */
 @Component
 @EnableConfigurationProperties(
     OpenAiCommonProperties::class,
     OpenAiResponsesChatProperties::class,
+    GoogleGenAiConnectionProperties::class,
+    GoogleGenAiChatProperties::class,
     GeminiClientSettings::class,
 )
 class IdentificationConfigurationValidator(
     private val policy: IdentificationPolicy,
     private val openai: OpenAiCommonProperties,
     private val responses: OpenAiResponsesChatProperties,
+    private val googleConnection: GoogleGenAiConnectionProperties,
+    private val googleChat: GoogleGenAiChatProperties,
     private val gemini: GeminiClientSettings,
     @Value("\${spring.ai.model.chat}")
     private val provider: String,
 ) : InitializingBean {
     override fun afterPropertiesSet() {
-        require(policy.promptVersion == IDENTIFICATION_PROMPT_VERSION) {
-            "app.identification.prompt-version must match $IDENTIFICATION_PROMPT_VERSION"
+        if (policy.promptVersion != IDENTIFICATION_PROMPT_VERSION) {
+            throw IdentificationConfigurationException(
+                message = "app.identification.prompt-version must match $IDENTIFICATION_PROMPT_VERSION",
+                action = "Set IDENTIFICATION_PROMPT_VERSION=$IDENTIFICATION_PROMPT_VERSION or remove the override.",
+            )
         }
-        if (provider == "openai") {
-            val connection = resolveCommonProperties(openai, responses)
-            require(!connection.apiKey.isNullOrBlank()) { "spring.ai.openai.api-key must be configured" }
-            require(
-                !connection.timeout.isNegative && !connection.timeout.isZero &&
-                    connection.timeout < policy.heartbeatTimeout,
-            ) {
-                "OpenAI timeout must be positive and below the identification heartbeat-timeout"
-            }
-            require(connection.maxRetries == 0) { "OpenAI max-retries must be zero; Temporal owns retries" }
-        } else if (provider == "google-genai") {
-            require(gemini.requestTimeout < policy.heartbeatTimeout) {
-                "Gemini request-timeout must be below the identification heartbeat-timeout"
-            }
+        when (provider) {
+            "openai" -> validateOpenAi()
+            "google-genai" -> validateGoogleGenAi()
         }
+    }
+
+    private fun validateOpenAi() {
+        val connection = resolveCommonProperties(openai, responses)
+        if (connection.apiKey.isNullOrBlank()) {
+            throw IdentificationConfigurationException(
+                message = "spring.ai.openai.api-key must be configured when spring.ai.model.chat=openai",
+                action = "Set OPENAI_API_KEY or switch APP_AI_PROVIDER=google-genai.",
+            )
+        }
+        if (connection.timeout.isNegative || connection.timeout.isZero || connection.timeout >= policy.heartbeatTimeout) {
+            throw IdentificationConfigurationException(
+                message = "OpenAI timeout (${connection.timeout}) must be positive and below the identification heartbeat-timeout (${policy.heartbeatTimeout})",
+                action = "Lower OPENAI_TIMEOUT below IDENTIFICATION_HEARTBEAT_TIMEOUT.",
+            )
+        }
+        if (connection.maxRetries != 0) {
+            throw IdentificationConfigurationException(
+                message = "OpenAI max-retries must be zero; Temporal owns retries",
+                action = "Set spring.ai.openai.max-retries=0.",
+            )
+        }
+    }
+
+    private fun validateGoogleGenAi() {
+        if (gemini.requestTimeout >= policy.heartbeatTimeout) {
+            throw IdentificationConfigurationException(
+                message = "Gemini request-timeout (${gemini.requestTimeout}) must be below the identification heartbeat-timeout (${policy.heartbeatTimeout})",
+                action = "Lower GEMINI_REQUEST_TIMEOUT below IDENTIFICATION_HEARTBEAT_TIMEOUT.",
+            )
+        }
+        if (googleConnection.isVertexAi) {
+            if (googleConnection.projectId.isNullOrBlank()) {
+                throw IdentificationConfigurationException(
+                    message = "spring.ai.google.genai.project-id must be configured when vertex-ai=true",
+                    action = "Set GOOGLE_CLOUD_PROJECT (or disable vertex-ai and configure GEMINI_API_KEY).",
+                )
+            }
+            if (googleConnection.location.isNullOrBlank()) {
+                throw IdentificationConfigurationException(
+                    message = "spring.ai.google.genai.location must be configured when vertex-ai=true",
+                    action = "Set VERTEX_AI_LOCATION (e.g. global for Gemini 3.x models).",
+                )
+            }
+        } else if (googleConnection.apiKey.isNullOrBlank()) {
+            throw IdentificationConfigurationException(
+                message = "spring.ai.google.genai.api-key must be configured when vertex-ai=false",
+                action = "Set GEMINI_API_KEY or enable GEMINI_VERTEX_AI=true.",
+            )
+        }
+
+        val options = googleChat.toOptions()
+        val model = options.model.trim()
+        if (model.isBlank()) {
+            throw IdentificationConfigurationException(
+                message = "spring.ai.google.genai.chat.model must be configured when spring.ai.model.chat=google-genai",
+                action = "Set IDENTIFICATION_MODEL (e.g. gemini-3.8-flash).",
+            )
+        }
+        if (options.thinkingLevel != null && !supportsThinkingLevel(model)) {
+            throw IdentificationConfigurationException(
+                message = "Model '$model' does not support spring.ai.google.genai.chat.thinking-level=${options.thinkingLevel}",
+                action = "Use a Gemini 3.x model (e.g. IDENTIFICATION_MODEL=gemini-3.8-flash) or unset GEMINI_THINKING_LEVEL (Gemini 2.5 uses thinking-budget instead).",
+            )
+        }
+    }
+
+    private fun supportsThinkingLevel(model: String): Boolean {
+        val normalized = model.lowercase().substringAfterLast('/')
+        return normalized.startsWith("gemini-3")
     }
 }

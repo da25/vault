@@ -53,11 +53,19 @@ internal class ActivityBoundaryTests {
             ).isEqualTo(1)
         }
         assertThat(
+            metrics
+                .get("media.library.activity.failures")
+                .tag("category", "transient")
+                .tag("retryable", "true")
+                .counter()
+                .count(),
+        ).isEqualTo(1.0)
+        assertThat(
             metrics.meters
                 .flatMap { it.id.tags }
                 .map { it.key }
                 .distinct(),
-        ).containsExactlyInAnyOrder("activity", "outcome")
+        ).containsExactlyInAnyOrder("activity", "outcome", "category", "retryable")
     }
 
     @ActivityInterface

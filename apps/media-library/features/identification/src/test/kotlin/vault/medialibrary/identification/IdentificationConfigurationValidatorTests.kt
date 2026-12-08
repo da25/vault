@@ -1,0 +1,138 @@
+package vault.medialibrary.identification
+
+import com.google.genai.errors.ApiException
+import com.google.genai.errors.GenAiIOException
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel
+import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatProperties
+import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiConnectionProperties
+import org.springframework.ai.model.openai.autoconfigure.OpenAiCommonProperties
+import org.springframework.ai.model.openai.autoconfigure.OpenAiResponsesChatProperties
+import java.net.URI
+import java.time.Clock
+import java.time.Duration
+
+class IdentificationConfigurationValidatorTests {
+    private fun policy() =
+        IdentificationPolicy(
+            model = "gemini-3.8-flash",
+            promptVersion = IDENTIFICATION_PROMPT_VERSION,
+            batchSize = 100,
+            concurrency = 4,
+            toolCallLimit = 16,
+            attemptTimeout = Duration.ofMinutes(10),
+            totalTimeout = Duration.ofMinutes(30),
+            heartbeatTimeout = Duration.ofMinutes(2),
+            maxAttempts = 3,
+        )
+
+    private fun geminiSettings(timeout: Duration = Duration.ofSeconds(60)) =
+        GeminiClientSettings(
+            baseUrl = URI.create("https://generativelanguage.googleapis.com"),
+            requestTimeout = timeout,
+        )
+
+    private fun validator(
+        provider: String = "google-genai",
+        googleConnection: GoogleGenAiConnectionProperties =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = true
+                projectId = "vault-prod"
+                location = "global"
+            },
+        googleChat: GoogleGenAiChatProperties =
+            GoogleGenAiChatProperties().apply {
+                model = "gemini-3.8-flash"
+                thinkingLevel = GoogleGenAiThinkingLevel.LOW
+            },
+        openai: OpenAiCommonProperties = OpenAiCommonProperties(),
+        responses: OpenAiResponsesChatProperties = OpenAiResponsesChatProperties(),
+        gemini: GeminiClientSettings = geminiSettings(),
+    ) = IdentificationConfigurationValidator(
+        policy = policy(),
+        openai = openai,
+        responses = responses,
+        googleConnection = googleConnection,
+        googleChat = googleChat,
+        gemini = gemini,
+        provider = provider,
+    )
+
+    @Test
+    fun `accepts Vertex AI Gemini 3_8 Flash with LOW thinking level`() {
+        validator().afterPropertiesSet()
+    }
+
+    @Test
+    fun `rejects Gemini 2_5 Flash with thinking-level at startup`() {
+        val chat =
+            GoogleGenAiChatProperties().apply {
+                model = "gemini-2.5-flash"
+                thinkingLevel = GoogleGenAiThinkingLevel.LOW
+            }
+        assertThatThrownBy { validator(googleChat = chat).afterPropertiesSet() }
+            .isInstanceOf(IdentificationConfigurationException::class.java)
+            .hasMessageContaining("gemini-2.5-flash")
+            .hasMessageContaining("thinking-level")
+    }
+
+    @Test
+    fun `rejects Vertex AI without project-id`() {
+        val conn =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = true
+                projectId = ""
+                location = "global"
+            }
+        assertThatThrownBy { validator(googleConnection = conn).afterPropertiesSet() }
+            .isInstanceOf(IdentificationConfigurationException::class.java)
+            .hasMessageContaining("project-id")
+    }
+
+    @Test
+    fun `rejects direct Gemini API without api-key`() {
+        val conn =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = false
+                apiKey = ""
+            }
+        assertThatThrownBy { validator(googleConnection = conn).afterPropertiesSet() }
+            .isInstanceOf(IdentificationConfigurationException::class.java)
+            .hasMessageContaining("api-key")
+    }
+
+    @Test
+    fun `failure analyzer produces actionable analysis`() {
+        val error = IdentificationConfigurationException("bad model", "Set IDENTIFICATION_MODEL=gemini-3.8-flash")
+        val analysis = IdentificationConfigurationFailureAnalyzer().analyze(error)
+        assertThat(analysis).isNotNull()
+        assertThat(analysis!!.description).contains("bad model")
+        assertThat(analysis.action).contains("IDENTIFICATION_MODEL=gemini-3.8-flash")
+    }
+
+    @Test
+    fun `GeminiFailureClassifier categorizes rate limits, auth failures, 5xx, and network errors`() {
+        val classifier = GeminiFailureClassifier()
+        val clock = Clock.systemUTC()
+
+        val rateLimit = classifier.classify(ApiException(429, "RESOURCE_EXHAUSTED", "quota"), clock)
+        assertThat(rateLimit).isInstanceOf(AiFailureClassification.Retryable::class.java)
+        assertThat(rateLimit!!.category).isEqualTo(AiFailureCategory.RATE_LIMITED)
+        assertThat(rateLimit.httpStatus).isEqualTo(429)
+
+        val auth = classifier.classify(ApiException(403, "PERMISSION_DENIED", "denied"), clock)
+        assertThat(auth).isInstanceOf(AiFailureClassification.NonRetryable::class.java)
+        assertThat(auth!!.category).isEqualTo(AiFailureCategory.AUTH_FAILED)
+        assertThat(auth.httpStatus).isEqualTo(403)
+
+        val unavailable = classifier.classify(ApiException(503, "UNAVAILABLE", "overloaded"), clock)
+        assertThat(unavailable).isInstanceOf(AiFailureClassification.Retryable::class.java)
+        assertThat(unavailable!!.category).isEqualTo(AiFailureCategory.UPSTREAM_UNAVAILABLE)
+
+        val network = classifier.classify(GenAiIOException("socket reset"), clock)
+        assertThat(network).isInstanceOf(AiFailureClassification.Retryable::class.java)
+        assertThat(network!!.category).isEqualTo(AiFailureCategory.NETWORK_IO)
+    }
+}
