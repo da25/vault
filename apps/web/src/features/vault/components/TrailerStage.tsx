@@ -7,7 +7,12 @@ import { Maximize2, Minimize2, X } from "lucide-react";
 import { VaultError } from "@/lib/http";
 import { getListConnectionsQueryKey, useCreatePlayback } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
-import { extractReleaseBadges, formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
+import {
+  extractReleaseBadges,
+  formatBytes,
+  launchInPlayer,
+  type PlayerId,
+} from "../lib/preferences";
 import { mediaEntriesQuery, type Media } from "../lib/queries";
 import type { ConnectedAccount } from "./VaultDock";
 import { ProviderLogo } from "./BrandLogos";
@@ -125,8 +130,17 @@ export function TrailerStage({
     }
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable]")) return;
-      if ((event.key === "f" || event.key === "F") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (
+        target instanceof HTMLElement &&
+        target.closest("input, textarea, select, [contenteditable]")
+      )
+        return;
+      if (
+        (event.key === "f" || event.key === "F") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
         event.preventDefault();
         toggleFullscreen();
       }
@@ -198,7 +212,10 @@ export function TrailerStage({
         ),
       );
       const height = (width * 9) / 16;
-      const leftInShelf = Math.max(minLeft, Math.min(cardLeftInShelf + (card.width - width) / 2, maxRight - width));
+      const leftInShelf = Math.max(
+        minLeft,
+        Math.min(cardLeftInShelf + (card.width - width) / 2, maxRight - width),
+      );
 
       const minTop = padT;
       const maxBottom = shelfRect.height - padB;
@@ -206,7 +223,10 @@ export function TrailerStage({
         maxBottom - minTop >= height
           ? maxBottom - height
           : Math.max(minTop, cardTopInShelf + (card.height - height) / 2);
-      const topInShelf = Math.max(minTop, Math.min(cardTopInShelf + (card.height - height) / 2, maxTop));
+      const topInShelf = Math.max(
+        minTop,
+        Math.min(cardTopInShelf + (card.height - height) / 2, maxTop),
+      );
 
       const relLeft = leftInShelf - cardLeftInShelf;
       const relTop = topInShelf - cardTopInShelf;
@@ -217,8 +237,14 @@ export function TrailerStage({
         left: leftInShelf,
         top: topInShelf,
         scale,
-        originX: denom > 0.001 ? `${Math.max(0, Math.min(100, (-relLeft / denom / width) * 100))}%` : "50%",
-        originY: denom > 0.001 ? `${Math.max(0, Math.min(100, (-relTop / denom / height) * 100))}%` : "50%",
+        originX:
+          denom > 0.001
+            ? `${Math.max(0, Math.min(100, (-relLeft / denom / width) * 100))}%`
+            : "50%",
+        originY:
+          denom > 0.001
+            ? `${Math.max(0, Math.min(100, (-relTop / denom / height) * 100))}%`
+            : "50%",
       };
       setBox((prev) => (sameBox(prev, next) ? prev : next));
     }
@@ -266,7 +292,11 @@ export function TrailerStage({
             onPointerMove={wakeChrome}
             onPointerEnter={wakeChrome}
             onDoubleClick={(e) => {
-              if (e.target instanceof HTMLElement && e.target.closest("button, a, media-mute-button")) return;
+              if (
+                e.target instanceof HTMLElement &&
+                e.target.closest("button, a, media-mute-button")
+              )
+                return;
               toggleFullscreen();
             }}
           >
@@ -352,7 +382,11 @@ export function TrailerStage({
                         }}
                       >
                         {account && (
-                          <ProviderLogo logoUrl={account.logoUrl} label={account.providerLabel} size={13} />
+                          <ProviderLogo
+                            logoUrl={account.logoUrl}
+                            label={account.providerLabel}
+                            size={13}
+                          />
                         )}
                         {opening ? (
                           <span>…</span>
@@ -367,7 +401,9 @@ export function TrailerStage({
                               </span>
                             ))}
                             {size && <span className="text-white/55">{size}</span>}
-                            {!entry.videoResolution && badges.length === 0 && !size && <span>{index + 1}</span>}
+                            {!entry.videoResolution && badges.length === 0 && !size && (
+                              <span>{index + 1}</span>
+                            )}
                           </>
                         )}
                       </button>

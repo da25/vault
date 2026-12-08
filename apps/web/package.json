@@ -2,6 +2,7 @@
   "name": "media-library-web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build --webpack",
@@ -43,7 +44,6 @@
     "tsrs": "^7.1.0-rc.2",
     "typescript": "^7.0.2"
   },
-  "type": "module",
   "engines": {
     "node": "24.x"
   }
