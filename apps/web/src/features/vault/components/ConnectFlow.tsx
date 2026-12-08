@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { completeConnectionAuthorizationWithMeta, VaultError } from "@/lib/client";
+import { VaultError, vaultFetchWithResponse } from "@/lib/http";
 import {
-  cancelConnectionAuthorization,
-  createConnectionAuthorization,
   createSync,
+  getCompleteConnectionAuthorizationUrl,
+  useCancelConnectionAuthorization,
+  useCreateConnectionAuthorization,
+  useListProviders,
+  type ConnectionAuthorization,
+  type Provider,
+  type Sync,
 } from "@/lib/generated-api";
-import { providersQuery, type ConnectionAuthorization, type Provider, type Sync } from "../lib/queries";
 import { ConnectGate, type ProviderOption } from "./ConnectGate";
 
 function toProviderOption(provider: Provider): ProviderOption {
@@ -36,29 +39,29 @@ export function ConnectFlow({
   const [deadline, setDeadline] = useState(0);
   const [problem, setProblem] = useState<string>();
 
-  const providers = useQuery(providersQuery(true));
+  const providers = useListProviders({
+    query: {
+      staleTime: 5 * 60_000,
+      select: (res) => res.items,
+    },
+  });
   const providerOptions = useMemo(
     () => (providers.data ?? []).map(toProviderOption),
     [providers.data],
   );
 
-  const start = useMutation({
-    mutationFn: async (providerId: string) =>
-      createConnectionAuthorization({
-        provider: providerId as Provider["id"],
-        connectionId: reconnectConnectionId ?? null,
-      }),
-    onSuccess: (result) => {
-      setProblem(undefined);
-      setAuthorization(result);
-      const parsed = Date.parse(result.expiresAt);
-      setDeadline(Number.isFinite(parsed) ? parsed : Date.now() + 10 * 60_000);
+  const start = useCreateConnectionAuthorization({
+    mutation: {
+      onSuccess: (result) => {
+        setProblem(undefined);
+        setAuthorization(result);
+        const parsed = Date.parse(result.expiresAt);
+        setDeadline(Number.isFinite(parsed) ? parsed : Date.now() + 10 * 60_000);
+      },
     },
   });
 
-  const cancel = useMutation({
-    mutationFn: async (id: string) => cancelConnectionAuthorization(id),
-  });
+  const cancel = useCancelConnectionAuthorization();
 
   useEffect(() => {
     if (!authorization || authorization.status !== "PENDING") return;
@@ -74,9 +77,13 @@ export function ConnectFlow({
       }
       let nextDelay = defaultDelay;
       try {
-        const result = await completeConnectionAuthorizationWithMeta(authorization.id, {
-          signal: controller.signal,
-        });
+        const result = await vaultFetchWithResponse<ConnectionAuthorization>(
+          getCompleteConnectionAuthorizationUrl(authorization.id),
+          {
+            method: "POST",
+            signal: controller.signal,
+          },
+        );
         if (controller.signal.aborted) return;
 
         if (result.response.status === 202) {
@@ -152,11 +159,16 @@ export function ConnectFlow({
       }
       onStart={(providerId) => {
         setProblem(undefined);
-        start.mutate(providerId);
+        start.mutate({
+          data: {
+            provider: providerId as Provider["id"],
+            connectionId: reconnectConnectionId ?? null,
+          },
+        });
       }}
       onCancel={() => {
         if (authorization) {
-          cancel.mutate(authorization.id);
+          cancel.mutate({ id: authorization.id });
         }
         setAuthorization(undefined);
       }}

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
-import { fetchMediaEntries, requireSuccess, unwrap, VaultError } from "../src/lib/client.ts";
+import { throwForFailedResponse, VaultError } from "../src/lib/http.ts";
+import { fetchMediaEntries } from "../src/lib/media-entries.ts";
 import { proxy } from "../src/proxy.ts";
 
 test("available copies follow every cursor in server order and forward the cancellation signal", async (t) => {
@@ -46,7 +47,7 @@ test("API failures preserve validated support metadata", () => {
     headers: { "X-Request-ID": "0123456789abcdef", "X-Vault-Build": "1234567" },
   });
   assert.throws(
-    () => requireSuccess({ response, error: { type: "temporal_unavailable", title: "Service Unavailable", detail: "Try again", status: 503 } }),
+    () => throwForFailedResponse(response, { type: "temporal_unavailable", title: "Service Unavailable", detail: "Try again", status: 503 }),
     (error) => error instanceof VaultError && error.message === "Try again" &&
       error.status === 503 && error.requestId === "0123456789abcdef" && error.build === "1234567",
   );
@@ -58,7 +59,7 @@ test("malformed diagnostic metadata falls back to the HTTP status", () => {
     headers: { "X-Request-ID": "invalid request id", "X-Vault-Build": "not a revision" },
   });
   assert.throws(
-    () => unwrap({ response, error: "Bad gateway" }),
+    () => throwForFailedResponse(response, "Bad gateway"),
     (error) => error instanceof VaultError && error.message === "Vault request failed (502)" &&
       error.requestId === undefined && error.build === undefined,
   );

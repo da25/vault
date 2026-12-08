@@ -8,8 +8,8 @@
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint --max-warnings=0",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "generate:api": "node scripts/schema.mjs",
-    "check:api-drift": "node scripts/schema.mjs --check",
+    "generate:api": "orval",
+    "check:api-drift": "node scripts/check-api-drift.mjs",
     "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {

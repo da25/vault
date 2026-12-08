@@ -18,16 +18,18 @@ export class VaultError extends Error {
   }
 }
 
+export type ErrorType<T = unknown> = T extends Error ? T : Error;
+
 type CsrfState = { headerName: string; token: string };
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 let csrfPromise: Promise<CsrfState> | null = null;
 
-export function resetCsrfToken() {
+function resetCsrfToken() {
   csrfPromise = null;
 }
 
-export async function getCsrfToken(): Promise<CsrfState> {
+async function getCsrfToken(): Promise<CsrfState> {
   if (!csrfPromise) {
     csrfPromise = fetch("/api/auth/csrf", { credentials: "same-origin" })
       .then(async (response) => {
@@ -52,8 +54,7 @@ async function parseBody(response: Response): Promise<unknown> {
   if (response.status === 204 || response.status === 205) return undefined;
   const text = await response.text();
   if (!text) return undefined;
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("json")) {
+  if ((response.headers.get("content-type") ?? "").includes("json")) {
     try {
       return JSON.parse(text);
     } catch {
@@ -63,10 +64,9 @@ async function parseBody(response: Response): Promise<unknown> {
   return text;
 }
 
-export function requireSuccess({ response, error }: { response: Response; error?: unknown }) {
-  if (response.ok) return;
+export function throwForFailedResponse(response: Response, body?: unknown): never {
   const problem =
-    typeof error === "object" && error !== null ? (error as Record<string, unknown>) : undefined;
+    typeof body === "object" && body !== null ? (body as Record<string, unknown>) : undefined;
   const message =
     problem && typeof problem.detail === "string"
       ? problem.detail
@@ -74,12 +74,6 @@ export function requireSuccess({ response, error }: { response: Response; error?
         ? problem.title
         : `Vault request failed (${response.status})`;
   throw new VaultError(message, response, problem);
-}
-
-export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  requireSuccess(result);
-  if (result.data === undefined) throw new VaultError("Vault returned an empty response", result.response);
-  return result.data;
 }
 
 /**
@@ -124,7 +118,7 @@ export async function vaultFetchWithResponse<T>(
 
   const body = await parseBody(response);
   if (!response.ok) {
-    requireSuccess({ response, error: body });
+    throwForFailedResponse(response, body);
   }
   return { data: body as T, response };
 }
@@ -132,4 +126,17 @@ export async function vaultFetchWithResponse<T>(
 export async function vaultFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const { data } = await vaultFetchWithResponse<T>(url, options);
   return data;
+}
+
+export async function logout(): Promise<void> {
+  const { headerName, token } = await getCsrfToken();
+  const response = await fetch("/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { [headerName]: token },
+  });
+  resetCsrfToken();
+  if (!response.ok) {
+    throwForFailedResponse(response, await parseBody(response));
+  }
 }
