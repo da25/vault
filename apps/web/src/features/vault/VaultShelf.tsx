@@ -4,6 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { AnimatePresence } from "motion/react";
 import { Select } from "@base-ui/react/select";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorToast } from "./components/ErrorToast";
@@ -16,7 +17,7 @@ import {
   type ConnectedAccount,
 } from "./components/VaultDock";
 import { feedback } from "./lib/feedback";
-import { savePlayer, useSavedPlayer } from "./lib/preferences";
+import { usePlayerPreference } from "./lib/preferences";
 import {
   mediaListQuery,
   providersQuery,
@@ -24,7 +25,6 @@ import {
   type AppUser,
   type Connection,
   type Media,
-  type MediaSort,
   type Provider,
 } from "./lib/queries";
 import { useSyncState } from "./lib/useSyncState";
@@ -67,13 +67,19 @@ export function VaultShelf({
   accountError?: string | null;
 }) {
   const client = useQueryClient();
-  const [sort, setSort] = useState<MediaSort>("RECENT");
-  const [selectedConnectionIds, setSelectedConnectionIds] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
+  const [sort, setSort] = useQueryState(
+    "sort",
+    parseAsStringLiteral(["RECENT", "TITLE"] as const).withDefault("RECENT"),
+  );
+  const [selectedConnectionIds, setSelectedConnectionIds] = useQueryState(
+    "conn",
+    parseAsArrayOf(parseAsString).withDefault([]),
+  );
+  const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
   const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
   const [openMediaId, setOpenMediaId] = useState<string | null>(null);
-  const playerId = useSavedPlayer();
+  const [playerId, setPlayerId] = usePlayerPreference();
   const [pendingDisconnect, setPendingDisconnect] = useState<ConnectedAccount | null>(null);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
 
@@ -275,7 +281,7 @@ export function VaultShelf({
               onValueChange={(value) => {
                 feedback(sound, "open");
                 setOpenMediaId(null);
-                setSort(value === "TITLE" ? "TITLE" : "RECENT");
+                void setSort(value === "TITLE" ? "TITLE" : "RECENT");
               }}
             >
               <Select.Trigger className="vault-select-trigger" aria-label="Sort media">
@@ -313,7 +319,7 @@ export function VaultShelf({
                 sound={sound}
                 onChange={(nextIds) => {
                   setOpenMediaId(null);
-                  setSelectedConnectionIds(nextIds);
+                  void setSelectedConnectionIds(nextIds.length > 0 ? nextIds : null);
                 }}
               />
             )}
@@ -398,7 +404,7 @@ export function VaultShelf({
               userName={userName}
               player={playerId}
               onPlayerChange={(next) => {
-                savePlayer(next);
+                setPlayerId(next);
               }}
               sound={sound}
               onSoundToggle={onSoundToggle}

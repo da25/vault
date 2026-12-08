@@ -3,24 +3,23 @@
 import "./styles/vault.css";
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { parseAsString, useQueryState } from "nuqs";
 import { MotionConfig } from "motion/react";
 import { LoaderCircle } from "lucide-react";
 import { api, logout, requireSuccess } from "@/lib/client";
 import { ConnectFlow } from "./components/ConnectFlow";
 import { SignInGate } from "./components/SignInGate";
 import { warmFeedback } from "./lib/feedback";
-import { saveSound, useSavedSound } from "./lib/preferences";
+import { useSoundPreference } from "./lib/preferences";
 import { connectionsQuery, currentUserQuery, queryKeys, type Sync } from "./lib/queries";
 import { VaultShelf } from "./VaultShelf";
 
 export function VaultApp() {
   const client = useQueryClient();
   const [connectMode, setConnectMode] = useState<{ open: boolean; reconnectId?: string }>({ open: false });
-  const sound = useSavedSound();
-  const [loginFailed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return new URLSearchParams(window.location.search).get("login") === "failed";
-  });
+  const [sound, setSound] = useSoundPreference();
+  const [loginParam, setLoginParam] = useQueryState("login", parseAsString);
+  const [loginFailed] = useState(() => loginParam === "failed");
 
   // Pre-decode soundcn buffers once on first user interaction.
   useEffect(() => {
@@ -30,18 +29,14 @@ export function VaultApp() {
   }, []);
 
   useEffect(() => {
-    if (!loginFailed) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("login") === "failed") {
-      params.delete("login");
-      const query = params.toString();
-      window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
+    if (loginParam === "failed") {
+      void setLoginParam(null, { history: "replace" });
     }
-  }, [loginFailed]);
+  }, [loginParam, setLoginParam]);
 
   const toggleSound = useCallback(() => {
-    saveSound(!sound);
-  }, [sound]);
+    setSound((prev) => !prev);
+  }, [setSound]);
 
   const me = useQuery(currentUserQuery());
   const connections = useQuery(connectionsQuery(Boolean(me.data)));

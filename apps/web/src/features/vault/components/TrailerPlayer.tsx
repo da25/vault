@@ -1,15 +1,56 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { useMachine } from "@xstate/react";
+import { setup } from "xstate";
 import { Play, Volume2, VolumeX } from "lucide-react";
-import {
-  MediaController,
-  MediaMuteButton,
-} from "media-chrome/react";
+import { MediaController, MediaMuteButton } from "media-chrome/react";
 import YoutubeVideo from "youtube-video-element/react";
 import type YoutubeVideoElement from "youtube-video-element";
 
-type State = "loading" | "starting" | "playing" | "retry" | "unavailable";
+const trailerPlayerMachine = setup({
+  types: {
+    events: {} as
+      | { type: "START" }
+      | { type: "PLAYING" }
+      | { type: "PLAY_BLOCKED" }
+      | { type: "ERROR" },
+  },
+}).createMachine({
+  id: "trailerPlayer",
+  initial: "loading",
+  states: {
+    loading: {
+      after: { 10_000: "unavailable" },
+      on: {
+        START: "starting",
+        PLAYING: "playing",
+        ERROR: "unavailable",
+      },
+    },
+    starting: {
+      after: { 4_000: "retry" },
+      on: {
+        PLAYING: "playing",
+        PLAY_BLOCKED: "retry",
+        ERROR: "unavailable",
+      },
+    },
+    playing: {
+      on: {
+        ERROR: "unavailable",
+      },
+    },
+    retry: {
+      on: {
+        START: "starting",
+        PLAYING: "playing",
+        ERROR: "unavailable",
+      },
+    },
+    unavailable: {},
+  },
+});
 
 export function TrailerPlayer({
   videoId,
@@ -20,30 +61,17 @@ export function TrailerPlayer({
   title: string;
   positions: RefObject<Map<string, number>>;
 }) {
-  const [state, setState] = useState<State>("loading");
+  const [snapshot, send] = useMachine(trailerPlayerMachine);
   const [initialStart] = useState<number>(() => Math.floor(positions.current.get(videoId) ?? 0));
   const mediaRef = useRef<YoutubeVideoElement | null>(null);
-  const playingRef = useRef(false);
-
-  useEffect(() => {
-    playingRef.current = state === "playing";
-  }, [state]);
-
-  useEffect(() => {
-    if (state !== "loading" && state !== "starting") return;
-    const timeout = window.setTimeout(
-      () => setState(state === "starting" ? "retry" : "unavailable"),
-      state === "loading" ? 10_000 : 4_000,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [state]);
+  const isPlaying = snapshot.matches("playing");
 
   const tryPlay = (el: YoutubeVideoElement) => {
-    setState("starting");
+    send({ type: "START" });
     const promise = el.play();
     if (promise && typeof promise.catch === "function") {
       void promise.catch(() => {
-        setState("retry");
+        send({ type: "PLAY_BLOCKED" });
       });
     }
   };
@@ -53,7 +81,7 @@ export function TrailerPlayer({
   return (
     <>
       <MediaController
-        className={`vault-media-controller${state === "playing" ? " is-playing" : ""}`}
+        className={`vault-media-controller${isPlaying ? " is-playing" : ""}`}
         aria-label={`${title} trailer`}
         gesturesDisabled
         noAutohide
@@ -80,10 +108,10 @@ export function TrailerPlayer({
             if (!el) return;
             tryPlay(el);
           }}
-          onPlaying={() => setState("playing")}
+          onPlaying={() => send({ type: "PLAYING" })}
           onTimeUpdate={() => {
             const el = mediaRef.current;
-            if (!el || !playingRef.current) return;
+            if (!el || !isPlaying) return;
             const seconds = el.currentTime;
             if (Number.isFinite(seconds) && seconds > 0) {
               positions.current.set(videoId, seconds);
@@ -92,10 +120,10 @@ export function TrailerPlayer({
           onEnded={() => {
             positions.current.set(videoId, 0);
           }}
-          onError={() => setState("unavailable")}
+          onError={() => send({ type: "ERROR" })}
         />
 
-        {state === "playing" && (
+        {isPlaying && (
           <div slot="top-chrome" className="vault-trailer-controls cinema-stage-chrome">
             <MediaMuteButton className="vault-media-btn" aria-label="Mute or unmute trailer">
               <Volume2 slot="high" size={14} aria-hidden="true" />
@@ -107,7 +135,7 @@ export function TrailerPlayer({
         )}
       </MediaController>
 
-      {state === "retry" && (
+      {snapshot.matches("retry") && (
         <button
           type="button"
           className="sym-pill vault-trailer-recovery"
@@ -118,7 +146,7 @@ export function TrailerPlayer({
           <Play size={12} fill="currentColor" aria-hidden="true" /> Play trailer
         </button>
       )}
-      {state === "unavailable" && (
+      {snapshot.matches("unavailable") && (
         <a
           className="sym-pill vault-trailer-recovery"
           href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
