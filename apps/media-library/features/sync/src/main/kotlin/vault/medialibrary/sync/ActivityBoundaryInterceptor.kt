@@ -66,19 +66,33 @@ class ActivityBoundaryInterceptor internal constructor(
                     throw failure
                 } catch (error: Exception) {
                     outcome = ActivityOutcome.FAILED
+                    val translated = translator.translateWithDiagnostics(error)
+                    metrics
+                        .counter(
+                            "media.library.activity.failures",
+                            "activity",
+                            info.activityType,
+                            "category",
+                            translated.category,
+                            "retryable",
+                            translated.retryable.toString(),
+                        ).increment()
                     logger.atWarn {
                         message = "Activity failed"
                         payload =
-                            mapOf(
-                                "failureType" to error.javaClass.simpleName,
-                                "workflowId" to info.workflowId,
-                                "runId" to info.workflowRunId,
-                                "activityId" to info.activityId,
-                                "activityType" to info.activityType,
-                                "attempt" to info.attempt,
-                            )
+                            buildMap {
+                                put("failureType", error.javaClass.simpleName)
+                                put("failureCategory", translated.category)
+                                put("retryable", translated.retryable)
+                                translated.httpStatus?.let { put("httpStatus", it) }
+                                put("workflowId", info.workflowId)
+                                put("runId", info.workflowRunId)
+                                put("activityId", info.activityId)
+                                put("activityType", info.activityType)
+                                put("attempt", info.attempt)
+                            }
                     }
-                    throw translator.translate(error)
+                    throw translated.failure
                 } finally {
                     // Bounded tags only: entry/user/workflow identifiers belong in logs, never metric labels.
                     sample.stop(

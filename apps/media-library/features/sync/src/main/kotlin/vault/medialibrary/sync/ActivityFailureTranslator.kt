@@ -9,11 +9,19 @@ import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
 import vault.medialibrary.DebridProviderFailure
 import vault.medialibrary.connection.ConnectionBusy
+import vault.medialibrary.identification.AiFailureCategory
 import vault.medialibrary.identification.AiFailureClassification
 import vault.medialibrary.identification.AiFailureClassifier
 import vault.medialibrary.inventory.UnstableInventory
 import vault.medialibrary.parseRetryAfter
 import java.time.Clock
+
+internal data class TranslatedActivityFailure(
+    val failure: ApplicationFailure,
+    val category: String,
+    val retryable: Boolean,
+    val httpStatus: Int? = null,
+)
 
 /**
  * Translates activity exceptions into sanitized Temporal [ApplicationFailure]s.
@@ -24,22 +32,27 @@ internal class ActivityFailureTranslator(
     private val classifiers: List<AiFailureClassifier> = emptyList(),
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    fun translate(error: Exception): ApplicationFailure {
+    fun translate(error: Exception): ApplicationFailure = translateWithDiagnostics(error).failure
+
+    fun translateWithDiagnostics(error: Exception): TranslatedActivityFailure {
         for (classifier in classifiers) {
             val classified = classifier.classify(error, clock)
             if (classified != null) {
-                return toApplicationFailure(classified)
+                return toTranslatedFailure(classified)
             }
         }
         val classification =
             when (error) {
                 is RestClientResponseException -> {
-                    val retryable = error.statusCode.value() in setOf(408, 429) || error.statusCode.is5xxServerError
+                    val status = error.statusCode.value()
+                    val retryable = status in setOf(408, 429) || error.statusCode.is5xxServerError
                     if (retryable) {
                         val delay = error.responseHeaders?.getFirst("Retry-After")?.let { parseRetryAfter(it, clock) }
-                        AiFailureClassification.Retryable(error.javaClass.simpleName, delay)
+                        val category = if (status == 429) AiFailureCategory.RATE_LIMITED else AiFailureCategory.UPSTREAM_UNAVAILABLE
+                        AiFailureClassification.Retryable(error.javaClass.simpleName, delay, category, status)
                     } else {
-                        AiFailureClassification.NonRetryable(error.javaClass.simpleName)
+                        val category = if (status in setOf(401, 403)) AiFailureCategory.AUTH_FAILED else AiFailureCategory.INVALID_REQUEST
+                        AiFailureClassification.NonRetryable(error.javaClass.simpleName, category, status)
                     }
                 }
 
@@ -51,34 +64,49 @@ internal class ActivityFailureTranslator(
                 is UnstableInventory,
                 is DebridProviderFailure,
                 -> {
-                    AiFailureClassification.Retryable(error.javaClass.simpleName)
+                    AiFailureClassification.Retryable(error.javaClass.simpleName, category = AiFailureCategory.TRANSIENT)
                 }
 
                 is InterruptedException -> {
                     Thread.currentThread().interrupt()
-                    AiFailureClassification.Retryable(error.javaClass.simpleName)
+                    AiFailureClassification.Retryable(error.javaClass.simpleName, category = AiFailureCategory.TRANSIENT)
+                }
+
+                is IllegalArgumentException -> {
+                    AiFailureClassification.NonRetryable(error.javaClass.simpleName, category = AiFailureCategory.INVALID_REQUEST)
                 }
 
                 else -> {
-                    AiFailureClassification.NonRetryable(error.javaClass.simpleName)
+                    AiFailureClassification.NonRetryable(error.javaClass.simpleName, category = AiFailureCategory.UNKNOWN)
                 }
             }
-        return toApplicationFailure(classification)
+        return toTranslatedFailure(classification)
     }
 
-    private fun toApplicationFailure(classification: AiFailureClassification): ApplicationFailure =
+    private fun toTranslatedFailure(classification: AiFailureClassification): TranslatedActivityFailure =
         when (classification) {
             is AiFailureClassification.Retryable -> {
-                ApplicationFailure.newFailureWithCauseAndDelay(
-                    "Activity temporarily unavailable",
-                    classification.type,
-                    null,
-                    classification.retryAfter,
+                TranslatedActivityFailure(
+                    failure =
+                        ApplicationFailure.newFailureWithCauseAndDelay(
+                            "Activity temporarily unavailable",
+                            classification.type,
+                            null,
+                            classification.retryAfter,
+                        ),
+                    category = classification.category.tag,
+                    retryable = true,
+                    httpStatus = classification.httpStatus,
                 )
             }
 
             is AiFailureClassification.NonRetryable -> {
-                ApplicationFailure.newNonRetryableFailure("Activity rejected", classification.type)
+                TranslatedActivityFailure(
+                    failure = ApplicationFailure.newNonRetryableFailure("Activity rejected", classification.type),
+                    category = classification.category.tag,
+                    retryable = false,
+                    httpStatus = classification.httpStatus,
+                )
             }
         }
 }
