@@ -26,7 +26,11 @@ export function PillScroller({
       const maxScroll = el.scrollWidth - el.clientWidth;
       const nextLeft = el.scrollLeft > 4;
       const nextRight = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
-      setFade((prev) => (prev.left === nextLeft && prev.right === nextRight ? prev : { left: nextLeft, right: nextRight }));
+      setFade((prev) =>
+        prev.left === nextLeft && prev.right === nextRight
+          ? prev
+          : { left: nextLeft, right: nextRight },
+      );
     }
 
     function onWheel(event: WheelEvent) {

@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, LoaderCircle, LogOut } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  ExternalLink,
+  LoaderCircle,
+  LogOut,
+} from "lucide-react";
 import { feedback } from "../lib/feedback";
 import { ProviderLogo } from "./BrandLogos";
 
@@ -88,8 +96,16 @@ export function ConnectGate({
 
           <div className="vault-connect-slot vault-connect-slot-end">
             {device || pending ? (
-              <span className="vault-connect-spinner" role="status" aria-label="Waiting for approval">
-                <LoaderCircle size={14} className="motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
+              <span
+                className="vault-connect-spinner"
+                role="status"
+                aria-label="Waiting for approval"
+              >
+                <LoaderCircle
+                  size={14}
+                  className="motion-safe:animate-spin [animation-duration:1.8s]"
+                  aria-hidden="true"
+                />
               </span>
             ) : !onBack && onSignOut ? (
               <button

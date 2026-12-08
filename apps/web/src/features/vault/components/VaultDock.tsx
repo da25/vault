@@ -190,7 +190,11 @@ export function TopBarSyncControl({
           {hovered ? (
             <Square size={10} fill="currentColor" aria-hidden="true" />
           ) : (
-            <LoaderCircle size={14} className="motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
+            <LoaderCircle
+              size={14}
+              className="motion-safe:animate-spin [animation-duration:1.8s]"
+              aria-hidden="true"
+            />
           )}
         </motion.span>
       ) : (
@@ -246,7 +250,9 @@ export function TopBarSyncControl({
                       onClick={() => {
                         feedback(sound, "open");
                         setPickedIds((prev) =>
-                          prev.includes(acc.id) ? prev.filter((id) => id !== acc.id) : [...prev, acc.id],
+                          prev.includes(acc.id)
+                            ? prev.filter((id) => id !== acc.id)
+                            : [...prev, acc.id],
                         );
                       }}
                     >
@@ -262,7 +268,9 @@ export function TopBarSyncControl({
                             aria-label="Syncing"
                           />
                         ) : (
-                          <span className="text-[10.5px] text-white/40">{formatLastSynced(acc.lastSyncedAt)}</span>
+                          <span className="text-[10.5px] text-white/40">
+                            {formatLastSynced(acc.lastSyncedAt)}
+                          </span>
                         )}
                       </span>
                       {checked && <Check size={13} className="shrink-0" aria-hidden="true" />}
@@ -327,11 +335,7 @@ export function TopBarSyncControl({
       className="dock-icon-btn vault-sync-btn"
       data-phase={syncPhase}
       aria-label={
-        isReady
-          ? "Refresh library with new updates"
-          : isSyncing
-            ? "Stop sync"
-            : "Sync library"
+        isReady ? "Refresh library with new updates" : isSyncing ? "Stop sync" : "Sync library"
       }
       title={
         isReady
@@ -351,7 +355,8 @@ export function TopBarSyncControl({
           onSyncStop();
         } else {
           feedback(sound, "open");
-          const ids = activeAccounts.length > 0 ? activeAccounts.map((a) => a.id) : accounts.map((a) => a.id);
+          const ids =
+            activeAccounts.length > 0 ? activeAccounts.map((a) => a.id) : accounts.map((a) => a.id);
           onSyncTrigger(ids);
         }
       }}
@@ -401,11 +406,15 @@ export function DockRightControls({
     >
       <Popover.Trigger
         className="dock-icon-btn relative"
-        aria-label={needsAttention ? "Library options — account needs attention" : "Library options"}
+        aria-label={
+          needsAttention ? "Library options — account needs attention" : "Library options"
+        }
         title={needsAttention ? "Account needs reconnection" : "Library options"}
       >
         <Ellipsis size={16} aria-hidden="true" />
-        {needsAttention && <span className="vault-attention-dot vault-dock-dot" aria-hidden="true" />}
+        {needsAttention && (
+          <span className="vault-attention-dot vault-dock-dot" aria-hidden="true" />
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="vault-menu-positioner">
@@ -431,7 +440,13 @@ export function DockRightControls({
                   </Select.Icon>
                 </Select.Trigger>
                 <Select.Portal>
-                  <Select.Positioner alignItemWithTrigger={false} side="bottom" align="end" sideOffset={4} className="vault-select-layer">
+                  <Select.Positioner
+                    alignItemWithTrigger={false}
+                    side="bottom"
+                    align="end"
+                    sideOffset={4}
+                    className="vault-select-layer"
+                  >
                     <Select.Popup className="vault-select-popup">
                       <Select.List className="flex flex-col gap-0.5">
                         {PLAYER_OPTIONS.map((opt) => (
@@ -513,11 +528,20 @@ export function DockRightControls({
                       return (
                         <div key={acc.id} className="vault-account-row">
                           <span className="vault-account-info">
-                            <ProviderLogo logoUrl={acc.logoUrl} label={acc.providerLabel} size={15} />
-                            <span className="vault-account-name" title={`${acc.providerLabel} · ${acc.accountName}`}>
+                            <ProviderLogo
+                              logoUrl={acc.logoUrl}
+                              label={acc.providerLabel}
+                              size={15}
+                            />
+                            <span
+                              className="vault-account-name"
+                              title={`${acc.providerLabel} · ${acc.accountName}`}
+                            >
                               {acc.accountName}
                             </span>
-                            {stale && <span className="vault-attention-dot" title="Reconnection required" />}
+                            {stale && (
+                              <span className="vault-attention-dot" title="Reconnection required" />
+                            )}
                           </span>
                           <span className="vault-account-actions">
                             {stale && (

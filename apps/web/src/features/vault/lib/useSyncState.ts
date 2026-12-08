@@ -153,10 +153,7 @@ export function useSyncState({
   }, [newlyCompleted, shelfItemCount, client]);
 
   const hasNewUpdates =
-    !busy &&
-    newlyCompleted !== null &&
-    shelfItemCount > 0 &&
-    hasVisibleChanges(newlyCompleted);
+    !busy && newlyCompleted !== null && shelfItemCount > 0 && hasVisibleChanges(newlyCompleted);
 
   const startMutation = useCreateSync({
     mutation: {

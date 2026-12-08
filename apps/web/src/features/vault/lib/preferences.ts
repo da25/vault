@@ -1,6 +1,14 @@
 import { useLocalStorage } from "usehooks-ts";
 
-export type PlayerId = "iina" | "infuse" | "vlc" | "senplayer" | "vidhub" | "outplayer" | "potplayer" | "copy";
+export type PlayerId =
+  | "iina"
+  | "infuse"
+  | "vlc"
+  | "senplayer"
+  | "vidhub"
+  | "outplayer"
+  | "potplayer"
+  | "copy";
 
 export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: string }[] = [
   { id: "iina", label: "IINA" },
@@ -67,7 +75,10 @@ export function buildPlayerUri(player: PlayerId, streamPath: string): string {
   }
 }
 
-export async function launchInPlayer(player: PlayerId, streamPath: string): Promise<"copied" | "launched"> {
+export async function launchInPlayer(
+  player: PlayerId,
+  streamPath: string,
+): Promise<"copied" | "launched"> {
   if (player === "copy") {
     const url = absoluteStreamUrl(streamPath);
     if (navigator.clipboard?.writeText) {

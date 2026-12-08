@@ -23,13 +23,7 @@ import {
 } from "./components/VaultDock";
 import { feedback } from "./lib/feedback";
 import { usePlayerPreference } from "./lib/preferences";
-import {
-  PAGE_SIZE,
-  type AppUser,
-  type Connection,
-  type Media,
-  type Provider,
-} from "./lib/queries";
+import { PAGE_SIZE, type AppUser, type Connection, type Media, type Provider } from "./lib/queries";
 import { useSyncState } from "./lib/useSyncState";
 
 function toConnectedAccount(
@@ -206,9 +200,18 @@ export function VaultShelf({
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
-      const inField = target instanceof HTMLElement && Boolean(target.closest("input, textarea, select, [contenteditable]"));
+      const inField =
+        target instanceof HTMLElement &&
+        Boolean(target.closest("input, textarea, select, [contenteditable]"));
       const dialogOpen = Boolean(document.querySelector("dialog[open]"));
-      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !inField && !dialogOpen) {
+      if (
+        event.key === "/" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !inField &&
+        !dialogOpen
+      ) {
         event.preventDefault();
         feedback(navRef.current.sound, "open");
         setSearchOpen(true);
@@ -255,7 +258,11 @@ export function VaultShelf({
       if (event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .vault-sheet-popup, .vault-toast")) {
+      if (
+        target.closest(
+          ".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .vault-sheet-popup, .vault-toast",
+        )
+      ) {
         return;
       }
       closePreview();
@@ -284,7 +291,7 @@ export function VaultShelf({
   );
 
   const activeMedia = useMemo(
-    () => (openMediaId ? items.find((m) => m.id === openMediaId) ?? null : null),
+    () => (openMediaId ? (items.find((m) => m.id === openMediaId) ?? null) : null),
     [openMediaId, items],
   );
   const searchExpanded = searchOpen || search.length > 0;
@@ -293,8 +300,10 @@ export function VaultShelf({
     syncState.error ??
     (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
   const visibleError = rawError && rawError !== dismissedError ? rawError : null;
-  const isEmptyLibrary = !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && !deferredSearch;
-  const isNoMatch = !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && Boolean(deferredSearch);
+  const isEmptyLibrary =
+    !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && !deferredSearch;
+  const isNoMatch =
+    !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && Boolean(deferredSearch);
 
   return (
     <div className="vault-app">
@@ -316,7 +325,13 @@ export function VaultShelf({
                 </Select.Icon>
               </Select.Trigger>
               <Select.Portal>
-                <Select.Positioner alignItemWithTrigger={false} side="bottom" align="start" sideOffset={6} className="vault-select-layer">
+                <Select.Positioner
+                  alignItemWithTrigger={false}
+                  side="bottom"
+                  align="start"
+                  sideOffset={6}
+                  className="vault-select-layer"
+                >
                   <Select.Popup className="vault-select-popup">
                     <Select.List className="flex flex-col gap-0.5">
                       <Select.Item value="RECENT" className="vault-select-item">
@@ -476,22 +491,26 @@ export function VaultShelf({
           </button>
         </main>
       ) : (
-        <main ref={shelfRef} className="cinema-shelf" data-has-open={openMediaId ? "true" : undefined}>
+        <main
+          ref={shelfRef}
+          className="cinema-shelf"
+          data-has-open={openMediaId ? "true" : undefined}
+        >
           {mediaQuery.isPending
             ? Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="vault-skeleton-card" aria-hidden="true" />
-            ))
+                <div key={i} className="vault-skeleton-card" aria-hidden="true" />
+              ))
             : items.map((media, index) => (
-              <MediaCard
-                key={media.id}
-                media={media}
-                eager={index < 6}
-                priority={index < 2 ? "high" : undefined}
-                isOpen={openMediaId === media.id}
-                registerRef={registerCardRef}
-                onToggleOpen={handleToggleOpen}
-              />
-            ))}
+                <MediaCard
+                  key={media.id}
+                  media={media}
+                  eager={index < 6}
+                  priority={index < 2 ? "high" : undefined}
+                  isOpen={openMediaId === media.id}
+                  registerRef={registerCardRef}
+                  onToggleOpen={handleToggleOpen}
+                />
+              ))}
 
           <div className="cinema-sticky-layer">
             <AnimatePresence>
@@ -517,7 +536,9 @@ export function VaultShelf({
 
       <ConfirmDialog
         open={pendingDisconnect !== null}
-        title={pendingDisconnect ? `Disconnect ${pendingDisconnect.accountName}?` : "Disconnect account?"}
+        title={
+          pendingDisconnect ? `Disconnect ${pendingDisconnect.accountName}?` : "Disconnect account?"
+        }
         description="Titles linked only to this account will be removed from your shelf."
         confirmLabel="Disconnect"
         onConfirm={() => {
