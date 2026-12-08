@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
-import { throwForFailedResponse, VaultError } from "../src/lib/http.ts";
+import {
+  buildCommitUrl,
+  formatErrorDiagnostics,
+  formatShortBuildSha,
+  getBackendBuildSha,
+  subscribeBackendBuildSha,
+  throwForFailedResponse,
+  VaultError,
+  vaultFetch,
+} from "../src/lib/http.ts";
 import { fetchMediaEntries } from "../src/features/vault/lib/queries.ts";
 import { proxy } from "../src/proxy.ts";
 
@@ -95,5 +104,45 @@ test("the API proxy accepts loopback and rejects remote and missing Host headers
     const headers = host ? { host } : {};
     const request = new NextRequest("http://localhost:3000/api/auth", { headers });
     assert.equal(proxy(request).status, expected, String(host));
+  }
+});
+
+test("vaultFetch captures validated X-Vault-Build headers and formats commit links", async (t) => {
+  const notifications = [];
+  const unsubscribe = subscribeBackendBuildSha(() => notifications.push(getBackendBuildSha()));
+  try {
+    t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ ok: true }, { headers: { "X-Vault-Build": "a1b2c3d4e5f67890" } }),
+    );
+
+    await vaultFetch("/api/me");
+    assert.equal(getBackendBuildSha(), "a1b2c3d4e5f67890");
+    assert.deepEqual(notifications, ["a1b2c3d4e5f67890"]);
+
+    t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ ok: true }, { headers: { "X-Vault-Build": "not a sha" } }),
+    );
+    await vaultFetch("/api/me");
+    assert.equal(getBackendBuildSha(), "a1b2c3d4e5f67890");
+    assert.equal(notifications.length, 1);
+
+    assert.equal(formatShortBuildSha("a1b2c3d4e5f67890"), "a1b2c3d");
+    assert.equal(formatShortBuildSha("dev"), "dev");
+    assert.equal(
+      buildCommitUrl("a1b2c3d4e5f67890"),
+      "https://github.com/da25/vault/commit/a1b2c3d4e5f67890",
+    );
+    assert.equal(buildCommitUrl("dev"), null);
+
+    const err = new VaultError(
+      "Service Unavailable",
+      new Response(null, {
+        status: 503,
+        headers: { "X-Request-ID": "0123456789abcdef", "X-Vault-Build": "fedcba9876543210" },
+      }),
+    );
+    assert.equal(formatErrorDiagnostics(err), "UI dev · API fedcba9 · Req 0123456789abcdef");
+  } finally {
+    unsubscribe();
   }
 });

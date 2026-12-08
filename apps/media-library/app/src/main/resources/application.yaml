@@ -126,6 +126,9 @@ server:
         max-age: ${spring.session.timeout}
 
 app:
+  build:
+    sha: ${APP_BUILD_SHA:dev}
+    id: ${APP_BUILD_ID:local}
   http:
     outbound:
       pool-name: ${OUTBOUND_HTTP_POOL_NAME:outbound}
@@ -192,7 +195,22 @@ app:
     authorization-lease: ${REAL_DEBRID_AUTHORIZATION_LEASE:60s}
 
 # Boot provides structured JSON directly; Micrometer/OpenTelemetry adds traceId/spanId automatically.
+info:
+  build:
+    sha: ${app.build.sha}
+    id: ${app.build.id}
+
 management:
+  opentelemetry:
+    resource-attributes:
+      service.version: ${app.build.sha}
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  info:
+    env:
+      enabled: true
   logging:
     export:
       otlp:
@@ -218,3 +236,6 @@ logging:
   structured:
     format:
       console: logstash
+    json:
+      add:
+        buildSha: ${app.build.sha}
