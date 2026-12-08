@@ -15,24 +15,22 @@ import java.time.Clock
 import java.time.Duration
 
 class IdentificationConfigurationValidatorTests {
-    private fun policy() =
-        IdentificationPolicy(
-            model = "gemini-3.8-flash",
-            promptVersion = IDENTIFICATION_PROMPT_VERSION,
-            batchSize = 100,
-            concurrency = 4,
-            toolCallLimit = 16,
-            attemptTimeout = Duration.ofMinutes(10),
-            totalTimeout = Duration.ofMinutes(30),
-            heartbeatTimeout = Duration.ofMinutes(2),
-            maxAttempts = 3,
-        )
+    private fun policy() = IdentificationPolicy(
+        model = "gemini-3.8-flash",
+        promptVersion = IDENTIFICATION_PROMPT_VERSION,
+        batchSize = 100,
+        concurrency = 4,
+        toolCallLimit = 16,
+        attemptTimeout = Duration.ofMinutes(10),
+        totalTimeout = Duration.ofMinutes(30),
+        heartbeatTimeout = Duration.ofMinutes(2),
+        maxAttempts = 3,
+    )
 
-    private fun geminiSettings(timeout: Duration = Duration.ofSeconds(60)) =
-        GeminiClientSettings(
-            baseUrl = URI.create("https://generativelanguage.googleapis.com"),
-            requestTimeout = timeout,
-        )
+    private fun geminiSettings(timeout: Duration = Duration.ofSeconds(60)) = GeminiClientSettings(
+        baseUrl = URI.create("https://generativelanguage.googleapis.com"),
+        requestTimeout = timeout,
+    )
 
     private fun validator(
         provider: String = "google-genai",

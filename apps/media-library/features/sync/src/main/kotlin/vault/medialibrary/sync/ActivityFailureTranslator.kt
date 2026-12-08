@@ -48,10 +48,22 @@ internal class ActivityFailureTranslator(
                     val retryable = status in setOf(408, 429) || error.statusCode.is5xxServerError
                     if (retryable) {
                         val delay = error.responseHeaders?.getFirst("Retry-After")?.let { parseRetryAfter(it, clock) }
-                        val category = if (status == 429) AiFailureCategory.RATE_LIMITED else AiFailureCategory.UPSTREAM_UNAVAILABLE
+                        val category = if (status ==
+                            429
+                        ) {
+                            AiFailureCategory.RATE_LIMITED
+                        } else {
+                            AiFailureCategory.UPSTREAM_UNAVAILABLE
+                        }
                         AiFailureClassification.Retryable(error.javaClass.simpleName, delay, category, status)
                     } else {
-                        val category = if (status in setOf(401, 403)) AiFailureCategory.AUTH_FAILED else AiFailureCategory.INVALID_REQUEST
+                        val category = if (status in
+                            setOf(401, 403)
+                        ) {
+                            AiFailureCategory.AUTH_FAILED
+                        } else {
+                            AiFailureCategory.INVALID_REQUEST
+                        }
                         AiFailureClassification.NonRetryable(error.javaClass.simpleName, category, status)
                     }
                 }
@@ -64,20 +76,32 @@ internal class ActivityFailureTranslator(
                 is UnstableInventory,
                 is DebridProviderFailure,
                 -> {
-                    AiFailureClassification.Retryable(error.javaClass.simpleName, category = AiFailureCategory.TRANSIENT)
+                    AiFailureClassification.Retryable(
+                        error.javaClass.simpleName,
+                        category = AiFailureCategory.TRANSIENT,
+                    )
                 }
 
                 is InterruptedException -> {
                     Thread.currentThread().interrupt()
-                    AiFailureClassification.Retryable(error.javaClass.simpleName, category = AiFailureCategory.TRANSIENT)
+                    AiFailureClassification.Retryable(
+                        error.javaClass.simpleName,
+                        category = AiFailureCategory.TRANSIENT,
+                    )
                 }
 
                 is IllegalArgumentException -> {
-                    AiFailureClassification.NonRetryable(error.javaClass.simpleName, category = AiFailureCategory.INVALID_REQUEST)
+                    AiFailureClassification.NonRetryable(
+                        error.javaClass.simpleName,
+                        category = AiFailureCategory.INVALID_REQUEST,
+                    )
                 }
 
                 else -> {
-                    AiFailureClassification.NonRetryable(error.javaClass.simpleName, category = AiFailureCategory.UNKNOWN)
+                    AiFailureClassification.NonRetryable(
+                        error.javaClass.simpleName,
+                        category = AiFailureCategory.UNKNOWN,
+                    )
                 }
             }
         return toTranslatedFailure(classification)
@@ -88,12 +112,12 @@ internal class ActivityFailureTranslator(
             is AiFailureClassification.Retryable -> {
                 TranslatedActivityFailure(
                     failure =
-                        ApplicationFailure.newFailureWithCauseAndDelay(
-                            "Activity temporarily unavailable",
-                            classification.type,
-                            null,
-                            classification.retryAfter,
-                        ),
+                    ApplicationFailure.newFailureWithCauseAndDelay(
+                        "Activity temporarily unavailable",
+                        classification.type,
+                        null,
+                        classification.retryAfter,
+                    ),
                     category = classification.category.tag,
                     retryable = true,
                     httpStatus = classification.httpStatus,
