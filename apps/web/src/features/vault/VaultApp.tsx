@@ -1,7 +1,7 @@
 "use client";
 
 import "./styles/vault.css";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import { MotionConfig } from "motion/react";
@@ -47,9 +47,9 @@ export function VaultApp() {
     }
   }, [loginParam, setLoginParam]);
 
-  const toggleSound = useCallback(() => {
+  function toggleSound() {
     setSound((prev) => !prev);
-  }, [setSound]);
+  }
 
   const me = useQuery(currentUserQuery());
   const connections = useListConnections({
@@ -60,7 +60,7 @@ export function VaultApp() {
     },
   });
 
-  const refreshAuth = useCallback(() => {
+  function refreshAuth() {
     setConnectMode({ open: false });
     client.setQueryData(getGetCurrentUserQueryKey(), null);
     void client.cancelQueries({ queryKey: getListConnectionsQueryKey() });
@@ -69,27 +69,24 @@ export function VaultApp() {
     client.removeQueries({ queryKey: getListConnectionsQueryKey() });
     client.removeQueries({ queryKey: getListProvidersQueryKey() });
     void client.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
-  }, [client]);
+  }
 
-  const refreshConnections = useCallback(
-    (startedSyncs?: Sync[]) => {
-      setConnectMode({ open: false });
-      client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
-      if (startedSyncs && startedSyncs.length > 0) {
-        client.setQueryData<CursorPageSync>(getListSyncsQueryKey(LATEST_SYNCS_PARAMS), {
-          items: startedSyncs,
-          nextCursor: null,
-        });
-        for (const sync of startedSyncs) {
-          client.setQueryData(getGetSyncQueryKey(sync.id), sync);
-        }
-      } else {
-        client.removeQueries({ queryKey: getListSyncsQueryKey() });
+  function refreshConnections(startedSyncs?: Sync[]) {
+    setConnectMode({ open: false });
+    client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
+    if (startedSyncs && startedSyncs.length > 0) {
+      client.setQueryData<CursorPageSync>(getListSyncsQueryKey(LATEST_SYNCS_PARAMS), {
+        items: startedSyncs,
+        nextCursor: null,
+      });
+      for (const sync of startedSyncs) {
+        client.setQueryData(getGetSyncQueryKey(sync.id), sync);
       }
-      void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
-    },
-    [client],
-  );
+    } else {
+      client.removeQueries({ queryKey: getListSyncsQueryKey() });
+    }
+    void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
+  }
 
   const signOut = useMutation({
     mutationFn: logout,

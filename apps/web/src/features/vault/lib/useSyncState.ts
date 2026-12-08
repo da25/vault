@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { VaultError } from "@/lib/http";
 import {
@@ -68,22 +68,20 @@ export function useSyncState({
       select: (page) => page.items,
     },
   });
-  const baseSyncs = useMemo(() => initialQuery.data ?? [], [initialQuery.data]);
+  const baseSyncs = initialQuery.data ?? [];
 
   // Track which sync IDs were started or observed running during this session so we only
   // surface "ready" updates for syncs that actually completed while the user was here.
   const [observedRunningIds, setObservedRunningIds] = useState<readonly string[]>([]);
   const [acknowledgedSyncId, setAcknowledgedSyncId] = useState<string | null>(null);
 
-  const trackedIds = useMemo(() => {
-    const ids = new Set<string>(observedRunningIds);
-    for (const sync of baseSyncs) {
-      if (isSyncRunning(sync)) {
-        ids.add(sync.id);
-      }
+  const trackedIdSet = new Set<string>(observedRunningIds);
+  for (const sync of baseSyncs) {
+    if (isSyncRunning(sync)) {
+      trackedIdSet.add(sync.id);
     }
-    return [...ids];
-  }, [baseSyncs, observedRunningIds]);
+  }
+  const trackedIds = [...trackedIdSet];
 
   const { data: trackedData, error: trackedError } = useQueries({
     queries: trackedIds.map((id) =>
@@ -101,7 +99,7 @@ export function useSyncState({
     }),
   });
 
-  const effectiveSyncs = useMemo(() => {
+  const effectiveSyncs = (() => {
     if (trackedIds.length === 0) return baseSyncs;
     const overrides = new Map<string, Sync>();
     trackedIds.forEach((id, index) => {
@@ -116,31 +114,22 @@ export function useSyncState({
       }
     }
     return merged;
-  }, [baseSyncs, trackedIds, trackedData]);
+  })();
 
-  const runningSyncs = useMemo(() => effectiveSyncs.filter(isSyncRunning), [effectiveSyncs]);
-  const runningByConnection = useMemo(
-    () => new Map(runningSyncs.map((s) => [s.connectionId, s])),
-    [runningSyncs],
-  );
-  const runningConnectionIds = useMemo(
-    () => [...runningByConnection.keys()],
-    [runningByConnection],
-  );
+  const runningSyncs = effectiveSyncs.filter(isSyncRunning);
+  const runningByConnection = new Map(runningSyncs.map((s) => [s.connectionId, s]));
+  const runningConnectionIds = [...runningByConnection.keys()];
 
   const latest = effectiveSyncs[0] ?? null;
   const busy = runningSyncs.length > 0;
 
   // Most recently completed sync that was actively observed running in this session.
-  const newlyCompleted = useMemo(() => {
-    if (busy || trackedIds.length === 0) return null;
-    const trackedSet = new Set(trackedIds);
-    return (
-      effectiveSyncs.find(
-        (s) => trackedSet.has(s.id) && !isSyncRunning(s) && s.id !== acknowledgedSyncId,
-      ) ?? null
-    );
-  }, [busy, trackedIds, effectiveSyncs, acknowledgedSyncId]);
+  const newlyCompleted =
+    busy || trackedIds.length === 0
+      ? null
+      : (effectiveSyncs.find(
+          (s) => trackedIdSet.has(s.id) && !isSyncRunning(s) && s.id !== acknowledgedSyncId,
+        ) ?? null);
 
   // Side-effect-only reaction when a newly completed sync finishes on an empty shelf or fails.
   const handledCompletionIdRef = useRef<string | null>(null);
@@ -197,31 +186,25 @@ export function useSyncState({
   const { mutate: triggerSync } = startMutation;
   const { mutate: cancelSyncs } = cancelMutation;
 
-  const startSync = useCallback(
-    (connectionIds: string[]) => {
-      triggerSync({ data: { connectionIds } });
-    },
-    [triggerSync],
-  );
+  function startSync(connectionIds: string[]) {
+    triggerSync({ data: { connectionIds } });
+  }
 
-  const stopSync = useCallback(
-    (connectionId?: string) => {
-      if (connectionId) {
-        const target = runningByConnection.get(connectionId);
-        if (target) cancelSyncs([target.id]);
-      } else if (runningSyncs.length > 0) {
-        cancelSyncs(runningSyncs.map((s) => s.id));
-      }
-    },
-    [runningByConnection, runningSyncs, cancelSyncs],
-  );
+  function stopSync(connectionId?: string) {
+    if (connectionId) {
+      const target = runningByConnection.get(connectionId);
+      if (target) cancelSyncs([target.id]);
+    } else if (runningSyncs.length > 0) {
+      cancelSyncs(runningSyncs.map((s) => s.id));
+    }
+  }
 
-  const acknowledgeUpdates = useCallback(() => {
+  function acknowledgeUpdates() {
     if (newlyCompleted) {
       setAcknowledgedSyncId(newlyCompleted.id);
     }
     onPullUpdates();
-  }, [newlyCompleted, onPullUpdates]);
+  }
 
   const phase: SyncPhase = busy ? "syncing" : hasNewUpdates ? "ready" : "idle";
   const runError = isErrorTerminal(latest) ? "Sync stopped before finishing." : null;

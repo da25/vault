@@ -80,10 +80,9 @@ export function VaultShelf({
   const [pendingDisconnect, setPendingDisconnect] = useState<ConnectedAccount | null>(null);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
 
-  const activeConnectionIdSet = useMemo(() => new Set(connections.map((c) => c.id)), [connections]);
-  const effectiveConnectionIds = useMemo(
-    () => selectedConnectionIds.filter((id) => activeConnectionIdSet.has(id)),
-    [selectedConnectionIds, activeConnectionIdSet],
+  const activeConnectionIdSet = new Set(connections.map((c) => c.id));
+  const effectiveConnectionIds = selectedConnectionIds.filter((id) =>
+    activeConnectionIdSet.has(id),
   );
 
   const providers = useListProviders({
@@ -92,18 +91,10 @@ export function VaultShelf({
       select: (res) => res.items,
     },
   });
-  const providersById = useMemo(
-    () => new Map((providers.data ?? []).map((p) => [p.id, p])),
-    [providers.data],
-  );
-  const accounts = useMemo(
-    () => connections.map((c) => toConnectedAccount(c, providersById)),
-    [connections, providersById],
-  );
-  const defaultSyncConnectionIds = useMemo(() => {
-    const activeIds = connections.filter((c) => c.status === "ACTIVE").map((c) => c.id);
-    return activeIds.length > 0 ? activeIds : connections.map((c) => c.id);
-  }, [connections]);
+  const providersById = new Map((providers.data ?? []).map((p) => [p.id, p]));
+  const accounts = connections.map((c) => toConnectedAccount(c, providersById));
+  const activeIds = connections.filter((c) => c.status === "ACTIVE").map((c) => c.id);
+  const defaultSyncConnectionIds = activeIds.length > 0 ? activeIds : connections.map((c) => c.id);
   const userName = user.displayName || user.email;
 
   const trailerPositions = useRef(new Map<string, number>());
@@ -156,13 +147,13 @@ export function VaultShelf({
     [mediaQuery.data],
   );
 
-  const handlePullUpdates = useCallback(() => {
+  function handlePullUpdates() {
     setOpenMediaId(null);
     void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
     if (sort === "RECENT") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [client, sort]);
+  }
 
   const syncState = useSyncState({
     shelfItemCount: items.length,
@@ -271,29 +262,23 @@ export function VaultShelf({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [openMediaId, closePreview]);
 
-  const registerCardRef = useCallback((id: string, el: HTMLButtonElement | null) => {
+  function registerCardRef(id: string, el: HTMLButtonElement | null) {
     if (el) {
       cardRefs.current.set(id, el);
     } else {
       cardRefs.current.delete(id);
     }
-  }, []);
+  }
 
-  const handleToggleOpen = useCallback(
-    (id: string, currentlyOpen: boolean) => {
-      if (currentlyOpen) {
-        closePreview();
-      } else {
-        openMedia(id);
-      }
-    },
-    [closePreview, openMedia],
-  );
+  function handleToggleOpen(id: string, currentlyOpen: boolean) {
+    if (currentlyOpen) {
+      closePreview();
+    } else {
+      openMedia(id);
+    }
+  }
 
-  const activeMedia = useMemo(
-    () => (openMediaId ? (items.find((m) => m.id === openMediaId) ?? null) : null),
-    [openMediaId, items],
-  );
+  const activeMedia = openMediaId ? (items.find((m) => m.id === openMediaId) ?? null) : null;
   const searchExpanded = searchOpen || search.length > 0;
   const rawError =
     accountError ??

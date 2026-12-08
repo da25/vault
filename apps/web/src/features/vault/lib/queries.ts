@@ -1,20 +1,21 @@
 import { queryOptions } from "@tanstack/react-query";
-import { VaultError } from "@/lib/http";
-import { fetchMediaEntries } from "@/lib/media-entries";
 import {
   getCurrentUser,
   getGetCurrentUserQueryKey,
   getListMediaEntriesQueryKey,
-} from "@/lib/api/vault";
+  listMediaEntries,
+} from "../../../lib/api/vault.ts";
 import type {
   AppUser,
   Connection,
   ConnectionAuthorization,
+  ListMediaEntriesParams,
   Media,
   MediaEntry,
   Provider,
   Sync,
-} from "@/lib/api/vault.schemas";
+} from "../../../lib/api/vault.schemas.ts";
+import { VaultError } from "../../../lib/http.ts";
 
 export type { AppUser, Connection, ConnectionAuthorization, Media, MediaEntry, Provider, Sync };
 export type MediaSort = "RECENT" | "TITLE";
@@ -24,6 +25,28 @@ export const LATEST_SYNCS_PARAMS = { limit: 20 } as const;
 
 export function isSyncRunning(sync?: Sync | null): boolean {
   return sync?.status === "RUNNING";
+}
+
+export async function fetchMediaEntries(
+  mediaId: string,
+  signal?: AbortSignal,
+  connectionIds?: string[],
+): Promise<MediaEntry[]> {
+  const entries: MediaEntry[] = [];
+  let cursor: string | undefined;
+  do {
+    const params: ListMediaEntriesParams = {
+      limit: 100,
+      cursor,
+    };
+    if (connectionIds && connectionIds.length > 0) {
+      params.connectionId = connectionIds;
+    }
+    const page = await listMediaEntries(mediaId, params, { signal });
+    entries.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return entries;
 }
 
 export function currentUserQuery() {

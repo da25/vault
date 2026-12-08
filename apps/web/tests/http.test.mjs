@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
 import { throwForFailedResponse, VaultError } from "../src/lib/http.ts";
-import { fetchMediaEntries } from "../src/lib/media-entries.ts";
+import { fetchMediaEntries } from "../src/features/vault/lib/queries.ts";
 import { proxy } from "../src/proxy.ts";
 
 test("available copies follow every cursor in server order and forward the cancellation signal", async (t) => {
