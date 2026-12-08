@@ -2,6 +2,11 @@
 
 import { useEffect, useId, useRef } from "react";
 
+const DIALOG_ACTION = {
+  CANCEL: "cancel",
+  CONFIRM: "confirm",
+} as const;
+
 export function ConfirmDialog({
   open,
   title,
@@ -40,7 +45,7 @@ export function ConfirmDialog({
       className="vault-dialog"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          event.currentTarget.close("cancel");
+          event.currentTarget.close(DIALOG_ACTION.CANCEL);
         }
       }}
       onClose={(event) => {
@@ -48,7 +53,7 @@ export function ConfirmDialog({
         const choice = dialog.returnValue;
         // Reset returnValue so Esc/dismiss never leaks a previous button's value.
         dialog.returnValue = "";
-        if (choice === "confirm") {
+        if (choice === DIALOG_ACTION.CONFIRM) {
           onConfirm();
         } else {
           onCancel();
@@ -62,10 +67,10 @@ export function ConfirmDialog({
         {description}
       </p>
       <form method="dialog" className="vault-dialog-actions">
-        <button type="submit" value="cancel" autoFocus className="sym-pill">
+        <button type="submit" value={DIALOG_ACTION.CANCEL} autoFocus className="sym-pill">
           Cancel
         </button>
-        <button type="submit" value="confirm" className="vault-btn-danger">
+        <button type="submit" value={DIALOG_ACTION.CONFIRM} className="vault-btn-danger">
           {confirmLabel}
         </button>
       </form>

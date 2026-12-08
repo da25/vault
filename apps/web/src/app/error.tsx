@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { formatErrorDiagnostics } from "@/lib/http";
 
+const COPY_FEEDBACK_MS = 1_800;
+
 export default function AppError({
   error,
   reset,
@@ -23,7 +25,7 @@ export default function AppError({
     try {
       await navigator.clipboard.writeText(`${error.message || "Unexpected error"}\n${diagnostics}`);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     } catch {
       // Clipboard unavailable.
     }

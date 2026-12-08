@@ -14,6 +14,11 @@ import vault.medialibrary.jooq.enums.ServiceProvider
 import java.net.URI
 import java.time.Duration
 
+private const val PROVIDERS_PATH = "/api/providers"
+private const val SVG_MEDIA_TYPE = "image/svg+xml"
+private val LOGO_CACHE_CONTROL = CacheControl.maxAge(Duration.ofDays(1)).cachePublic()
+private val SVG_CONTENT_TYPE = MediaType.parseMediaType(SVG_MEDIA_TYPE)
+
 enum class ProviderAuthFlow {
     DEVICE_CODE,
 }
@@ -30,12 +35,12 @@ fun ServiceProvider.toProvider(): Provider = when (this) {
         id = this,
         displayName = "Real-Debrid",
         authFlow = ProviderAuthFlow.DEVICE_CODE,
-        logoUrl = URI.create("/api/providers/${this.literal}/logo"),
+        logoUrl = URI.create("$PROVIDERS_PATH/${this.literal}/logo"),
     )
 }
 
 @RestController
-@RequestMapping("/api/providers")
+@RequestMapping(PROVIDERS_PATH)
 class ProviderController {
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     fun listProviders(): Items<Provider> = Items(ServiceProvider.entries.map { it.toProvider() })
@@ -48,12 +53,8 @@ class ProviderController {
         }
         return ResponseEntity
             .ok()
-            .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePublic())
-            .contentType(MediaType.parseMediaType(SVG_MEDIA_TYPE))
+            .cacheControl(LOGO_CACHE_CONTROL)
+            .contentType(SVG_CONTENT_TYPE)
             .body(resource)
-    }
-
-    private companion object {
-        const val SVG_MEDIA_TYPE = "image/svg+xml"
     }
 }

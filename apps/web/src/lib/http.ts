@@ -1,6 +1,11 @@
+const REQUEST_ID_HEADER = "X-Request-ID";
+const VAULT_BUILD_HEADER = "X-Vault-Build";
+const CSRF_RETRY_HEADER = "X-Vault-Csrf-Retry";
 const REQUEST_ID_PATTERN = /^[0-9a-f]{16}$/;
 const BUILD_SHA_PATTERN = /^(dev|[0-9a-f]{7,64})$/;
 const COMMIT_SHA_PATTERN = /^[0-9a-f]{7,64}$/;
+const DEV_BUILD_SHA = "dev";
+const SHORT_SHA_LENGTH = 7;
 const REPO_COMMIT_BASE_URL = "https://github.com/da25/vault/commit/";
 
 let backendBuildSha: string | null = null;
@@ -12,7 +17,7 @@ function parseBuildSha(raw: string | null | undefined): string | null {
 }
 
 function recordBackendBuild(response: Response): void {
-  const build = parseBuildSha(response.headers.get("X-Vault-Build"));
+  const build = parseBuildSha(response.headers.get(VAULT_BUILD_HEADER));
   if (!build || build === backendBuildSha) return;
   backendBuildSha = build;
   for (const listener of backendBuildListeners) {
@@ -21,7 +26,7 @@ function recordBackendBuild(response: Response): void {
 }
 
 export function getFrontendBuildSha(): string {
-  return parseBuildSha(process.env.NEXT_PUBLIC_GIT_SHA) ?? "dev";
+  return parseBuildSha(process.env.NEXT_PUBLIC_GIT_SHA) ?? DEV_BUILD_SHA;
 }
 
 export function getBackendBuildSha(): string | null {
@@ -36,7 +41,7 @@ export function subscribeBackendBuildSha(listener: () => void): () => void {
 }
 
 export function formatShortBuildSha(sha: string): string {
-  return sha === "dev" ? "dev" : sha.slice(0, 7);
+  return sha === DEV_BUILD_SHA ? DEV_BUILD_SHA : sha.slice(0, SHORT_SHA_LENGTH);
 }
 
 export function buildCommitUrl(sha: string): string | null {
@@ -69,8 +74,8 @@ export class VaultError extends Error {
     this.status = response.status;
     if (typeof problem?.type === "string") this.problemType = problem.type;
     if (typeof problem?.activeSyncId === "string") this.activeSyncId = problem.activeSyncId;
-    const requestId = response.headers.get("X-Request-ID");
-    const build = parseBuildSha(response.headers.get("X-Vault-Build"));
+    const requestId = response.headers.get(REQUEST_ID_HEADER);
+    const build = parseBuildSha(response.headers.get(VAULT_BUILD_HEADER));
     if (requestId && REQUEST_ID_PATTERN.test(requestId)) this.requestId = requestId;
     if (build) this.build = build;
   }
@@ -157,13 +162,13 @@ export async function vaultFetchWithResponse<T>(
     credentials: "same-origin",
   });
 
-  if (MUTATING.has(method) && response.status === 403 && !headers.has("X-Vault-Csrf-Retry")) {
+  if (MUTATING.has(method) && response.status === 403 && !headers.has(CSRF_RETRY_HEADER)) {
     resetCsrfToken();
     try {
       const { headerName, token } = await getCsrfToken();
       const retryHeaders = new Headers(headers);
       retryHeaders.set(headerName, token);
-      retryHeaders.set("X-Vault-Csrf-Retry", "1");
+      retryHeaders.set(CSRF_RETRY_HEADER, "1");
       response = await fetch(url, {
         ...options,
         method,

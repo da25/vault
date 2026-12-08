@@ -43,6 +43,21 @@ function toConnectedAccount(
   };
 }
 
+const SORT_OPTIONS = ["RECENT", "TITLE"] as const;
+const DEFAULT_SORT = "RECENT";
+const EMPTY_CONNECTION_IDS: string[] = [];
+const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
+const MEDIA_STALE_TIME_MS = 60_000;
+const LOAD_MORE_ROOT_MARGIN = "400px";
+const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
+const OPEN_DIALOG_SELECTOR = "dialog[open]";
+const PREVIEW_INTERACTIVE_SELECTOR =
+  ".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .vault-sheet-popup, .vault-toast";
+const GRID_ROW_STEP = 3;
+const SKELETON_CARD_COUNT = 6;
+const EAGER_CARD_COUNT = 6;
+const HIGH_PRIORITY_CARD_COUNT = 2;
+
 export function VaultShelf({
   user,
   connections,
@@ -67,11 +82,11 @@ export function VaultShelf({
   const client = useQueryClient();
   const [sort, setSort] = useQueryState(
     "sort",
-    parseAsStringLiteral(["RECENT", "TITLE"] as const).withDefault("RECENT"),
+    parseAsStringLiteral(SORT_OPTIONS).withDefault(DEFAULT_SORT),
   );
   const [selectedConnectionIds, setSelectedConnectionIds] = useQueryState(
     "conn",
-    parseAsArrayOf(parseAsString).withDefault([]),
+    parseAsArrayOf(parseAsString).withDefault(EMPTY_CONNECTION_IDS),
   );
   const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
   const deferredSearch = useDeferredValue(search.trim());
@@ -88,7 +103,7 @@ export function VaultShelf({
 
   const providers = useListProviders({
     query: {
-      staleTime: 5 * 60_000,
+      staleTime: PROVIDERS_STALE_TIME_MS,
       select: (res) => res.items,
     },
   });
@@ -117,7 +132,7 @@ export function VaultShelf({
         initialPageParam: undefined,
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         placeholderData: keepPreviousData,
-        staleTime: 60_000,
+        staleTime: MEDIA_STALE_TIME_MS,
         refetchOnWindowFocus: false,
       },
     },
@@ -133,7 +148,7 @@ export function VaultShelf({
           void fetchNextPage();
         }
       },
-      { rootMargin: "400px" },
+      { rootMargin: LOAD_MORE_ROOT_MARGIN },
     );
     observer.observe(target);
     return () => observer.disconnect();
@@ -193,9 +208,8 @@ export function VaultShelf({
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
       const inField =
-        target instanceof HTMLElement &&
-        Boolean(target.closest("input, textarea, select, [contenteditable]"));
-      const dialogOpen = Boolean(document.querySelector("dialog[open]"));
+        target instanceof HTMLElement && Boolean(target.closest(EDITABLE_FIELD_SELECTOR));
+      const dialogOpen = Boolean(document.querySelector(OPEN_DIALOG_SELECTOR));
       if (
         event.key === "/" &&
         !event.metaKey &&
@@ -226,9 +240,9 @@ export function VaultShelf({
           : event.key === "ArrowLeft"
             ? -1
             : event.key === "ArrowDown"
-              ? 3
+              ? GRID_ROW_STEP
               : event.key === "ArrowUp"
-                ? -3
+                ? -GRID_ROW_STEP
                 : 0;
       if (step !== 0) {
         const next = list[idx + step];
@@ -250,11 +264,7 @@ export function VaultShelf({
       if (event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (
-        target.closest(
-          ".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .vault-sheet-popup, .vault-toast",
-        )
-      ) {
+      if (target.closest(PREVIEW_INTERACTIVE_SELECTOR)) {
         return;
       }
       closePreview();
@@ -483,15 +493,15 @@ export function VaultShelf({
           data-has-open={openMediaId ? "true" : undefined}
         >
           {mediaQuery.isPending
-            ? Array.from({ length: 6 }, (_, i) => (
+            ? Array.from({ length: SKELETON_CARD_COUNT }, (_, i) => (
                 <div key={i} className="vault-skeleton-card" aria-hidden="true" />
               ))
             : items.map((media, index) => (
                 <MediaCard
                   key={media.id}
                   media={media}
-                  eager={index < 6}
-                  priority={index < 2 ? "high" : undefined}
+                  eager={index < EAGER_CARD_COUNT}
+                  priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
                   isOpen={openMediaId === media.id}
                   registerRef={registerCardRef}
                   onToggleOpen={handleToggleOpen}

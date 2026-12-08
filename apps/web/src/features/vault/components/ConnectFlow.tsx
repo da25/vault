@@ -12,6 +12,10 @@ import {
 import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
 import { ConnectGate, type ProviderOption } from "./ConnectGate";
 
+const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
+const DEFAULT_AUTH_TTL_MS = 10 * 60_000;
+const PENDING_AUTH_STATUS = "PENDING";
+
 function toProviderOption(provider: Provider): ProviderOption {
   return {
     id: provider.id,
@@ -39,7 +43,7 @@ export function ConnectFlow({
 
   const providers = useListProviders({
     query: {
-      staleTime: 5 * 60_000,
+      staleTime: PROVIDERS_STALE_TIME_MS,
       select: (res) => res.items,
     },
   });
@@ -51,7 +55,7 @@ export function ConnectFlow({
         setProblem(undefined);
         setAuthorization(result);
         const parsed = Date.parse(result.expiresAt);
-        setDeadline(Number.isFinite(parsed) ? parsed : Date.now() + 10 * 60_000);
+        setDeadline(Number.isFinite(parsed) ? parsed : Date.now() + DEFAULT_AUTH_TTL_MS);
       },
     },
   });
@@ -59,7 +63,7 @@ export function ConnectFlow({
   const cancel = useCancelConnectionAuthorization();
 
   useEffect(() => {
-    if (!authorization || authorization.status !== "PENDING") return;
+    if (!authorization || authorization.status !== PENDING_AUTH_STATUS) return;
     const controller = new AbortController();
     const defaultDelay = Math.max(1, authorization.flow.pollIntervalSeconds) * 1000;
     let timer: number;
@@ -131,7 +135,7 @@ export function ConnectFlow({
     (cancel.error instanceof Error ? cancel.error.message : undefined) ??
     (providers.error instanceof Error ? providers.error.message : undefined);
 
-  const flow = authorization?.status === "PENDING" ? authorization.flow : undefined;
+  const flow = authorization?.status === PENDING_AUTH_STATUS ? authorization.flow : undefined;
   const providerLabel =
     providerOptions.find((p) => p.id === authorization?.provider)?.label ??
     authorization?.provider ??

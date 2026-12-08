@@ -24,13 +24,15 @@ import vault.medialibrary.jooq.enums.ServiceProvider
 import java.net.URI
 import java.util.UUID
 
+private const val AUTHORIZATIONS_PATH = "/api/connection-authorizations"
+
 data class CreateConnectionAuthorizationRequest(
     val provider: ServiceProvider,
     val connectionId: UUID? = null,
 )
 
 @RestController
-@RequestMapping(ConnectionAuthorizationController.PATH, produces = [MediaType.APPLICATION_JSON_VALUE])
+@RequestMapping(AUTHORIZATIONS_PATH, produces = [MediaType.APPLICATION_JSON_VALUE])
 class ConnectionAuthorizationController(private val authorization: DeviceAuthorizationService) {
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
     @ResponseStatus(HttpStatus.CREATED)
@@ -45,7 +47,7 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
             when (request.provider) {
                 ServiceProvider.real_debrid -> authorization.start(principal.userId, request.connectionId)
             }
-        return ResponseEntity.created(URI.create("$PATH/${started.id}")).body(started)
+        return ResponseEntity.created(URI.create("$AUTHORIZATIONS_PATH/${started.id}")).body(started)
     }
 
     @GetMapping("/{id}")
@@ -107,9 +109,5 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
         id: UUID,
     ) {
         authorization.cancel(principal.userId, id)
-    }
-
-    companion object {
-        const val PATH = "/api/connection-authorizations"
     }
 }

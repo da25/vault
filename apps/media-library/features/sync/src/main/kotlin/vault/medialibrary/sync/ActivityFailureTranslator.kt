@@ -16,6 +16,11 @@ import vault.medialibrary.inventory.UnstableInventory
 import vault.medialibrary.parseRetryAfter
 import java.time.Clock
 
+private const val RETRY_AFTER_HEADER = "Retry-After"
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private val RETRYABLE_CLIENT_STATUSES = setOf(408, 429)
+private val AUTH_FAILURE_STATUSES = setOf(401, 403)
+
 internal data class TranslatedActivityFailure(
     val failure: ApplicationFailure,
     val category: String,
@@ -45,25 +50,26 @@ internal class ActivityFailureTranslator(
             when (error) {
                 is RestClientResponseException -> {
                     val status = error.statusCode.value()
-                    val retryable = status in setOf(408, 429) || error.statusCode.is5xxServerError
+                    val retryable = status in RETRYABLE_CLIENT_STATUSES || error.statusCode.is5xxServerError
                     if (retryable) {
-                        val delay = error.responseHeaders?.getFirst("Retry-After")?.let { parseRetryAfter(it, clock) }
-                        val category = if (status ==
-                            429
-                        ) {
-                            AiFailureCategory.RATE_LIMITED
-                        } else {
-                            AiFailureCategory.UPSTREAM_UNAVAILABLE
-                        }
+                        val delay =
+                            error.responseHeaders
+                                ?.getFirst(RETRY_AFTER_HEADER)
+                                ?.let { parseRetryAfter(it, clock) }
+                        val category =
+                            if (status == HTTP_TOO_MANY_REQUESTS) {
+                                AiFailureCategory.RATE_LIMITED
+                            } else {
+                                AiFailureCategory.UPSTREAM_UNAVAILABLE
+                            }
                         AiFailureClassification.Retryable(error.javaClass.simpleName, delay, category, status)
                     } else {
-                        val category = if (status in
-                            setOf(401, 403)
-                        ) {
-                            AiFailureCategory.AUTH_FAILED
-                        } else {
-                            AiFailureCategory.INVALID_REQUEST
-                        }
+                        val category =
+                            if (status in AUTH_FAILURE_STATUSES) {
+                                AiFailureCategory.AUTH_FAILED
+                            } else {
+                                AiFailureCategory.INVALID_REQUEST
+                            }
                         AiFailureClassification.NonRetryable(error.javaClass.simpleName, category, status)
                     }
                 }

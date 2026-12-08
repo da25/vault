@@ -11,6 +11,16 @@ import vault.medialibrary.MovieMetadata
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
+private const val API_KEY_PARAM = "api_key"
+private const val APPEND_TO_RESPONSE_PARAM = "append_to_response"
+private const val MOVIE_DETAILS_APPEND = "release_dates,alternative_titles,credits"
+private const val CANONICAL_MOVIE_APPEND = "videos,images"
+private const val INCLUDE_IMAGE_LANGUAGE_PARAM = "include_image_language"
+private const val ENGLISH_IMAGE_LANGUAGES = "en,null"
+private const val TRAILER_SITE = "YouTube"
+private const val TRAILER_TYPE = "Trailer"
+private const val ENGLISH_LANGUAGE = "en"
+
 internal class TmdbInvalidResponse : RuntimeException("TMDB returned an invalid response")
 
 @Component
@@ -33,7 +43,7 @@ class TmdbClient(
 
     override fun movieDetails(id: Long, arguments: Map<String, JsonNode>): JsonNode {
         val params = arguments.toMutableMap()
-        params.putIfAbsent("append_to_response", StringNode.valueOf("release_dates,alternative_titles,credits"))
+        params.putIfAbsent(APPEND_TO_RESPONSE_PARAM, StringNode.valueOf(MOVIE_DETAILS_APPEND))
         return get("movie/$id", params).also {
             check(it.path("id").asLong() == id) { "TMDB identity mismatch" }
         }
@@ -45,8 +55,8 @@ class TmdbClient(
             UriComponentsBuilder
                 .fromUri(settings.baseUrl)
                 .path(path)
-                .queryParam("api_key", "{api_key}")
-        val values = mutableMapOf<String, Any>("api_key" to settings.apiKey)
+                .queryParam(API_KEY_PARAM, "{$API_KEY_PARAM}")
+        val values = mutableMapOf<String, Any>(API_KEY_PARAM to settings.apiKey)
         arguments.forEach { (name, value) ->
             uri.queryParam(name, "{$name}")
             values[name] = if (value.isString) {
@@ -85,8 +95,8 @@ class TmdbClient(
             get(
                 "movie/$id",
                 mapOf(
-                    "append_to_response" to StringNode.valueOf("videos,images"),
-                    "include_image_language" to StringNode.valueOf("en,null"),
+                    APPEND_TO_RESPONSE_PARAM to StringNode.valueOf(CANONICAL_MOVIE_APPEND),
+                    INCLUDE_IMAGE_LANGUAGE_PARAM to StringNode.valueOf(ENGLISH_IMAGE_LANGUAGES),
                 ),
             )
         if (!detail.path("id").isIntegralNumber || detail.path("id").asLong() != id) {
@@ -130,11 +140,11 @@ class TmdbClient(
                 val site = item.optionalText("site")
                 val type = item.optionalText("type")
                 val key = item.optionalText("key")?.takeIf { it.isNotBlank() }
-                if (site == "YouTube" && type == "Trailer" && key != null) {
+                if (site == TRAILER_SITE && type == TRAILER_TYPE && key != null) {
                     TrailerCandidate(
                         key = key,
                         official = item.path("official").asBoolean(false),
-                        english = item.optionalText("iso_639_1") == "en",
+                        english = item.optionalText("iso_639_1") == ENGLISH_LANGUAGE,
                     )
                 } else {
                     null
@@ -160,7 +170,7 @@ class TmdbClient(
                 }
                 val lang = item.optionalText("iso_639_1")
                 val path = item.optionalText("file_path")?.takeIf { it.startsWith("/") && !it.startsWith("//") }
-                if (lang == "en" && path != null) {
+                if (lang == ENGLISH_LANGUAGE && path != null) {
                     BackdropCandidate(
                         path = path,
                         voteCount = item.path("vote_count").asInt(0),

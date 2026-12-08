@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.security.GeneralSecurityException
 
+private val EMPTY_ASSOCIATED_DATA = ByteArray(0)
+
 /** AEAD JSON codec backed by a Spring-managed Tink [Aead] primitive (supports multi-key rotation). */
 @Component
 class CredentialCodec(
@@ -22,9 +24,5 @@ class CredentialCodec(
                 throw IllegalStateException("Encrypted payload could not be decrypted")
             }
         return json.readValue(plaintext, type)
-    }
-
-    private companion object {
-        val EMPTY_ASSOCIATED_DATA = ByteArray(0)
     }
 }

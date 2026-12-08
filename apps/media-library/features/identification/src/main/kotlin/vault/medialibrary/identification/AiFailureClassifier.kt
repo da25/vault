@@ -11,6 +11,17 @@ import vault.medialibrary.parseRetryAfter
 import java.time.Clock
 import java.time.Duration
 
+private const val INSUFFICIENT_QUOTA_TYPE = "insufficient_quota"
+private const val RATE_LIMIT_EXCEEDED_CODE = "rate_limit_exceeded"
+private const val SERVER_ERROR_CODE = "server_error"
+private const val RETRY_AFTER_HEADER = "Retry-After"
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private const val MAX_CAUSE_DEPTH = 16
+private val QUOTA_EXHAUSTED_CODES =
+    setOf("insufficient_quota", "billing_hard_limit_reached", "credit_balance_exhausted")
+private val RETRYABLE_CLIENT_STATUSES = setOf(408, 409)
+private val AUTH_FAILURE_STATUSES = setOf(401, 403)
+
 enum class AiFailureCategory(val tag: String) {
     QUOTA_EXHAUSTED("quota_exhausted"),
     RATE_LIMITED("rate_limited"),
@@ -52,23 +63,19 @@ class OpenAiFailureClassifier : AiFailureClassifier {
         is OpenAIServiceException -> {
             val status = error.statusCode()
             val quotaExhausted =
-                error.type().orElse("") == "insufficient_quota" ||
-                    error.code().orElse("") in setOf(
-                        "insufficient_quota",
-                        "billing_hard_limit_reached",
-                        "credit_balance_exhausted",
-                    )
+                error.type().orElse("") == INSUFFICIENT_QUOTA_TYPE ||
+                    error.code().orElse("") in QUOTA_EXHAUSTED_CODES
             if (quotaExhausted) {
                 AiFailureClassification.NonRetryable(
                     type = error.javaClass.simpleName,
                     category = AiFailureCategory.QUOTA_EXHAUSTED,
                     httpStatus = status,
                 )
-            } else if (status == 429) {
+            } else if (status == HTTP_TOO_MANY_REQUESTS) {
                 val delay =
                     error
                         .headers()
-                        .values("Retry-After")
+                        .values(RETRY_AFTER_HEADER)
                         .firstOrNull()
                         ?.let { parseRetryAfter(it, clock) }
                 AiFailureClassification.Retryable(
@@ -77,11 +84,11 @@ class OpenAiFailureClassifier : AiFailureClassifier {
                     category = AiFailureCategory.RATE_LIMITED,
                     httpStatus = status,
                 )
-            } else if (status in setOf(408, 409) || status >= 500) {
+            } else if (status in RETRYABLE_CLIENT_STATUSES || status >= 500) {
                 val delay =
                     error
                         .headers()
-                        .values("Retry-After")
+                        .values(RETRY_AFTER_HEADER)
                         .firstOrNull()
                         ?.let { parseRetryAfter(it, clock) }
                 AiFailureClassification.Retryable(
@@ -90,7 +97,7 @@ class OpenAiFailureClassifier : AiFailureClassifier {
                     category = AiFailureCategory.UPSTREAM_UNAVAILABLE,
                     httpStatus = status,
                 )
-            } else if (status in setOf(401, 403)) {
+            } else if (status in AUTH_FAILURE_STATUSES) {
                 AiFailureClassification.NonRetryable(
                     type = error.javaClass.simpleName,
                     category = AiFailureCategory.AUTH_FAILED,
@@ -107,21 +114,21 @@ class OpenAiFailureClassifier : AiFailureClassifier {
 
         is OpenAiResponsesException -> {
             when (error.code) {
-                "rate_limit_exceeded" -> {
+                RATE_LIMIT_EXCEEDED_CODE -> {
                     AiFailureClassification.Retryable(
                         type = error.javaClass.simpleName,
                         category = AiFailureCategory.RATE_LIMITED,
                     )
                 }
 
-                "server_error" -> {
+                SERVER_ERROR_CODE -> {
                     AiFailureClassification.Retryable(
                         type = error.javaClass.simpleName,
                         category = AiFailureCategory.UPSTREAM_UNAVAILABLE,
                     )
                 }
 
-                "insufficient_quota", "billing_hard_limit_reached", "credit_balance_exhausted" -> {
+                in QUOTA_EXHAUSTED_CODES -> {
                     AiFailureClassification.NonRetryable(
                         type = error.javaClass.simpleName,
                         category = AiFailureCategory.QUOTA_EXHAUSTED,
@@ -157,14 +164,14 @@ class GeminiFailureClassifier : AiFailureClassifier {
         // Spring AI wraps Google SDK errors; classify the typed cause without retaining private diagnostics.
         val cause =
             generateSequence(error) { it.cause }
-                .take(16)
+                .take(MAX_CAUSE_DEPTH)
                 .firstOrNull { it is ApiException || it is GenAiIOException }
                 ?: return null
         return when (cause) {
             is ApiException -> {
                 val status = cause.code()
                 when {
-                    status == 429 -> {
+                    status == HTTP_TOO_MANY_REQUESTS -> {
                         AiFailureClassification.Retryable(
                             type = cause.javaClass.simpleName,
                             category = AiFailureCategory.RATE_LIMITED,
@@ -172,7 +179,7 @@ class GeminiFailureClassifier : AiFailureClassifier {
                         )
                     }
 
-                    status in setOf(408, 409) || status in 500..599 -> {
+                    status in RETRYABLE_CLIENT_STATUSES || status in 500..599 -> {
                         AiFailureClassification.Retryable(
                             type = cause.javaClass.simpleName,
                             category = AiFailureCategory.UPSTREAM_UNAVAILABLE,
@@ -180,7 +187,7 @@ class GeminiFailureClassifier : AiFailureClassifier {
                         )
                     }
 
-                    status in setOf(401, 403) -> {
+                    status in AUTH_FAILURE_STATUSES -> {
                         AiFailureClassification.NonRetryable(
                             type = cause.javaClass.simpleName,
                             category = AiFailureCategory.AUTH_FAILED,

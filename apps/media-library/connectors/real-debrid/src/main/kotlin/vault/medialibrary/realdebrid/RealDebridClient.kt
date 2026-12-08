@@ -16,6 +16,16 @@ import vault.medialibrary.PlayableFile
 import vault.medialibrary.PlayableSource
 import java.net.URI
 
+private const val HTTPS_SCHEME = "https"
+private const val PARAM_CLIENT_ID = "client_id"
+private const val DEVICE_GRANT_TYPE = "http://oauth.net/grant_type/device/1.0"
+private const val BEARER_TOKEN_TYPE = "Bearer"
+private const val TOTAL_COUNT_HEADER = "X-Total-Count"
+private const val HTTP_UNAVAILABLE_FOR_LEGAL_REASONS = 451
+private const val HTTP_BANDWIDTH_LIMIT_EXCEEDED = 509
+private val ALLOWED_VERIFICATION_HOSTS = setOf("real-debrid.com", "www.real-debrid.com")
+private val AUTH_REJECTED_STATUSES = setOf(400, 401, 403)
+
 @Component
 class RealDebridClient(
     settings: RealDebridSettings,
@@ -40,14 +50,14 @@ class RealDebridClient(
                     .uri {
                         it
                             .path("device/code")
-                            .queryParam("client_id", clientId)
+                            .queryParam(PARAM_CLIENT_ID, clientId)
                             .queryParam("new_credentials", "yes")
                             .build()
                     }.retrieve()
                     .body<DeviceCode>(),
             )
-        if (device.verificationUrl.scheme != "https" ||
-            device.verificationUrl.host !in setOf("real-debrid.com", "www.real-debrid.com")
+        if (device.verificationUrl.scheme != HTTPS_SCHEME ||
+            device.verificationUrl.host !in ALLOWED_VERIFICATION_HOSTS
         ) {
             throw RealDebridFailure("Invalid Real-Debrid verification URL")
         }
@@ -59,12 +69,12 @@ class RealDebridClient(
         .uri {
             it
                 .path("device/credentials")
-                .queryParam("client_id", clientId)
+                .queryParam(PARAM_CLIENT_ID, clientId)
                 .queryParam("code", code)
                 .build()
         }.exchange { _, response ->
             // Real-Debrid returns 403 while device approval is pending.
-            if (response.statusCode.value() == 403) {
+            if (response.statusCode.value() == HttpStatus.FORBIDDEN.value()) {
                 null
             } else if (response.statusCode.isError) {
                 throw RealDebridFailure("Real-Debrid authorization failed; start again")
@@ -83,10 +93,10 @@ class RealDebridClient(
     private fun exchangeToken(credentials: DeviceCredentials, code: String): RealDebridTokens {
         val form =
             LinkedMultiValueMap<String, String>().apply {
-                add("client_id", credentials.clientId)
+                add(PARAM_CLIENT_ID, credentials.clientId)
                 add("client_secret", credentials.clientSecret)
                 add("code", code)
-                add("grant_type", "http://oauth.net/grant_type/device/1.0")
+                add("grant_type", DEVICE_GRANT_TYPE)
             }
         return checked(
             oauth
@@ -95,20 +105,20 @@ class RealDebridClient(
                 .contentType(APPLICATION_FORM_URLENCODED)
                 .body(form)
                 .retrieve()
-                .onStatus({ it.value() in setOf(400, 401, 403) }) { _, _ ->
+                .onStatus({ it.value() in AUTH_REJECTED_STATUSES }) { _, _ ->
                     throw RealDebridAuthorizationRejected()
                 }.body<RealDebridTokens>(),
         ).also {
-            if (!it.tokenType.equals("Bearer", ignoreCase = true)) {
+            if (!it.tokenType.equals(BEARER_TOKEN_TYPE, ignoreCase = true)) {
                 throw RealDebridFailure("Unsupported Real-Debrid token type")
             }
         }
     }
 
-    fun user(accessToken: String): RealDebridUser = checked(api.user("Bearer $accessToken"))
+    fun user(accessToken: String): RealDebridUser = checked(api.user("$BEARER_TOKEN_TYPE $accessToken"))
 
     fun torrentInfo(accessToken: String, id: String): JsonNode {
-        val detail = authorizedResponse { api.torrentInfo("Bearer $accessToken", id) }
+        val detail = authorizedResponse { api.torrentInfo("$BEARER_TOKEN_TYPE $accessToken", id) }
         if (!detail.isObject || !detail.path("id").isString || detail.path("id").asString() != id ||
             !detail.path("filename").isString || !detail.path("files").isArray ||
             detail.path("files").any {
@@ -161,14 +171,14 @@ class RealDebridClient(
 
     fun unrestrictLink(accessToken: String, link: String): UnrestrictedLink {
         val form = LinkedMultiValueMap<String, String>().apply { add("link", link) }
-        val unrestricted = checked(authorizedResponse { api.unrestrictLink("Bearer $accessToken", form) })
+        val unrestricted = checked(authorizedResponse { api.unrestrictLink("$BEARER_TOKEN_TYPE $accessToken", form) })
         val parsed =
             try {
                 URI.create(unrestricted.download)
             } catch (_: IllegalArgumentException) {
                 throw RealDebridFailure("Invalid Real-Debrid download URL")
             }
-        if (parsed.scheme != "https" || parsed.host.isNullOrBlank() || parsed.userInfo != null) {
+        if (parsed.scheme != HTTPS_SCHEME || parsed.host.isNullOrBlank() || parsed.userInfo != null) {
             throw RealDebridFailure("Invalid Real-Debrid download URL")
         }
         return unrestricted
@@ -180,18 +190,20 @@ class RealDebridClient(
         throw RealDebridAuthorizationRejected()
     } catch (ex: HttpClientErrorException) {
         when (ex.statusCode.value()) {
-            451 -> throw RealDebridFailure(
+            HTTP_UNAVAILABLE_FOR_LEGAL_REASONS -> throw RealDebridFailure(
                 "Real-Debrid refused this request (451); the release may be blocked or the account temporarily paused",
             )
 
-            509 -> throw RealDebridFailure("Real-Debrid account slots or bandwidth limit exceeded")
+            HTTP_BANDWIDTH_LIMIT_EXCEEDED -> throw RealDebridFailure(
+                "Real-Debrid account slots or bandwidth limit exceeded",
+            )
 
             else -> throw ex
         }
     }
 
     fun torrents(accessToken: String, page: Int, limit: Int): DebridInventoryPage {
-        val response = authorizedResponse { api.torrents("Bearer $accessToken", page, limit) }
+        val response = authorizedResponse { api.torrents("$BEARER_TOKEN_TYPE $accessToken", page, limit) }
         val entries =
             if (response.statusCode == HttpStatus.NO_CONTENT) {
                 emptyList()
@@ -228,7 +240,7 @@ class RealDebridClient(
 
     // Missing means unknown; a present but invalid count is a provider fault.
     private fun totalCount(headers: HttpHeaders): Long? {
-        val raw = headers.getFirst("X-Total-Count") ?: return null
+        val raw = headers.getFirst(TOTAL_COUNT_HEADER) ?: return null
         val count = raw.toLongOrNull()
         if (count == null || count < 0) {
             throw RealDebridFailure("Invalid Real-Debrid total count")

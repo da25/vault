@@ -14,6 +14,8 @@ import {
 import { feedback } from "../lib/feedback";
 import { ProviderLogo } from "./BrandLogos";
 
+const COPY_FEEDBACK_MS = 1_800;
+
 export interface DevicePrompt {
   providerLabel: string;
   userCode: string;
@@ -61,7 +63,7 @@ export function ConnectGate({
     void navigator.clipboard?.writeText(device.userCode);
     setCopied(true);
     if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+    copyTimer.current = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
   };
 
   const handleBack = () => {

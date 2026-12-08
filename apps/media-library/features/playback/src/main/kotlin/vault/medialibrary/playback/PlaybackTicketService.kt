@@ -7,6 +7,8 @@ import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 
+private val STREAM_AAD: ByteArray = "STREAM".toByteArray(Charsets.UTF_8)
+
 data class PlaybackTicketPayload(
     val entryId: UUID,
     val connectionId: UUID,
@@ -55,9 +57,5 @@ class PlaybackTicketService(
             throw InvalidPlaybackTicket()
         }
         return payload
-    }
-
-    private companion object {
-        val STREAM_AAD: ByteArray = "STREAM".toByteArray()
     }
 }

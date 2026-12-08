@@ -15,6 +15,12 @@ import org.springframework.stereotype.Component
 import java.time.Instant
 
 private val logger = KotlinLogging.logger {}
+private const val METRIC_ACTIVITY_FAILURES = "media.library.activity.failures"
+private const val METRIC_ACTIVITY_DURATION = "media.library.activity"
+private const val TAG_ACTIVITY = "activity"
+private const val TAG_CATEGORY = "category"
+private const val TAG_RETRYABLE = "retryable"
+private const val TAG_OUTCOME = "outcome"
 
 private enum class ActivityOutcome(val tag: String) {
     COMPLETED("completed"),
@@ -72,12 +78,12 @@ class ActivityBoundaryInterceptor internal constructor(
                     val translated = translator.translateWithDiagnostics(error)
                     metrics
                         .counter(
-                            "media.library.activity.failures",
-                            "activity",
+                            METRIC_ACTIVITY_FAILURES,
+                            TAG_ACTIVITY,
                             info.activityType,
-                            "category",
+                            TAG_CATEGORY,
                             translated.category,
-                            "retryable",
+                            TAG_RETRYABLE,
                             translated.retryable.toString(),
                         ).increment()
                     logger.atWarn {
@@ -101,9 +107,9 @@ class ActivityBoundaryInterceptor internal constructor(
                     // Bounded tags only: entry/user/workflow identifiers belong in logs, never metric labels.
                     sample.stop(
                         Timer
-                            .builder("media.library.activity")
-                            .tag("activity", info.activityType)
-                            .tag("outcome", outcome.tag)
+                            .builder(METRIC_ACTIVITY_DURATION)
+                            .tag(TAG_ACTIVITY, info.activityType)
+                            .tag(TAG_OUTCOME, outcome.tag)
                             .register(metrics),
                     )
                 }
