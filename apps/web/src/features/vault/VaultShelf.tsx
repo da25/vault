@@ -12,6 +12,7 @@ import {
   useListProviders,
 } from "@/lib/api/vault";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { formatErrorDiagnostics } from "@/lib/http";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";
 import { TrailerStage } from "./components/TrailerStage";
@@ -541,6 +542,7 @@ export function VaultShelf({
 
       <ErrorToast
         message={visibleError}
+        diagnostics={visibleError ? formatErrorDiagnostics(mediaQuery.error) : null}
         onRetry={
           mediaQuery.error
             ? () => {

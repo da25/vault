@@ -10,6 +10,7 @@ import io.temporal.common.interceptors.ActivityInboundCallsInterceptor
 import io.temporal.common.interceptors.ActivityInboundCallsInterceptorBase
 import io.temporal.common.interceptors.WorkerInterceptorBase
 import io.temporal.failure.ApplicationFailure
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.time.Instant
 
@@ -40,6 +41,8 @@ internal fun ActivityInfo.effectiveDeadline(): Instant {
 class ActivityBoundaryInterceptor internal constructor(
     private val metrics: MeterRegistry,
     private val translator: ActivityFailureTranslator,
+    @param:Value("\${app.build.sha:dev}")
+    private val buildSha: String = "dev",
 ) : WorkerInterceptorBase() {
     override fun interceptActivity(next: ActivityInboundCallsInterceptor): ActivityInboundCallsInterceptor =
         object : ActivityInboundCallsInterceptorBase(next) {
@@ -90,6 +93,7 @@ class ActivityBoundaryInterceptor internal constructor(
                                 put("activityId", info.activityId)
                                 put("activityType", info.activityType)
                                 put("attempt", info.attempt)
+                                put("buildSha", buildSha)
                             }
                     }
                     throw translated.failure

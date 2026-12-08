@@ -110,6 +110,14 @@ jobs:
         with:
           context: ./apps/media-library
           push: false
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            BUILD_ID=${{ github.run_id }}-${{ github.run_attempt }}
+            SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            dev.vault.build.id=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
       - name: Upload tested Spring Boot JAR
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -231,6 +239,14 @@ jobs:
         with:
           context: ./apps/media-library
           push: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            BUILD_ID=${{ github.run_id }}-${{ github.run_attempt }}
+            SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            dev.vault.build.id=${{ github.run_id }}-${{ github.run_attempt }}
           tags: |
             ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.GCP_AR_REPO }}/${{ secrets.GCP_IMAGE_NAME }}:${{ github.sha }}
             ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.GCP_AR_REPO }}/${{ secrets.GCP_IMAGE_NAME }}:latest
@@ -249,13 +265,15 @@ jobs:
           GCP_AR_REPO: ${{ secrets.GCP_AR_REPO }}
           GCP_IMAGE_NAME: ${{ secrets.GCP_IMAGE_NAME }}
           GCP_API_SERVICE: ${{ secrets.GCP_API_SERVICE }}
+          IMAGE_DIGEST: ${{ steps.build-push.outputs.digest }}
         run: |
-          IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_AR_REPO}/${GCP_IMAGE_NAME}:${GITHUB_SHA}"
+          IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_AR_REPO}/${GCP_IMAGE_NAME}@${IMAGE_DIGEST}"
           gcloud run services update "${GCP_API_SERVICE}" \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
             --execution-environment=gen2 \
             --quiet \
+            --labels="git-sha=${GITHUB_SHA}" \
             --container=app \
             --image="${IMAGE_URI}"
       - name: Deploy Cloud Run Worker Pool (preserves AlloyDB Auth Proxy sidecar)
@@ -265,11 +283,13 @@ jobs:
           GCP_AR_REPO: ${{ secrets.GCP_AR_REPO }}
           GCP_IMAGE_NAME: ${{ secrets.GCP_IMAGE_NAME }}
           GCP_WORKER_POOL: ${{ secrets.GCP_WORKER_POOL }}
+          IMAGE_DIGEST: ${{ steps.build-push.outputs.digest }}
         run: |
-          IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_AR_REPO}/${GCP_IMAGE_NAME}:${GITHUB_SHA}"
+          IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_AR_REPO}/${GCP_IMAGE_NAME}@${IMAGE_DIGEST}"
           gcloud run worker-pools update "${GCP_WORKER_POOL}" \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
             --quiet \
+            --labels="git-sha=${GITHUB_SHA}" \
             --container=app \
             --image="${IMAGE_URI}"
