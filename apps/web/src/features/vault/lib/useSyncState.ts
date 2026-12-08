@@ -141,7 +141,7 @@ export function useSyncState({
     if (!newlyCompleted || handledCompletionIdRef.current === newlyCompleted.id) return;
     handledCompletionIdRef.current = newlyCompleted.id;
 
-    if (newlyCompleted.status === "FAILED") {
+    if (newlyCompleted.status === "FAILED" || newlyCompleted.status === "COMPLETED") {
       void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
     }
     if (shelfItemCount === 0 && newlyCompleted.status === "COMPLETED") {
