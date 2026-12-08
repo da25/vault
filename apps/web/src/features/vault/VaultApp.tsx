@@ -27,7 +27,9 @@ import { VaultShelf } from "./VaultShelf";
 
 export function VaultApp() {
   const client = useQueryClient();
-  const [connectMode, setConnectMode] = useState<{ open: boolean; reconnectId?: string }>({ open: false });
+  const [connectMode, setConnectMode] = useState<{ open: boolean; reconnectId?: string }>({
+    open: false,
+  });
   const [sound, setSound] = useSoundPreference();
   const [loginParam, setLoginParam] = useQueryState("login", parseAsString);
   const [loginFailed] = useState(() => loginParam === "failed");
@@ -107,7 +109,11 @@ export function VaultApp() {
     content = (
       <div className="vault-app">
         <main className="vault-gate" role="status" aria-label="Opening Vault">
-          <LoaderCircle size={18} className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
+          <LoaderCircle
+            size={18}
+            className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]"
+            aria-hidden="true"
+          />
         </main>
       </div>
     );
@@ -142,7 +148,11 @@ export function VaultApp() {
     content = (
       <div className="vault-app">
         <main className="vault-gate" role="status" aria-label="Opening Vault">
-          <LoaderCircle size={18} className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]" aria-hidden="true" />
+          <LoaderCircle
+            size={18}
+            className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]"
+            aria-hidden="true"
+          />
         </main>
       </div>
     );
@@ -152,7 +162,9 @@ export function VaultApp() {
         <main className="vault-gate">
           <div className="vault-gate-card">
             <p className="vault-gate-error" role="alert">
-              {connections.error instanceof Error ? connections.error.message : "Could not connect to Vault."}
+              {connections.error instanceof Error
+                ? connections.error.message
+                : "Could not connect to Vault."}
             </p>
             <button type="button" className="sym-pill" onClick={() => void connections.refetch()}>
               Retry

@@ -68,7 +68,7 @@ jobs:
             ${{ runner.os }}-nextjs-
       - run: npm ci
         working-directory: apps/web
-      - run: npm run check:api-drift && npm run typecheck && npm run lint && npm test && npm run build
+      - run: npm run check:api-drift && npm run format:check && npm run typecheck && npm run lint && npm test && npm run build
         working-directory: apps/web
 
   backend-checks:
