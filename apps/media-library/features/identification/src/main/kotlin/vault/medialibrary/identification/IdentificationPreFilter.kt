@@ -10,7 +10,10 @@ package vault.medialibrary.identification
  */
 internal object IdentificationPreFilter {
     private val audioTag =
-        Regex("""\b(?:flac|mp3|alac|\d{2}[- ]?bit|\d+(?:\.\d+)?[- ]?khz|\d+[- ]?kbps|discography)\b""", RegexOption.IGNORE_CASE)
+        Regex(
+            """\b(?:flac|mp3|alac|\d{2}[- ]?bit|\d+(?:\.\d+)?[- ]?khz|\d+[- ]?kbps|discography)\b""",
+            RegexOption.IGNORE_CASE,
+        )
     private val videoTag =
         Regex(
             """\b(?:\d{3,4}[pi]|4k|uhd|blu-?ray|bd(?:rip|remux)?|br-?rip|web(?:-?dl|-?rip)?|hdtv|dvd\w*|remux|[xh]\.?26[45]|hevc|avc|xvid|divx|mkv|mp4|avi)\b""",
@@ -31,7 +34,9 @@ internal object IdentificationPreFilter {
         if (audioTag.containsMatchIn(trimmed) && !videoTag.containsMatchIn(trimmed)) {
             return "Release appears to be an audio/music archive rather than a movie"
         }
-        if (boxSet.containsMatchIn(trimmed) && (yearRange.containsMatchIn(trimmed) || !singleYear.containsMatchIn(trimmed))) {
+        if (boxSet.containsMatchIn(trimmed) &&
+            (yearRange.containsMatchIn(trimmed) || !singleYear.containsMatchIn(trimmed))
+        ) {
             return "Release appears to be a multi-film collection or box set rather than a single movie"
         }
         return null

@@ -148,7 +148,16 @@ internal class EntryIdentifierTests {
         val command = IdentificationCommand(scope, UUID.randomUUID(), policy)
         val deadline = Instant.now().plusSeconds(60)
         val infoHash = "a".repeat(40)
-        val snapshot = EntrySnapshot(command, "source", "Interstellar.2014.2160p.REMUX.mkv", infoHash, 50_000_000_000, UUID.randomUUID(), deadline)
+        val snapshot =
+            EntrySnapshot(
+                command,
+                "source",
+                "Interstellar.2014.2160p.REMUX.mkv",
+                infoHash,
+                50_000_000_000,
+                UUID.randomUUID(),
+                deadline,
+            )
         val cached = CachedHashIdentification(UUID.randomUUID(), "2160p")
         val repository = mockk<IdentificationRepository>()
         every { repository.begin(command, 1, deadline) } returns snapshot
@@ -182,7 +191,9 @@ internal class EntryIdentifierTests {
         assertThat(IdentificationPreFilter.refusalReason("The Dirty Harry Collection (1971-1988)")).isNotNull()
         assertThat(IdentificationPreFilter.refusalReason("The Matrix Trilogy 1080p BluRay")).isNotNull()
         // Single films with "Collection" in the edition name or concert videos with video tags must pass through
-        assertThat(IdentificationPreFilter.refusalReason("Seven.Samurai.1954.Criterion.Collection.1080p.BluRay.mkv")).isNull()
+        assertThat(
+            IdentificationPreFilter.refusalReason("Seven.Samurai.1954.Criterion.Collection.1080p.BluRay.mkv"),
+        ).isNull()
         assertThat(IdentificationPreFilter.refusalReason("Interstellar.2014.2160p.UHD.BluRay.FLAC.mkv")).isNull()
     }
 
