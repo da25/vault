@@ -6,7 +6,9 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1",
-    "lint": "eslint --max-warnings=0",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "generate:api": "orval --fail-on-warnings",
     "check:api-drift": "orval --outdated --fail-on-warnings",
@@ -34,13 +36,12 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@typescript/native": "npm:typescript@^7.0.2",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.0",
     "orval": "^8.52.0",
     "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "tailwindcss": "^4",
-    "typescript": "npm:@typescript/typescript6@^6.0.2"
+    "tsrs": "^7.1.0-rc.2",
+    "typescript": "^7.0.2"
   },
   "type": "module",
   "engines": {

@@ -384,14 +384,14 @@ export function VaultShelf({
                   if (e.key === "Escape") {
                     e.preventDefault();
                     feedback(sound, "close");
-                    setSearch("");
+                    void setSearch("");
                     setSearchOpen(false);
                     searchRef.current?.blur();
                   }
                 }}
                 onChange={(e) => {
                   setOpenMediaId(null);
-                  setSearch(e.target.value);
+                  void setSearch(e.target.value);
                 }}
                 placeholder="Search"
                 aria-label="Search media"
@@ -405,7 +405,7 @@ export function VaultShelf({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     feedback(sound, "close");
-                    setSearch("");
+                    void setSearch("");
                     searchRef.current?.focus();
                   }}
                 >
@@ -468,7 +468,7 @@ export function VaultShelf({
             className="sym-pill"
             onClick={() => {
               feedback(sound, "close");
-              setSearch("");
+              void setSearch("");
               setSearchOpen(false);
             }}
           >

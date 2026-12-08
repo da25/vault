@@ -32,6 +32,7 @@ export function ConfirmDialog({
   }, [open]);
 
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- native <dialog> handles Escape via onCancel
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}

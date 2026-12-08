@@ -109,7 +109,7 @@ export function ConnectionFilterControl({
               </span>
               {allSelected && <Check size={13} aria-hidden="true" />}
             </button>
-            <div className="vault-menu-sep" role="separator" />
+            <hr className="vault-menu-sep" />
             {accounts.map((acc) => {
               const checked = !allSelected && selectedIds.includes(acc.id);
               return (
@@ -299,7 +299,7 @@ export function TopBarSyncControl({
                   </div>
                 );
               })}
-              <div className="vault-menu-sep" role="separator" />
+              <hr className="vault-menu-sep" />
               <button
                 type="button"
                 className="sym-play-primary w-full justify-center"
@@ -470,7 +470,7 @@ export function DockRightControls({
               <span className="vault-toggle-pill" data-on={sound || undefined} aria-hidden="true" />
             </button>
 
-            <div className="vault-menu-sep" role="separator" />
+            <hr className="vault-menu-sep" />
 
             <button
               type="button"
@@ -572,7 +572,7 @@ export function DockRightControls({
               )}
             </AnimatePresence>
 
-            <div className="vault-menu-sep" role="separator" />
+            <hr className="vault-menu-sep" />
 
             {userName && <span className="vault-menu-label">{userName}</span>}
             <button
