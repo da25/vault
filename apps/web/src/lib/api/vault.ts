@@ -24,11 +24,6 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import { execute } from "./client-config.ts";
-
-import { serializeQuery } from "./runtime.ts";
-import type { CallOptions } from "./runtime.ts";
-
 import type {
   AppUser,
   Connection,
@@ -56,6 +51,41 @@ import type { ErrorType } from "../http.ts";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
@@ -75,12 +105,14 @@ export const getGetCsrfTokenUrl = () => {
   return `/api/auth/csrf`;
 };
 
-export const getCsrfToken = (options?: CallOptions) =>
-  execute<CsrfToken>({
-    url: getGetCsrfTokenUrl(),
+export const getCsrfToken = async (
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<CsrfToken> => {
+  return vaultFetch<CsrfToken>(getGetCsrfTokenUrl(), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getGetCsrfTokenQueryKey = () => {
   return [`/api/auth/csrf`] as const;
@@ -179,17 +211,17 @@ export const getCreateConnectionAuthorizationUrl = () => {
   return `/api/connection-authorizations`;
 };
 
-export const createConnectionAuthorization = (
+export const createConnectionAuthorization = async (
   createConnectionAuthorizationRequest: CreateConnectionAuthorizationRequest,
-  options?: CallOptions,
-) =>
-  execute<ConnectionAuthorization>({
-    url: getCreateConnectionAuthorizationUrl(),
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<ConnectionAuthorization> => {
+  return vaultFetch<ConnectionAuthorization>(getCreateConnectionAuthorizationUrl(), {
+    ...options,
     method: "POST",
-    body: createConnectionAuthorizationRequest,
-    contentType: "application/json",
-    ...(options !== undefined ? { options } : {}),
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(createConnectionAuthorizationRequest),
   });
+};
 
 export const getCreateConnectionAuthorizationMutationKey = () =>
   ["createConnectionAuthorization"] as const;
@@ -263,13 +295,15 @@ export const getCancelConnectionAuthorizationUrl = (id: string) => {
   return `/api/connection-authorizations/${id}`;
 };
 
-export const cancelConnectionAuthorization = (id: string, options?: CallOptions) =>
-  execute<void>({
-    url: getCancelConnectionAuthorizationUrl(id),
+export const cancelConnectionAuthorization = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<void> => {
+  return vaultFetch<void>(getCancelConnectionAuthorizationUrl(id), {
+    ...options,
     method: "DELETE",
-    responseType: "void",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getCancelConnectionAuthorizationMutationKey = () =>
   ["cancelConnectionAuthorization"] as const;
@@ -341,12 +375,15 @@ export const getGetConnectionAuthorizationUrl = (id: string) => {
   return `/api/connection-authorizations/${id}`;
 };
 
-export const getConnectionAuthorization = (id: string, options?: CallOptions) =>
-  execute<ConnectionAuthorization>({
-    url: getGetConnectionAuthorizationUrl(id),
+export const getConnectionAuthorization = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<ConnectionAuthorization> => {
+  return vaultFetch<ConnectionAuthorization>(getGetConnectionAuthorizationUrl(id), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getGetConnectionAuthorizationQueryKey = (id: string) => {
   return [`/api/connection-authorizations/${id}`] as const;
@@ -468,12 +505,15 @@ export const getCompleteConnectionAuthorizationUrl = (id: string) => {
   return `/api/connection-authorizations/${id}/complete`;
 };
 
-export const completeConnectionAuthorization = (id: string, options?: CallOptions) =>
-  execute<ConnectionAuthorization>({
-    url: getCompleteConnectionAuthorizationUrl(id),
+export const completeConnectionAuthorization = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<ConnectionAuthorization> => {
+  return vaultFetch<ConnectionAuthorization>(getCompleteConnectionAuthorizationUrl(id), {
+    ...options,
     method: "POST",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getCompleteConnectionAuthorizationMutationKey = () =>
   ["completeConnectionAuthorization"] as const;
@@ -545,12 +585,14 @@ export const getListConnectionsUrl = () => {
   return `/api/connections`;
 };
 
-export const listConnections = (options?: CallOptions) =>
-  execute<ItemsConnection>({
-    url: getListConnectionsUrl(),
+export const listConnections = async (
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<ItemsConnection> => {
+  return vaultFetch<ItemsConnection>(getListConnectionsUrl(), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getListConnectionsQueryKey = () => {
   return [`/api/connections`] as const;
@@ -649,13 +691,15 @@ export const getDeleteConnectionUrl = (id: string) => {
   return `/api/connections/${id}`;
 };
 
-export const deleteConnection = (id: string, options?: CallOptions) =>
-  execute<void>({
-    url: getDeleteConnectionUrl(id),
+export const deleteConnection = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<void> => {
+  return vaultFetch<void>(getDeleteConnectionUrl(id), {
+    ...options,
     method: "DELETE",
-    responseType: "void",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getDeleteConnectionMutationKey = () => ["deleteConnection"] as const;
 
@@ -726,12 +770,15 @@ export const getGetConnectionUrl = (id: string) => {
   return `/api/connections/${id}`;
 };
 
-export const getConnection = (id: string, options?: CallOptions) =>
-  execute<Connection>({
-    url: getGetConnectionUrl(id),
+export const getConnection = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<Connection> => {
+  return vaultFetch<Connection>(getGetConnectionUrl(id), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getGetConnectionQueryKey = (id: string) => {
   return [`/api/connections/${id}`] as const;
@@ -840,12 +887,14 @@ export const getGetCurrentUserUrl = () => {
   return `/api/me`;
 };
 
-export const getCurrentUser = (options?: CallOptions) =>
-  execute<AppUser>({
-    url: getGetCurrentUserUrl(),
+export const getCurrentUser = async (
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<AppUser> => {
+  return vaultFetch<AppUser>(getGetCurrentUserUrl(), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getGetCurrentUserQueryKey = () => {
   return [`/api/me`] as const;
@@ -941,17 +990,37 @@ export function useGetCurrentUser<
 }
 
 export const getListMediaUrl = (params?: ListMediaParams) => {
-  const stringifiedParams = serializeQuery(params, { explode: ["connectionId"] });
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["connectionId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0 ? `/api/media?${stringifiedParams}` : `/api/media`;
 };
 
-export const listMedia = (params?: ListMediaParams, options?: CallOptions) =>
-  execute<CursorPageMedia>({
-    url: getListMediaUrl(params),
+export const listMedia = async (
+  params?: ListMediaParams,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<CursorPageMedia> => {
+  return vaultFetch<CursorPageMedia>(getListMediaUrl(params), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getListMediaInfiniteQueryKey = (params?: ListMediaParams) => {
   return ["infinite", `/api/media`, ...(params ? [params] : [])] as const;
@@ -1109,12 +1178,15 @@ export const getGetMediaUrl = (id: string) => {
   return `/api/media/${id}`;
 };
 
-export const getMedia = (id: string, options?: CallOptions) =>
-  execute<Media>({
-    url: getGetMediaUrl(id),
+export const getMedia = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<Media> => {
+  return vaultFetch<Media>(getGetMediaUrl(id), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getGetMediaQueryKey = (id: string) => {
   return [`/api/media/${id}`] as const;
@@ -1220,23 +1292,40 @@ export function useGetMedia<
 }
 
 export const getListMediaEntriesUrl = (id: string, params?: ListMediaEntriesParams) => {
-  const stringifiedParams = serializeQuery(params, { explode: ["connectionId"] });
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["connectionId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
     ? `/api/media/${id}/entries?${stringifiedParams}`
     : `/api/media/${id}/entries`;
 };
 
-export const listMediaEntries = (
+export const listMediaEntries = async (
   id: string,
   params?: ListMediaEntriesParams,
-  options?: CallOptions,
-) =>
-  execute<CursorPageMediaEntry>({
-    url: getListMediaEntriesUrl(id, params),
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<CursorPageMediaEntry> => {
+  return vaultFetch<CursorPageMediaEntry>(getListMediaEntriesUrl(id, params), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getListMediaEntriesQueryKey = (id: string, params?: ListMediaEntriesParams) => {
   return [`/api/media/${id}/entries`, ...(params ? [params] : [])] as const;
@@ -1350,17 +1439,17 @@ export const getCreatePlaybackUrl = () => {
   return `/api/playbacks`;
 };
 
-export const createPlayback = (
+export const createPlayback = async (
   createPlaybackRequest: CreatePlaybackRequest,
-  options?: CallOptions,
-) =>
-  execute<Playback>({
-    url: getCreatePlaybackUrl(),
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<Playback> => {
+  return vaultFetch<Playback>(getCreatePlaybackUrl(), {
+    ...options,
     method: "POST",
-    body: createPlaybackRequest,
-    contentType: "application/json",
-    ...(options !== undefined ? { options } : {}),
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(createPlaybackRequest),
   });
+};
 
 export const getCreatePlaybackMutationKey = () => ["createPlayback"] as const;
 
@@ -1429,12 +1518,14 @@ export const getListProvidersUrl = () => {
   return `/api/providers`;
 };
 
-export const listProviders = (options?: CallOptions) =>
-  execute<ItemsProvider>({
-    url: getListProvidersUrl(),
+export const listProviders = async (
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<ItemsProvider> => {
+  return vaultFetch<ItemsProvider>(getListProvidersUrl(), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getListProvidersQueryKey = () => {
   return [`/api/providers`] as const;
@@ -1533,13 +1624,15 @@ export const getLogoUrl = (provider: "real_debrid") => {
   return `/api/providers/${provider}/logo`;
 };
 
-export const logo = (provider: "real_debrid", options?: CallOptions) =>
-  execute<Blob>({
-    url: getLogoUrl(provider),
+export const logo = async (
+  provider: "real_debrid",
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<Blob> => {
+  return vaultFetch<Blob>(getLogoUrl(provider), {
+    ...options,
     method: "GET",
-    responseType: "blob",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getLogoQueryKey = (provider: "real_debrid") => {
   return [`/api/providers/${provider}/logo`] as const;
@@ -1633,17 +1726,28 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
 }
 
 export const getListSyncsUrl = (params?: ListSyncsParams) => {
-  const stringifiedParams = serializeQuery(params);
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0 ? `/api/syncs?${stringifiedParams}` : `/api/syncs`;
 };
 
-export const listSyncs = (params?: ListSyncsParams, options?: CallOptions) =>
-  execute<CursorPageSync>({
-    url: getListSyncsUrl(params),
+export const listSyncs = async (
+  params?: ListSyncsParams,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<CursorPageSync> => {
+  return vaultFetch<CursorPageSync>(getListSyncsUrl(params), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getListSyncsQueryKey = (params?: ListSyncsParams) => {
   return [`/api/syncs`, ...(params ? [params] : [])] as const;
@@ -1749,14 +1853,17 @@ export const getCreateSyncUrl = () => {
   return `/api/syncs`;
 };
 
-export const createSync = (createSyncRequest: CreateSyncRequest, options?: CallOptions) =>
-  execute<ItemsSync>({
-    url: getCreateSyncUrl(),
+export const createSync = async (
+  createSyncRequest: CreateSyncRequest,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<ItemsSync> => {
+  return vaultFetch<ItemsSync>(getCreateSyncUrl(), {
+    ...options,
     method: "POST",
-    body: createSyncRequest,
-    contentType: "application/json",
-    ...(options !== undefined ? { options } : {}),
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(createSyncRequest),
   });
+};
 
 export const getCreateSyncMutationKey = () => ["createSync"] as const;
 
@@ -1825,12 +1932,15 @@ export const getGetSyncUrl = (id: string) => {
   return `/api/syncs/${id}`;
 };
 
-export const getSync = (id: string, options?: CallOptions) =>
-  execute<Sync>({
-    url: getGetSyncUrl(id),
+export const getSync = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<Sync> => {
+  return vaultFetch<Sync>(getGetSyncUrl(id), {
+    ...options,
     method: "GET",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getGetSyncQueryKey = (id: string) => {
   return [`/api/syncs/${id}`] as const;
@@ -1939,12 +2049,15 @@ export const getCancelSyncUrl = (id: string) => {
   return `/api/syncs/${id}/cancel`;
 };
 
-export const cancelSync = (id: string, options?: CallOptions) =>
-  execute<Sync>({
-    url: getCancelSyncUrl(id),
+export const cancelSync = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<Sync> => {
+  return vaultFetch<Sync>(getCancelSyncUrl(id), {
+    ...options,
     method: "POST",
-    ...(options !== undefined ? { options } : {}),
   });
+};
 
 export const getCancelSyncMutationKey = () => ["cancelSync"] as const;
 

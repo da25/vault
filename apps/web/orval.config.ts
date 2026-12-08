@@ -22,7 +22,6 @@ export default defineConfig({
         },
         fetch: {
           includeHttpResponseReturnType: false,
-          runtimeImplementationStyle: "shared",
         },
         query: {
           version: 5,
