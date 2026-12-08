@@ -110,6 +110,8 @@ jobs:
         with:
           context: ./apps/media-library
           push: false
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           cache-from: type=gha
       - name: Upload tested Spring Boot JAR
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -231,6 +233,8 @@ jobs:
         with:
           context: ./apps/media-library
           push: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           tags: |
             ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.GCP_AR_REPO }}/${{ secrets.GCP_IMAGE_NAME }}:${{ github.sha }}
             ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.GCP_AR_REPO }}/${{ secrets.GCP_IMAGE_NAME }}:latest

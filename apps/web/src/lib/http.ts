@@ -1,3 +1,48 @@
+const REQUEST_ID_PATTERN = /^[0-9a-f]{16}$/;
+const BUILD_SHA_PATTERN = /^(dev|[0-9a-f]{7,64})$/;
+const COMMIT_SHA_PATTERN = /^[0-9a-f]{7,64}$/;
+const REPO_COMMIT_BASE_URL = "https://github.com/da25/vault/commit/";
+
+let backendBuildSha: string | null = null;
+const backendBuildListeners = new Set<() => void>();
+
+function parseBuildSha(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  return trimmed && BUILD_SHA_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+function recordBackendBuild(response: Response): void {
+  const build = parseBuildSha(response.headers.get("X-Vault-Build"));
+  if (!build || build === backendBuildSha) return;
+  backendBuildSha = build;
+  for (const listener of backendBuildListeners) {
+    listener();
+  }
+}
+
+export function getFrontendBuildSha(): string {
+  return parseBuildSha(process.env.NEXT_PUBLIC_GIT_SHA) ?? "dev";
+}
+
+export function getBackendBuildSha(): string | null {
+  return backendBuildSha;
+}
+
+export function subscribeBackendBuildSha(listener: () => void): () => void {
+  backendBuildListeners.add(listener);
+  return () => {
+    backendBuildListeners.delete(listener);
+  };
+}
+
+export function formatShortBuildSha(sha: string): string {
+  return sha === "dev" ? "dev" : sha.slice(0, 7);
+}
+
+export function buildCommitUrl(sha: string): string | null {
+  return COMMIT_SHA_PATTERN.test(sha) ? `${REPO_COMMIT_BASE_URL}${sha}` : null;
+}
+
 export class VaultError extends Error {
   readonly status: number;
   readonly problemType?: string;
@@ -12,9 +57,9 @@ export class VaultError extends Error {
     if (typeof problem?.type === "string") this.problemType = problem.type;
     if (typeof problem?.activeSyncId === "string") this.activeSyncId = problem.activeSyncId;
     const requestId = response.headers.get("X-Request-ID");
-    const build = response.headers.get("X-Vault-Build");
-    if (requestId && /^[0-9a-f]{16}$/.test(requestId)) this.requestId = requestId;
-    if (build && /^(dev|[0-9a-f]{7,64})$/.test(build)) this.build = build;
+    const build = parseBuildSha(response.headers.get("X-Vault-Build"));
+    if (requestId && REQUEST_ID_PATTERN.test(requestId)) this.requestId = requestId;
+    if (build) this.build = build;
   }
 }
 
@@ -33,6 +78,7 @@ async function getCsrfToken(): Promise<CsrfState> {
   if (!csrfPromise) {
     csrfPromise = fetch("/api/auth/csrf", { credentials: "same-origin" })
       .then(async (response) => {
+        recordBackendBuild(response);
         if (!response.ok) {
           throw new VaultError(`Could not obtain CSRF token (${response.status})`, response);
         }
@@ -117,6 +163,7 @@ export async function vaultFetchWithResponse<T>(
   }
 
   const body = await parseBody(response);
+  recordBackendBuild(response);
   if (!response.ok) {
     throwForFailedResponse(response, body);
   }
@@ -135,6 +182,7 @@ export async function logout(): Promise<void> {
     credentials: "same-origin",
     headers: { [headerName]: token },
   });
+  recordBackendBuild(response);
   resetCsrfToken();
   if (!response.ok) {
     throwForFailedResponse(response, await parseBody(response));

@@ -36,6 +36,9 @@ const securityHeaders = [
 const config: NextConfig = {
   reactCompiler: true,
   devIndicators: false,
+  env: {
+    NEXT_PUBLIC_GIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "dev",
+  },
   outputFileTracingRoot: process.cwd(),
   turbopack: { root: process.cwd() },
   async headers() {

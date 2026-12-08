@@ -26,12 +26,26 @@ import kotlin.test.assertNotNull
 internal class DeviceLoginTests : ApplicationIntegrationTest() {
     @Test
     fun `only health and CSRF bootstrap are public`() {
-        assertThat(mvc.perform(get("/actuator/health"))).hasStatus(200)
-        for (path in listOf("/api/me", "/api/connections", "/media", "/v3/api-docs")) {
-            assertThat(mvc.perform(get(path))).hasStatus(401)
+        val health = mvc.perform(get("/actuator/health"))
+        assertThat(health).hasStatus(200)
+        assertThat(health.response.getHeader("X-Vault-Build")).isEqualTo("dev")
+        for (path in listOf("/api/me", "/api/connections", "/media", "/v3/api-docs", "/actuator/info")) {
+            val result = mvc.perform(get(path))
+            assertThat(result).hasStatus(401)
+            assertThat(result.response.getHeader("X-Vault-Build")).isEqualTo("dev")
         }
         assertThat(Browser().csrf()).hasStatus(200)
         assertThat(mvc.perform(post("/api/connection-authorizations"))).hasStatus(403)
+    }
+
+    @Test
+    fun `authenticated actuator info exposes build commit SHA`() {
+        val browser = Browser()
+        browser.signIn("google-42")
+        val info = browser.request(get("/actuator/info"))
+        assertThat(info).hasStatus(200)
+        assertThat(info.response.getHeader("X-Vault-Build")).isEqualTo("dev")
+        assertThat(json.readTree(info.response.contentAsString)["build"]["sha"].asString()).isEqualTo("dev")
     }
 
     @Test

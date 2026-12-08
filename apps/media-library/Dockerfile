@@ -42,6 +42,7 @@ RUN set -eu; \
 FROM eclipse-temurin:25-jre-noble
 ARG SPRING_PROFILES_ACTIVE=gcp
 ARG JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+ARG GIT_SHA=dev
 
 RUN useradd --uid 10001 --create-home appuser
 WORKDIR /app
@@ -53,7 +54,8 @@ COPY --from=extract --chown=appuser:appuser /app/app.aot /app/app.aot
 USER appuser
 ENV PORT=8080 \
     SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE} \
-    JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS}
+    JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS} \
+    APP_BUILD_SHA=${GIT_SHA}
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:AOTCache=/app/app.aot", "-jar", "/app/app.jar"]
