@@ -13,9 +13,13 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.Ordered
 import org.springframework.web.filter.OncePerRequestFilter
 
+private const val DEFAULT_BUILD_SHA = "dev"
+private const val BUILD_HEADER = "X-Vault-Build"
+private const val CLOUD_RUN_REVISION_ENV = "K_REVISION"
 private val VALID_BUILD_SHA = Regex("^(dev|[0-9a-f]{7,64})$")
 
-internal fun normalizeBuildSha(raw: String?): String = raw?.trim()?.takeIf { VALID_BUILD_SHA.matches(it) } ?: "dev"
+internal fun normalizeBuildSha(raw: String?): String =
+    raw?.trim()?.takeIf { VALID_BUILD_SHA.matches(it) } ?: DEFAULT_BUILD_SHA
 
 @Configuration(proxyBeanMethods = false)
 class BuildMetadataConfiguration {
@@ -33,7 +37,7 @@ class BuildMetadataConfiguration {
                     response: HttpServletResponse,
                     filterChain: FilterChain,
                 ) {
-                    response.setHeader("X-Vault-Build", buildSha)
+                    response.setHeader(BUILD_HEADER, buildSha)
                     filterChain.doFilter(request, response)
                 }
             }
@@ -49,7 +53,7 @@ class BuildMetadataConfiguration {
         @Value("\${app.build.id:local}") buildId: String,
     ): ApplicationListener<ApplicationReadyEvent> {
         val buildSha = normalizeBuildSha(rawBuildSha)
-        val cloudRunRevision = System.getenv("K_REVISION")?.takeIf { it.isNotBlank() }
+        val cloudRunRevision = System.getenv(CLOUD_RUN_REVISION_ENV)?.takeIf { it.isNotBlank() }
         return ApplicationListener {
             val event =
                 logger

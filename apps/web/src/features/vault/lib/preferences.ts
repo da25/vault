@@ -21,8 +21,19 @@ export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: s
   { id: "copy", label: "Copy URL" },
 ];
 
+const DEFAULT_PLAYER_ID: PlayerId = "iina";
 const PLAYER_STORAGE_KEY = "vault.player";
 const SOUND_STORAGE_KEY = "vault.sound";
+const HTTP_SCHEME_PATTERN = /^https?:\/\//;
+const BYTES_PER_GB = 1_000_000_000;
+const BYTES_PER_MB = 1_000_000;
+const DOLBY_VISION_PATTERN = /\b(?:dovi|dolby[.\s-]?vision|dv)\b/i;
+const HDR10_PLUS_PATTERN = /\bhdr10\+/i;
+const HDR_PATTERN = /\bhdr(?:10)?\b/i;
+const ATMOS_PATTERN = /\batmos\b/i;
+const TRUEHD_PATTERN = /\btruehd\b/i;
+const DTS_HD_PATTERN = /\bdts[.\s-]?hd\b/i;
+const REMUX_PATTERN = /\bremux\b/i;
 
 const VALID_PLAYER_IDS = new Set<string>(PLAYER_OPTIONS.map((o) => o.id));
 
@@ -32,10 +43,10 @@ export function isPlayerId(value: string): value is PlayerId {
 
 /** SSR-safe persisted player preference backed by usehooks-ts. */
 export function usePlayerPreference() {
-  return useLocalStorage<PlayerId>(PLAYER_STORAGE_KEY, "iina", {
+  return useLocalStorage<PlayerId>(PLAYER_STORAGE_KEY, DEFAULT_PLAYER_ID, {
     initializeWithValue: false,
     serializer: (value) => value,
-    deserializer: (raw) => (isPlayerId(raw) ? raw : "iina"),
+    deserializer: (raw) => (isPlayerId(raw) ? raw : DEFAULT_PLAYER_ID),
   });
 }
 
@@ -62,7 +73,7 @@ export function buildPlayerUri(player: PlayerId, streamPath: string): string {
     case "vidhub":
       return `open-vidhub://x-callback-url/open?url=${encodeURIComponent(absolute)}`;
     case "outplayer":
-      return `outplayer://${absolute.replace(/^https?:\/\//, "")}`;
+      return `outplayer://${absolute.replace(HTTP_SCHEME_PATTERN, "")}`;
     case "potplayer":
       return `potplayer://${absolute}`;
     case "vlc":
@@ -93,32 +104,32 @@ export async function launchInPlayer(
 }
 
 export function formatBytes(bytes: number): string {
-  const gb = bytes / 1_000_000_000;
+  const gb = bytes / BYTES_PER_GB;
   if (gb >= 10) return `${gb.toFixed(1)} GB`;
   if (gb >= 1) return `${gb.toFixed(2)} GB`;
-  return `${Math.round(bytes / 1_000_000)} MB`;
+  return `${Math.round(bytes / BYTES_PER_MB)} MB`;
 }
 
 /** Extracts concise high-signal release badges (HDR/DV, audio, source) from a release name. */
 export function extractReleaseBadges(name: string): string[] {
   const badges: string[] = [];
-  if (/\b(?:dovi|dolby[.\s-]?vision|dv)\b/i.test(name)) {
+  if (DOLBY_VISION_PATTERN.test(name)) {
     badges.push("DV");
-  } else if (/\bhdr10\+/i.test(name)) {
+  } else if (HDR10_PLUS_PATTERN.test(name)) {
     badges.push("HDR10+");
-  } else if (/\bhdr(?:10)?\b/i.test(name)) {
+  } else if (HDR_PATTERN.test(name)) {
     badges.push("HDR");
   }
 
-  if (/\batmos\b/i.test(name)) {
+  if (ATMOS_PATTERN.test(name)) {
     badges.push("Atmos");
-  } else if (/\btruehd\b/i.test(name)) {
+  } else if (TRUEHD_PATTERN.test(name)) {
     badges.push("TrueHD");
-  } else if (/\bdts[.\s-]?hd\b/i.test(name)) {
+  } else if (DTS_HD_PATTERN.test(name)) {
     badges.push("DTS-HD");
   }
 
-  if (/\bremux\b/i.test(name)) {
+  if (REMUX_PATTERN.test(name)) {
     badges.push("Remux");
   }
   return badges;

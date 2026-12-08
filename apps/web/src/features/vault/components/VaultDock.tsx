@@ -44,16 +44,21 @@ export interface ConnectedAccount {
   lastSyncedAt?: string | null;
 }
 
+const MS_PER_MINUTE = 60_000;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
+const REAUTH_REQUIRED_STATUS = "REAUTHORIZATION_REQUIRED";
+
 function formatLastSynced(iso?: string | null): string {
   if (!iso) return "Never";
   const ms = Date.now() - Date.parse(iso);
   if (!Number.isFinite(ms) || ms < 0) return "Just now";
-  const mins = Math.floor(ms / 60_000);
+  const mins = Math.floor(ms / MS_PER_MINUTE);
   if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (mins < MINUTES_PER_HOUR) return `${mins}m ago`;
+  const hrs = Math.floor(mins / MINUTES_PER_HOUR);
+  if (hrs < HOURS_PER_DAY) return `${hrs}h ago`;
+  return `${Math.floor(hrs / HOURS_PER_DAY)}d ago`;
 }
 
 /** Multi-select connection filter popover positioned next to the sort dropdown. */
@@ -244,7 +249,7 @@ export function TopBarSyncControl({
             <Popover.Popup className="vault-sheet-popup">
               <span className="vault-menu-label">Sync connections</span>
               {accounts.map((acc) => {
-                const stale = acc.status === "REAUTHORIZATION_REQUIRED";
+                const stale = acc.status === REAUTH_REQUIRED_STATUS;
                 const running = runningConnectionIds.includes(acc.id);
                 const checked = !stale && effectivePicked.includes(acc.id);
                 return (
@@ -438,7 +443,7 @@ export function DockRightControls({
     () => null,
   );
   const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "IINA";
-  const needsAttention = accounts.some((a) => a.status === "REAUTHORIZATION_REQUIRED");
+  const needsAttention = accounts.some((a) => a.status === REAUTH_REQUIRED_STATUS);
 
   return (
     <Popover.Root
@@ -569,7 +574,7 @@ export function DockRightControls({
                 >
                   <div className="vault-accounts-list">
                     {accounts.map((acc) => {
-                      const stale = acc.status === "REAUTHORIZATION_REQUIRED";
+                      const stale = acc.status === REAUTH_REQUIRED_STATUS;
                       return (
                         <div key={acc.id} className="vault-account-row">
                           <span className="vault-account-info">

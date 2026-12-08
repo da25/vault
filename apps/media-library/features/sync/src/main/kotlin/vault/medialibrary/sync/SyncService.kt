@@ -24,6 +24,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private val logger = KotlinLogging.logger {}
+private val CURSOR_ENCODER = Base64.getUrlEncoder().withoutPadding()
+private val CURSOR_DECODER = Base64.getUrlDecoder()
 
 class InvalidSyncCursor : DomainException(HttpStatus.BAD_REQUEST, "Invalid sync pagination cursor")
 
@@ -110,7 +112,7 @@ internal class SyncService(
             }
         val nextCursor =
             if (!response.nextPageToken.isEmpty) {
-                Base64.getUrlEncoder().withoutPadding().encodeToString(response.nextPageToken.toByteArray())
+                CURSOR_ENCODER.encodeToString(response.nextPageToken.toByteArray())
             } else {
                 null
             }
@@ -267,7 +269,7 @@ internal class SyncService(
     }
 
     private fun decodeCursor(cursor: String): ByteString = try {
-        ByteString.copyFrom(Base64.getUrlDecoder().decode(cursor))
+        ByteString.copyFrom(CURSOR_DECODER.decode(cursor))
     } catch (_: IllegalArgumentException) {
         throw InvalidSyncCursor()
     }

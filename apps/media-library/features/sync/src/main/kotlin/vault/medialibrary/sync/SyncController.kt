@@ -20,6 +20,10 @@ import vault.medialibrary.Items
 import vault.medialibrary.identity.AppPrincipal
 import java.util.UUID
 
+private const val MAX_CURSOR_LENGTH = 512
+private const val DEFAULT_PAGE_LIMIT = "20"
+private const val MAX_PAGE_LIMIT = 50L
+
 @RestController
 @RequestMapping(SyncController.PATH, produces = [MediaType.APPLICATION_JSON_VALUE])
 internal class SyncController(private val sync: SyncService) {
@@ -42,11 +46,11 @@ internal class SyncController(private val sync: SyncService) {
         @RequestParam(required = false)
         status: SyncState?,
         @RequestParam(required = false)
-        @Size(max = 512)
+        @Size(max = MAX_CURSOR_LENGTH)
         cursor: String?,
-        @RequestParam(defaultValue = "20")
+        @RequestParam(defaultValue = DEFAULT_PAGE_LIMIT)
         @Min(1)
-        @Max(50)
+        @Max(MAX_PAGE_LIMIT)
         limit: Int,
     ): CursorPage<Sync> = sync.list(principal.userId, connectionId, status, limit, cursor)
 

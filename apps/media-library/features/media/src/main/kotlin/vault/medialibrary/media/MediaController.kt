@@ -14,8 +14,16 @@ import vault.medialibrary.identity.AppPrincipal
 import java.util.UUID
 import org.springframework.http.MediaType as HttpMediaType
 
+private const val MEDIA_PATH = "/api/media"
+private const val CONNECTION_ID_PARAM = "connectionId"
+private const val MAX_SEARCH_LENGTH = 150
+private const val MAX_CONNECTION_FILTERS = 100
+private const val MAX_CURSOR_LENGTH = 512
+private const val DEFAULT_PAGE_LIMIT = "48"
+private const val MAX_PAGE_LIMIT = 100L
+
 @RestController
-@RequestMapping("/api/media", produces = [HttpMediaType.APPLICATION_JSON_VALUE])
+@RequestMapping(MEDIA_PATH, produces = [HttpMediaType.APPLICATION_JSON_VALUE])
 internal class MediaController(private val media: MediaRepository) {
     @GetMapping
     fun listMedia(
@@ -26,17 +34,17 @@ internal class MediaController(private val media: MediaRepository) {
         @RequestParam(defaultValue = "RECENT")
         sort: MediaSort,
         @RequestParam(defaultValue = "")
-        @Size(max = 150)
+        @Size(max = MAX_SEARCH_LENGTH)
         search: String,
-        @RequestParam(name = "connectionId", defaultValue = "")
-        @Size(max = 100)
+        @RequestParam(name = CONNECTION_ID_PARAM, defaultValue = "")
+        @Size(max = MAX_CONNECTION_FILTERS)
         connectionIds: Set<UUID>,
         @RequestParam(required = false)
-        @Size(max = 512)
+        @Size(max = MAX_CURSOR_LENGTH)
         cursor: String?,
-        @RequestParam(defaultValue = "48")
+        @RequestParam(defaultValue = DEFAULT_PAGE_LIMIT)
         @Min(1)
-        @Max(100)
+        @Max(MAX_PAGE_LIMIT)
         limit: Int,
     ): CursorPage<Media> = media.list(principal.userId, type, sort, search, cursor, limit, connectionIds)
 
@@ -54,15 +62,15 @@ internal class MediaController(private val media: MediaRepository) {
         principal: AppPrincipal,
         @PathVariable
         id: UUID,
-        @RequestParam(name = "connectionId", defaultValue = "")
-        @Size(max = 100)
+        @RequestParam(name = CONNECTION_ID_PARAM, defaultValue = "")
+        @Size(max = MAX_CONNECTION_FILTERS)
         connectionIds: Set<UUID>,
         @RequestParam(required = false)
-        @Size(max = 512)
+        @Size(max = MAX_CURSOR_LENGTH)
         cursor: String?,
-        @RequestParam(defaultValue = "48")
+        @RequestParam(defaultValue = DEFAULT_PAGE_LIMIT)
         @Min(1)
-        @Max(100)
+        @Max(MAX_PAGE_LIMIT)
         limit: Int,
     ): CursorPage<MediaEntry> = media.entriesForMedia(principal.userId, id, cursor, limit, connectionIds)
 }

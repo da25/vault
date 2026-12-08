@@ -8,6 +8,17 @@ import { MediaController, MediaMuteButton } from "media-chrome/react";
 import YoutubeVideo from "youtube-video-element/react";
 import type YoutubeVideoElement from "youtube-video-element";
 
+const TRAILER_LOAD_TIMEOUT_MS = 10_000;
+const TRAILER_START_TIMEOUT_MS = 4_000;
+const YOUTUBE_WATCH_BASE_URL = "https://www.youtube.com/watch?v=";
+const BASE_YOUTUBE_CONFIG = {
+  rel: 0,
+  disablekb: 1,
+  fs: 0,
+  iv_load_policy: 3,
+  cc_load_policy: 0,
+} as const;
+
 const trailerPlayerMachine = setup({
   types: {
     events: {} as
@@ -21,7 +32,7 @@ const trailerPlayerMachine = setup({
   initial: "loading",
   states: {
     loading: {
-      after: { 10_000: "unavailable" },
+      after: { [TRAILER_LOAD_TIMEOUT_MS]: "unavailable" },
       on: {
         START: "starting",
         PLAYING: "playing",
@@ -29,7 +40,7 @@ const trailerPlayerMachine = setup({
       },
     },
     starting: {
-      after: { 4_000: "retry" },
+      after: { [TRAILER_START_TIMEOUT_MS]: "retry" },
       on: {
         PLAYING: "playing",
         PLAY_BLOCKED: "retry",
@@ -76,7 +87,7 @@ export function TrailerPlayer({
     }
   };
 
-  const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}${initialStart > 0 ? `&t=${initialStart}s` : ""}`;
+  const watchUrl = `${YOUTUBE_WATCH_BASE_URL}${encodeURIComponent(videoId)}${initialStart > 0 ? `&t=${initialStart}s` : ""}`;
 
   return (
     <>
@@ -95,11 +106,7 @@ export function TrailerPlayer({
           playsInline
           config={{
             origin: typeof window !== "undefined" ? window.location.origin : undefined,
-            rel: 0,
-            disablekb: 1,
-            fs: 0,
-            iv_load_policy: 3,
-            cc_load_policy: 0,
+            ...BASE_YOUTUBE_CONFIG,
             ...(initialStart > 0 ? { start: initialStart } : {}),
           }}
           className="vault-trailer-video"
@@ -149,7 +156,7 @@ export function TrailerPlayer({
       {snapshot.matches("unavailable") && (
         <a
           className="sym-pill vault-trailer-recovery"
-          href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
+          href={`${YOUTUBE_WATCH_BASE_URL}${encodeURIComponent(videoId)}`}
           target="_blank"
           rel="noreferrer"
         >

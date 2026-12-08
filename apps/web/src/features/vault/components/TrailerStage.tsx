@@ -22,8 +22,17 @@ import { TrailerPlayer } from "./TrailerPlayer";
 
 const EXPAND_SCALE = 1.75;
 const MAX_EXPAND_WIDTH = 920;
-const QUIET_DELAY_MS = 2200;
+const QUIET_DELAY_MS = 2_200;
 const WAKE_THROTTLE_MS = 250;
+const COPY_FEEDBACK_MS = 1_800;
+const BOX_POSITION_EPSILON_PX = 0.5;
+const BOX_SCALE_EPSILON = 0.002;
+const STAGE_GUTTER_PX = 16;
+const STAGE_TOP_EDGE_PX = 60;
+const MIN_ORIGIN_SCALE_DELTA = 0.001;
+const FALLBACK_COLLAPSED_SCALE = 0.68;
+const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
+const INTERACTIVE_CONTROL_SELECTOR = "button, a, media-mute-button";
 export const MORPH_SPRING = { type: "spring" as const, stiffness: 360, damping: 32, mass: 0.82 };
 
 interface StageBox {
@@ -38,10 +47,10 @@ interface StageBox {
 function sameBox(a: StageBox | null, b: StageBox): boolean {
   return (
     a !== null &&
-    Math.abs(a.width - b.width) < 0.5 &&
-    Math.abs(a.left - b.left) < 0.5 &&
-    Math.abs(a.top - b.top) < 0.5 &&
-    Math.abs(a.scale - b.scale) < 0.002 &&
+    Math.abs(a.width - b.width) < BOX_POSITION_EPSILON_PX &&
+    Math.abs(a.left - b.left) < BOX_POSITION_EPSILON_PX &&
+    Math.abs(a.top - b.top) < BOX_POSITION_EPSILON_PX &&
+    Math.abs(a.scale - b.scale) < BOX_SCALE_EPSILON &&
     a.originX === b.originX &&
     a.originY === b.originY
   );
@@ -97,7 +106,7 @@ export function TrailerStage({
               if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
               copiedTimer.current = window.setTimeout(() => {
                 setCopiedEntryId((prev) => (prev === entryId ? null : prev));
-              }, 1800);
+              }, COPY_FEEDBACK_MS);
             }
           })
           .catch(() => {
@@ -130,11 +139,7 @@ export function TrailerStage({
     }
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.closest("input, textarea, select, [contenteditable]")
-      )
-        return;
+      if (target instanceof HTMLElement && target.closest(EDITABLE_FIELD_SELECTOR)) return;
       if (
         (event.key === "f" || event.key === "F") &&
         !event.metaKey &&
@@ -181,9 +186,6 @@ export function TrailerStage({
     const cardEl = cardRefs.current.get(media.id);
     if (!shelfEl || !cardEl) return;
 
-    const gutter = 16;
-    const topEdge = 60;
-
     function measure() {
       const shelf = shelfRef.current;
       const anchor = cardRefs.current.get(media.id);
@@ -208,7 +210,7 @@ export function TrailerStage({
           card.width * EXPAND_SCALE,
           MAX_EXPAND_WIDTH,
           availableWidth,
-          ((window.innerHeight - topEdge - gutter) * 16) / 9,
+          ((window.innerHeight - STAGE_TOP_EDGE_PX - STAGE_GUTTER_PX) * 16) / 9,
         ),
       );
       const height = (width * 9) / 16;
@@ -238,11 +240,11 @@ export function TrailerStage({
         top: topInShelf,
         scale,
         originX:
-          denom > 0.001
+          denom > MIN_ORIGIN_SCALE_DELTA
             ? `${Math.max(0, Math.min(100, (-relLeft / denom / width) * 100))}%`
             : "50%",
         originY:
-          denom > 0.001
+          denom > MIN_ORIGIN_SCALE_DELTA
             ? `${Math.max(0, Math.min(100, (-relTop / denom / height) * 100))}%`
             : "50%",
       };
@@ -277,9 +279,13 @@ export function TrailerStage({
           style={{
             transformOrigin: box ? `${box.originX} ${box.originY}` : "center center",
           }}
-          initial={{ opacity: 0.72, scale: box ? box.scale : 0.68 }}
+          initial={{ opacity: 0.72, scale: box ? box.scale : FALLBACK_COLLAPSED_SCALE }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: box ? box.scale : 0.68, pointerEvents: "none" }}
+          exit={{
+            opacity: 0,
+            scale: box ? box.scale : FALLBACK_COLLAPSED_SCALE,
+            pointerEvents: "none",
+          }}
           transition={MORPH_SPRING}
         >
           <div className="cinema-ambilight" aria-hidden="true">
@@ -292,10 +298,7 @@ export function TrailerStage({
             onPointerMove={wakeChrome}
             onPointerEnter={wakeChrome}
             onDoubleClick={(e) => {
-              if (
-                e.target instanceof HTMLElement &&
-                e.target.closest("button, a, media-mute-button")
-              )
+              if (e.target instanceof HTMLElement && e.target.closest(INTERACTIVE_CONTROL_SELECTOR))
                 return;
               toggleFullscreen();
             }}

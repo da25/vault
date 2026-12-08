@@ -11,6 +11,8 @@ import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
 import java.util.UUID
 
+private const val SYNC_MEMO_EPOCH = "syncEpoch"
+
 fun connectionSyncWorkflowId(userId: UUID, connectionId: UUID): String = "media-library/sync/$userId/$connectionId"
 
 data class ConnectionSyncCommand
@@ -49,7 +51,7 @@ class ConnectionSyncWorkflowImpl : ConnectionSyncWorkflow {
             resyncRequested = false
             pass += 1
             val epoch = operations.allocateEpoch()
-            Workflow.upsertMemo(mapOf("syncEpoch" to epoch))
+            Workflow.upsertMemo(mapOf(SYNC_MEMO_EPOCH to epoch))
             val scope = ScanScope(command.request, epoch)
             val scanner =
                 Workflow.newChildWorkflowStub(

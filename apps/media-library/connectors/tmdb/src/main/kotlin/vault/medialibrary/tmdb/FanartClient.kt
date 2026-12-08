@@ -10,6 +10,10 @@ import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.databind.JsonNode
 
 private val logger = LoggerFactory.getLogger(FanartClient::class.java)
+private const val API_KEY_PARAM = "api_key"
+private const val PREFERRED_LANGUAGE = "en"
+private const val ALLOWED_ASSET_HTTPS_PREFIX = "https://assets.fanart.tv/fanart/"
+private const val ALLOWED_ASSET_HTTP_PREFIX = "http://assets.fanart.tv/fanart/"
 
 @Component
 class FanartClient(
@@ -27,7 +31,7 @@ class FanartClient(
             UriComponentsBuilder
                 .fromUri(settings.baseUrl)
                 .path("movies/{tmdbId}")
-                .queryParam("api_key", "{apiKey}")
+                .queryParam(API_KEY_PARAM, "{apiKey}")
                 .encode()
                 .buildAndExpand(mapOf("tmdbId" to tmdbId, "apiKey" to settings.apiKey))
                 .toUri()
@@ -58,7 +62,7 @@ class FanartClient(
         val chosen =
             thumbs
                 .mapNotNull { item -> parseThumb(item) }
-                .maxWithOrNull(compareBy<FanartThumb>({ it.lang == "en" }, { it.likes }, { it.url }))
+                .maxWithOrNull(compareBy<FanartThumb>({ it.lang == PREFERRED_LANGUAGE }, { it.likes }, { it.url }))
                 ?: return null
         return chosen.url.replaceFirst("http://", "https://")
     }
@@ -73,8 +77,8 @@ class FanartClient(
         }
         val url = urlNode.asString()
         val allowed =
-            url.startsWith("https://assets.fanart.tv/fanart/") ||
-                url.startsWith("http://assets.fanart.tv/fanart/")
+            url.startsWith(ALLOWED_ASSET_HTTPS_PREFIX) ||
+                url.startsWith(ALLOWED_ASSET_HTTP_PREFIX)
         if (!allowed) {
             return null
         }

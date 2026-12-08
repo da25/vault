@@ -4,6 +4,8 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, Copy, X } from "lucide-react";
 
+const COPY_FEEDBACK_MS = 1_800;
+
 export function ErrorToast({
   message,
   diagnostics,
@@ -22,7 +24,7 @@ export function ErrorToast({
     try {
       await navigator.clipboard.writeText(`${message}\n${diagnostics}`);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     } catch {
       // Clipboard unavailable (e.g. insecure context).
     }

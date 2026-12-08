@@ -18,6 +18,17 @@ import vault.medialibrary.MediaCatalog
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Function
 
+private const val TMDB_OPENAPI_RESOURCE = "identification/tmdb-openapi.json"
+private const val TOOL_MOVIE_DETAILS = "tmdb_movie_details"
+private const val TOOL_SEARCH_MOVIE = "tmdb_search_movie"
+private const val TOOL_SEARCH_TV = "tmdb_search_tv"
+private const val TOOL_SEARCH_MULTI = "tmdb_search_multi"
+private const val MEDIA_TYPE_MOVIE = "movie"
+private const val MEDIA_TYPE_TV = "tv"
+private val SUPPORTED_MEDIA_TYPES = setOf(MEDIA_TYPE_MOVIE, MEDIA_TYPE_TV)
+private val MOVIE_SEARCH_TOOLS = setOf(TOOL_SEARCH_MOVIE, TOOL_SEARCH_MULTI)
+private val YEAR_FILTER_PARAMS = setOf("year", "primary_release_year")
+
 internal data class SearchToolSpec(
     val name: String,
     val path: String,
@@ -50,7 +61,7 @@ internal class IdentificationToolFactory(
     internal companion object {
         fun loadSearchSpecs(mapper: JsonMapper): List<SearchToolSpec> {
             val document =
-                ClassPathResource("identification/tmdb-openapi.json").inputStream.use {
+                ClassPathResource(TMDB_OPENAPI_RESOURCE).inputStream.use {
                     mapper.readTree(it)
                 }
             return document.path("paths").properties().map { (path, methods) ->
@@ -72,7 +83,7 @@ internal class IdentificationToolFactory(
                 val name =
                     when (operation.path("operationId").asString()) {
                         "movie-details" -> {
-                            "tmdb_movie_details"
+                            TOOL_MOVIE_DETAILS
                         }
 
                         else -> {
@@ -143,7 +154,7 @@ class IdentificationTools internal constructor(
         @ToolParam(description = "Resolution supported by source evidence; omit when unknown", required = false)
         videoResolution: String?,
     ): Map<String, Boolean> {
-        require(yearlessSearch && candidates.contains("movie" to tmdbId) && tmdbId in inspected) {
+        require(yearlessSearch && candidates.contains(MEDIA_TYPE_MOVIE to tmdbId) && tmdbId in inspected) {
             "First search without a year, then inspect the returned movie's details"
         }
         require(evidenceSummary.isNotBlank()) { "Supply factual evidence" }
@@ -175,9 +186,9 @@ class IdentificationTools internal constructor(
                             .properties()
                             .associate { it.key to it.value }
                             .toMutableMap()
-                    if (spec.name == "tmdb_movie_details") {
+                    if (spec.name == TOOL_MOVIE_DETAILS) {
                         val id = args.remove("movie_id")!!.asLong()
-                        require(candidates.contains("movie" to id)) {
+                        require(candidates.contains(MEDIA_TYPE_MOVIE to id)) {
                             "Inspect a movie returned by a search in this attempt"
                         }
                         catalog.movieDetails(id, args).also {
@@ -186,25 +197,25 @@ class IdentificationTools internal constructor(
                     } else {
                         val result =
                             when (spec.name) {
-                                "tmdb_search_movie" -> catalog.searchMovies(args)
-                                "tmdb_search_tv" -> catalog.searchTv(args)
-                                "tmdb_search_multi" -> catalog.searchMulti(args)
+                                TOOL_SEARCH_MOVIE -> catalog.searchMovies(args)
+                                TOOL_SEARCH_TV -> catalog.searchTv(args)
+                                TOOL_SEARCH_MULTI -> catalog.searchMulti(args)
                                 else -> throw IllegalArgumentException("Unsupported catalog tool: ${spec.name}")
                             }
                         for (candidate in result.path("results")) {
                             val type =
                                 when (spec.name) {
-                                    "tmdb_search_movie" -> "movie"
-                                    "tmdb_search_tv" -> "tv"
+                                    TOOL_SEARCH_MOVIE -> MEDIA_TYPE_MOVIE
+                                    TOOL_SEARCH_TV -> MEDIA_TYPE_TV
                                     else -> candidate.path("media_type").asString("")
                                 }
                             val id = candidate.path("id").asLong(0)
-                            if (type in setOf("movie", "tv") && id > 0) {
+                            if (type in SUPPORTED_MEDIA_TYPES && id > 0) {
                                 candidates.add(type to id)
                             }
                         }
-                        if (spec.name in setOf("tmdb_search_movie", "tmdb_search_multi") &&
-                            args.keys.none { it in setOf("year", "primary_release_year") }
+                        if (spec.name in MOVIE_SEARCH_TOOLS &&
+                            args.keys.none { it in YEAR_FILTER_PARAMS }
                         ) {
                             yearlessSearch = true
                         }

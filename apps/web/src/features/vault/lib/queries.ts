@@ -23,6 +23,9 @@ export type MediaSort = "RECENT" | "TITLE";
 export const PAGE_SIZE = 48;
 export const LATEST_SYNCS_PARAMS = { limit: 20 } as const;
 
+const MEDIA_ENTRIES_PAGE_LIMIT = 100;
+const QUERY_STALE_TIME_MS = 60_000;
+
 export function isSyncRunning(sync?: Sync | null): boolean {
   return sync?.status === "RUNNING";
 }
@@ -36,7 +39,7 @@ export async function fetchMediaEntries(
   let cursor: string | undefined;
   do {
     const params: ListMediaEntriesParams = {
-      limit: 100,
+      limit: MEDIA_ENTRIES_PAGE_LIMIT,
       cursor,
     };
     if (connectionIds && connectionIds.length > 0) {
@@ -62,7 +65,7 @@ export function currentUserQuery() {
         throw error;
       }
     },
-    staleTime: 60_000,
+    staleTime: QUERY_STALE_TIME_MS,
     retry: false,
   });
 }
@@ -74,7 +77,7 @@ export function mediaEntriesQuery(mediaId: string, connectionIds: string[] = [])
       connectionIds.length > 0 ? { connectionId: connectionIds } : undefined,
     ),
     queryFn: ({ signal }) => fetchMediaEntries(mediaId, signal, connectionIds),
-    staleTime: 60_000,
+    staleTime: QUERY_STALE_TIME_MS,
     refetchOnWindowFocus: false,
   });
 }

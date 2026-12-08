@@ -15,6 +15,9 @@ import type { CursorPageSync } from "@/lib/api/vault.schemas";
 import type { SyncPhase } from "../components/VaultDock";
 import { isSyncRunning, LATEST_SYNCS_PARAMS, type Sync } from "./queries";
 
+const SYNC_POLL_INTERVAL_MS = 3_000;
+const ERROR_TERMINAL_STATUSES = new Set<Sync["status"]>(["FAILED", "TIMED_OUT", "TERMINATED"]);
+
 function mergeSyncs(incoming: readonly Sync[], existing: readonly Sync[] = []): Sync[] {
   const byId = new Map<string, Sync>();
   for (const sync of incoming) {
@@ -33,7 +36,7 @@ function hasVisibleChanges(sync: Sync | null): boolean {
 }
 
 function isErrorTerminal(sync: Sync | null): boolean {
-  return sync?.status === "FAILED" || sync?.status === "TIMED_OUT" || sync?.status === "TERMINATED";
+  return sync !== null && ERROR_TERMINAL_STATUSES.has(sync.status);
 }
 
 export interface SyncState {
@@ -87,7 +90,8 @@ export function useSyncState({
     queries: trackedIds.map((id) =>
       getGetSyncQueryOptions(id, {
         query: {
-          refetchInterval: (query) => (isSyncRunning(query.state.data) ? 3_000 : false),
+          refetchInterval: (query) =>
+            isSyncRunning(query.state.data) ? SYNC_POLL_INTERVAL_MS : false,
           refetchIntervalInBackground: false,
           refetchOnWindowFocus: true,
         },

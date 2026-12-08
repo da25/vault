@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 
+const EDGE_FADE_THRESHOLD_PX = 4;
+
 /** Horizontal scroller with non-passive mouse-wheel translation and zero-churn edge fades. */
 export function PillScroller({
   children,
@@ -24,8 +26,9 @@ export function PillScroller({
     function update() {
       if (!el) return;
       const maxScroll = el.scrollWidth - el.clientWidth;
-      const nextLeft = el.scrollLeft > 4;
-      const nextRight = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
+      const nextLeft = el.scrollLeft > EDGE_FADE_THRESHOLD_PX;
+      const nextRight =
+        maxScroll > EDGE_FADE_THRESHOLD_PX && el.scrollLeft < maxScroll - EDGE_FADE_THRESHOLD_PX;
       setFade((prev) =>
         prev.left === nextLeft && prev.right === nextRight
           ? prev

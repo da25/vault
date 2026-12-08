@@ -25,14 +25,18 @@ import { useSoundPreference } from "./lib/preferences";
 import { currentUserQuery, LATEST_SYNCS_PARAMS, type Sync } from "./lib/queries";
 import { VaultShelf } from "./VaultShelf";
 
+const LOGIN_QUERY_PARAM = "login";
+const LOGIN_FAILED_VALUE = "failed";
+const CONNECTIONS_STALE_TIME_MS = 60_000;
+
 export function VaultApp() {
   const client = useQueryClient();
   const [connectMode, setConnectMode] = useState<{ open: boolean; reconnectId?: string }>({
     open: false,
   });
   const [sound, setSound] = useSoundPreference();
-  const [loginParam, setLoginParam] = useQueryState("login", parseAsString);
-  const [loginFailed] = useState(() => loginParam === "failed");
+  const [loginParam, setLoginParam] = useQueryState(LOGIN_QUERY_PARAM, parseAsString);
+  const [loginFailed] = useState(() => loginParam === LOGIN_FAILED_VALUE);
 
   // Pre-decode soundcn buffers once on first user interaction.
   useEffect(() => {
@@ -42,7 +46,7 @@ export function VaultApp() {
   }, []);
 
   useEffect(() => {
-    if (loginParam === "failed") {
+    if (loginParam === LOGIN_FAILED_VALUE) {
       void setLoginParam(null, { history: "replace" });
     }
   }, [loginParam, setLoginParam]);
@@ -55,7 +59,7 @@ export function VaultApp() {
   const connections = useListConnections({
     query: {
       enabled: Boolean(me.data),
-      staleTime: 60_000,
+      staleTime: CONNECTIONS_STALE_TIME_MS,
       select: (res) => res.items,
     },
   });
