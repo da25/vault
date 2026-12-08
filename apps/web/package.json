@@ -38,6 +38,7 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "babel-plugin-react-compiler": "^1.0.0",
     "orval": "^8.52.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
