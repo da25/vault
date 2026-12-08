@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useLocalStorage } from "usehooks-ts";
 
 export type PlayerId = "iina" | "infuse" | "vlc" | "senplayer" | "vidhub" | "outplayer" | "potplayer" | "copy";
 
@@ -15,75 +15,29 @@ export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: s
 
 const PLAYER_STORAGE_KEY = "vault.player";
 const SOUND_STORAGE_KEY = "vault.sound";
-const PREFERENCE_CHANGE_EVENT = "vault:preference-change";
 
 const VALID_PLAYER_IDS = new Set<string>(PLAYER_OPTIONS.map((o) => o.id));
-
-function subscribePreferences(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener(PREFERENCE_CHANGE_EVENT, onStoreChange);
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(PREFERENCE_CHANGE_EVENT, onStoreChange);
-  };
-}
-
-function notifyPreferenceChange() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(PREFERENCE_CHANGE_EVENT));
-  }
-}
 
 export function isPlayerId(value: string): value is PlayerId {
   return VALID_PLAYER_IDS.has(value);
 }
 
-export function readSavedPlayer(): PlayerId {
-  if (typeof window === "undefined") return "iina";
-  try {
-    const saved = window.localStorage.getItem(PLAYER_STORAGE_KEY);
-    return saved && isPlayerId(saved) ? saved : "iina";
-  } catch {
-    return "iina";
-  }
+/** SSR-safe persisted player preference backed by usehooks-ts. */
+export function usePlayerPreference() {
+  return useLocalStorage<PlayerId>(PLAYER_STORAGE_KEY, "iina", {
+    initializeWithValue: false,
+    serializer: (value) => value,
+    deserializer: (raw) => (isPlayerId(raw) ? raw : "iina"),
+  });
 }
 
-export function savePlayer(player: PlayerId) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(PLAYER_STORAGE_KEY, player);
-    notifyPreferenceChange();
-  } catch {
-    // Ignore storage quota or private-mode restrictions.
-  }
-}
-
-export function useSavedPlayer(): PlayerId {
-  return useSyncExternalStore(subscribePreferences, readSavedPlayer, () => "iina");
-}
-
-export function readSavedSound(): boolean {
-  if (typeof window === "undefined") return true;
-  try {
-    return window.localStorage.getItem(SOUND_STORAGE_KEY) !== "false";
-  } catch {
-    return true;
-  }
-}
-
-export function saveSound(enabled: boolean) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(SOUND_STORAGE_KEY, String(enabled));
-    notifyPreferenceChange();
-  } catch {
-    // Ignore storage quota or private-mode restrictions.
-  }
-}
-
-export function useSavedSound(): boolean {
-  return useSyncExternalStore(subscribePreferences, readSavedSound, () => true);
+/** SSR-safe persisted sound preference backed by usehooks-ts. */
+export function useSoundPreference() {
+  return useLocalStorage<boolean>(SOUND_STORAGE_KEY, true, {
+    initializeWithValue: false,
+    serializer: (value) => String(value),
+    deserializer: (raw) => raw !== "false",
+  });
 }
 
 export function absoluteStreamUrl(streamPath: string): string {
