@@ -34,6 +34,7 @@ const securityHeaders = [
 ];
 
 const config: NextConfig = {
+  reactCompiler: true,
   devIndicators: false,
   outputFileTracingRoot: process.cwd(),
   turbopack: { root: process.cwd() },
