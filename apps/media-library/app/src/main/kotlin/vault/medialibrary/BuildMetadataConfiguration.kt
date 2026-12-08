@@ -3,8 +3,11 @@ package vault.medialibrary
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.boot.web.servlet.FilterRegistrationBean
+import org.springframework.context.ApplicationListener
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.Ordered
@@ -16,6 +19,8 @@ internal fun normalizeBuildSha(raw: String?): String = raw?.trim()?.takeIf { VAL
 
 @Configuration(proxyBeanMethods = false)
 class BuildMetadataConfiguration {
+    private val logger = LoggerFactory.getLogger(BuildMetadataConfiguration::class.java)
+
     @Bean
     fun buildHeaderFilter(
         @Value("\${app.build.sha:dev}") rawBuildSha: String,
@@ -34,6 +39,26 @@ class BuildMetadataConfiguration {
             }
         return FilterRegistrationBean<OncePerRequestFilter>(filter).apply {
             order = Ordered.HIGHEST_PRECEDENCE
+        }
+    }
+
+    @Bean
+    fun buildIdentityStartupLogger(
+        @Value("\${spring.application.name:media-library}") appName: String,
+        @Value("\${app.build.sha:dev}") rawBuildSha: String,
+        @Value("\${app.build.id:local}") buildId: String,
+    ): ApplicationListener<ApplicationReadyEvent> {
+        val buildSha = normalizeBuildSha(rawBuildSha)
+        val cloudRunRevision = System.getenv("K_REVISION")?.takeIf { it.isNotBlank() }
+        return ApplicationListener {
+            val event =
+                logger
+                    .atInfo()
+                    .addKeyValue("service", appName)
+                    .addKeyValue("buildSha", buildSha)
+                    .addKeyValue("buildId", buildId)
+            cloudRunRevision?.let { event.addKeyValue("cloudRunRevision", it) }
+            event.log("Application ready")
         }
     }
 }

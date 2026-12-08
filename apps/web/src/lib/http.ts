@@ -43,6 +43,19 @@ export function buildCommitUrl(sha: string): string | null {
   return COMMIT_SHA_PATTERN.test(sha) ? `${REPO_COMMIT_BASE_URL}${sha}` : null;
 }
 
+export function formatErrorDiagnostics(error?: unknown): string {
+  const parts = [`UI ${formatShortBuildSha(getFrontendBuildSha())}`];
+  const apiBuild =
+    error instanceof VaultError ? (error.build ?? getBackendBuildSha()) : getBackendBuildSha();
+  if (apiBuild) parts.push(`API ${formatShortBuildSha(apiBuild)}`);
+  const deploymentId = process.env.NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID?.trim();
+  if (deploymentId) parts.push(`Deploy ${deploymentId}`);
+  if (error instanceof VaultError && error.requestId) {
+    parts.push(`Req ${error.requestId}`);
+  }
+  return parts.join(" · ");
+}
+
 export class VaultError extends Error {
   readonly status: number;
   readonly problemType?: string;

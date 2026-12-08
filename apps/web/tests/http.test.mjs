@@ -3,6 +3,7 @@ import test from "node:test";
 import { NextRequest } from "next/server.js";
 import {
   buildCommitUrl,
+  formatErrorDiagnostics,
   formatShortBuildSha,
   getBackendBuildSha,
   subscribeBackendBuildSha,
@@ -132,6 +133,15 @@ test("vaultFetch captures validated X-Vault-Build headers and formats commit lin
       "https://github.com/da25/vault/commit/a1b2c3d4e5f67890",
     );
     assert.equal(buildCommitUrl("dev"), null);
+
+    const err = new VaultError(
+      "Service Unavailable",
+      new Response(null, {
+        status: 503,
+        headers: { "X-Request-ID": "0123456789abcdef", "X-Vault-Build": "fedcba9876543210" },
+      }),
+    );
+    assert.equal(formatErrorDiagnostics(err), "UI dev · API fedcba9 · Req 0123456789abcdef");
   } finally {
     unsubscribe();
   }

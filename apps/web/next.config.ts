@@ -38,6 +38,7 @@ const config: NextConfig = {
   devIndicators: false,
   env: {
     NEXT_PUBLIC_GIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "dev",
+    NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID: process.env.VERCEL_DEPLOYMENT_ID ?? "",
   },
   outputFileTracingRoot: process.cwd(),
   turbopack: { root: process.cwd() },

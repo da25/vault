@@ -128,6 +128,7 @@ server:
 app:
   build:
     sha: ${APP_BUILD_SHA:dev}
+    id: ${APP_BUILD_ID:local}
   http:
     outbound:
       pool-name: ${OUTBOUND_HTTP_POOL_NAME:outbound}
@@ -197,8 +198,12 @@ app:
 info:
   build:
     sha: ${app.build.sha}
+    id: ${app.build.id}
 
 management:
+  opentelemetry:
+    resource-attributes:
+      service.version: ${app.build.sha}
   endpoints:
     web:
       exposure:
