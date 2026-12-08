@@ -8,8 +8,10 @@ RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app \
     && rm -f /tmp/app.jar
 
 # Build-time Java 25 Leyden AOT training run (exact same JRE, GC, and /app classpath as runtime).
-# Uses an ephemeral random Tink key and disables live DB/Temporal network calls during training.
+# Uses an ephemeral random Tink key, disables live DB/Temporal network calls, and clears
+# BuildKit's injected OTEL_EXPORTER_OTLP_* env vars (e.g. unix:///dev/otel-grpc.sock).
 RUN set -eu; \
+    unset OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_TRACES_ENDPOINT OTEL_EXPORTER_OTLP_METRICS_ENDPOINT OTEL_EXPORTER_OTLP_LOGS_ENDPOINT OTEL_EXPORTER_OTLP_PROTOCOL; \
     KEY_B64="$( (printf '\x1a\x20'; head -c 32 /dev/urandom) | base64 -w0 )"; \
     TINK_JSON="{\"primaryKeyId\":1,\"key\":[{\"keyData\":{\"typeUrl\":\"type.googleapis.com/google.crypto.tink.AesGcmKey\",\"value\":\"${KEY_B64}\",\"keyMaterialType\":\"SYMMETRIC\"},\"status\":\"ENABLED\",\"keyId\":1,\"outputPrefixType\":\"TINK\"}]}"; \
     java -XX:+UseG1GC \
@@ -33,7 +35,9 @@ RUN set -eu; \
       "--app.credentials.encryption-key=${TINK_JSON}" \
       --app.tmdb.api-key=aot-train \
       --app.fanart.api-key=aot-train \
-      --app.schema-verification.enabled=false
+      --app.schema-verification.enabled=false \
+      --management.tracing.export.enabled=false \
+      --management.opentelemetry.tracing.export.otlp.enabled=false
 
 FROM eclipse-temurin:25-jre-noble
 ARG SPRING_PROFILES_ACTIVE=gcp
