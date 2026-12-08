@@ -1,11 +1,11 @@
 "use client";
 
-import { memo, useCallback, useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
 
-export const MediaCard = memo(function MediaCard({
+export function MediaCard({
   media,
   eager,
   priority,
@@ -22,10 +22,7 @@ export const MediaCard = memo(function MediaCard({
 }) {
   const [hovered, setHovered] = useState(false);
   const showBacklight = hovered && !isOpen;
-  const setRef = useCallback(
-    (el: HTMLButtonElement | null) => registerRef(media.id, el),
-    [media.id, registerRef],
-  );
+  const setRef = (el: HTMLButtonElement | null) => registerRef(media.id, el);
 
   return (
     <div className="cinema-slot">
@@ -58,4 +55,4 @@ export const MediaCard = memo(function MediaCard({
       </button>
     </div>
   );
-});
+}

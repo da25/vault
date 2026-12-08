@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { VaultError, vaultFetchWithResponse } from "@/lib/http";
 import {
   createSync,
@@ -43,10 +43,7 @@ export function ConnectFlow({
       select: (res) => res.items,
     },
   });
-  const providerOptions = useMemo(
-    () => (providers.data ?? []).map(toProviderOption),
-    [providers.data],
-  );
+  const providerOptions = (providers.data ?? []).map(toProviderOption);
 
   const start = useCreateConnectionAuthorization({
     mutation: {

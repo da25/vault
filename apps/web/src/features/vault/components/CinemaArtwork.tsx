@@ -1,10 +1,10 @@
 "use client";
 
-import { memo, useState } from "react";
+import { useState } from "react";
 import type { Media } from "../lib/queries";
 
 /** Pure 16:9 artwork with explicit fetch priority, intrinsic dimensions, and gradient fallback. */
-export const CinemaArtwork = memo(function CinemaArtwork({
+export function CinemaArtwork({
   media,
   decorative = false,
   eager = false,
@@ -45,4 +45,4 @@ export const CinemaArtwork = memo(function CinemaArtwork({
       <span className="text-sm font-medium text-white/80">{media.title}</span>
     </div>
   );
-});
+}

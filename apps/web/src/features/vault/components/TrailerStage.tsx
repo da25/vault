@@ -161,13 +161,13 @@ export function TrailerStage({
     quietTimer.current = window.setTimeout(() => setQuiet(true), QUIET_DELAY_MS);
   }, [hoveringControls]);
 
-  const wakeChrome = useCallback(() => {
+  function wakeChrome() {
     const now = performance.now();
     if (!quiet && now - lastWakeRef.current < WAKE_THROTTLE_MS) return;
     lastWakeRef.current = now;
     setQuiet((prev) => (prev ? false : prev));
     scheduleQuiet();
-  }, [quiet, scheduleQuiet]);
+  }
 
   useEffect(() => {
     scheduleQuiet();
