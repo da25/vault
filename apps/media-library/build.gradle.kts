@@ -1,5 +1,4 @@
 import dev.detekt.gradle.Detekt
-import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 // Flyway loads database support from the Gradle plugin classloader.
@@ -16,7 +15,6 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.spring) apply false
     alias(libs.plugins.spring.boot) apply false
-    alias(libs.plugins.spring.dependency.management) apply false
     alias(libs.plugins.jooq.codegen) apply false
     alias(libs.plugins.flyway) apply false
     alias(libs.plugins.spotless)
@@ -32,7 +30,6 @@ allprojects {
 }
 
 val catalog = libs
-val kotlinVersion = libs.versions.kotlin.asProvider().get()
 
 subprojects {
     if (childProjects.isNotEmpty()) {
@@ -40,7 +37,6 @@ subprojects {
     }
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
-    apply(plugin = "io.spring.dependency-management")
     if (name != "app") {
         apply(plugin = "java-library")
     }
@@ -55,23 +51,6 @@ subprojects {
         }
     }
 
-    extra["kotlin.version"] = kotlinVersion
-
-    extensions.configure<DependencyManagementExtension> {
-        imports {
-            mavenBom(
-                catalog.spring.boot.dependencies
-                    .get()
-                    .toString(),
-            )
-            mavenBom(
-                catalog.spring.ai.bom
-                    .get()
-                    .toString(),
-            )
-        }
-    }
-
     extensions.configure<KotlinJvmProjectExtension> {
         compilerOptions {
             javaParameters = true // Spring AI method tools use Java reflection parameter names.
@@ -80,10 +59,25 @@ subprojects {
     }
 
     dependencies {
+        add("implementation", platform(catalog.spring.boot.dependencies))
+        add("implementation", platform(catalog.spring.ai.bom))
         add("implementation", catalog.kotlin.reflect)
         add("implementation", catalog.jackson.module.kotlin)
         add("testImplementation", catalog.kotlin.test.junit5)
         add("testRuntimeOnly", catalog.junit.platform.launcher)
+    }
+
+    plugins.withId("org.springframework.boot") {
+        dependencies {
+            add("developmentOnly", platform(catalog.spring.boot.dependencies))
+        }
+    }
+
+    plugins.withId("java-test-fixtures") {
+        dependencies {
+            add("testFixturesImplementation", platform(catalog.spring.boot.dependencies))
+            add("testFixturesImplementation", platform(catalog.spring.ai.bom))
+        }
     }
 
     tasks.withType<Test> {
