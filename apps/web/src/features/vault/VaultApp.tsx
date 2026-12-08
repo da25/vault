@@ -9,15 +9,18 @@ import { api, logout, requireSuccess } from "@/lib/client";
 import { ConnectFlow } from "./components/ConnectFlow";
 import { SignInGate } from "./components/SignInGate";
 import { warmFeedback } from "./lib/feedback";
-import { readSavedSound, saveSound } from "./lib/preferences";
-import { connectionsQuery, currentUserQuery, queryKeys } from "./lib/queries";
+import { saveSound, useSavedSound } from "./lib/preferences";
+import { connectionsQuery, currentUserQuery, queryKeys, type Sync } from "./lib/queries";
 import { VaultShelf } from "./VaultShelf";
 
 export function VaultApp() {
   const client = useQueryClient();
   const [connectMode, setConnectMode] = useState<{ open: boolean; reconnectId?: string }>({ open: false });
-  const [sound, setSound] = useState<boolean>(readSavedSound);
-  const [loginFailed, setLoginFailed] = useState(false);
+  const sound = useSavedSound();
+  const [loginFailed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("login") === "failed";
+  });
 
   // Pre-decode soundcn buffers once on first user interaction.
   useEffect(() => {
@@ -27,22 +30,18 @@ export function VaultApp() {
   }, []);
 
   useEffect(() => {
+    if (!loginFailed) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("login") === "failed") {
-      queueMicrotask(() => setLoginFailed(true));
       params.delete("login");
       const query = params.toString();
       window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
     }
-  }, []);
+  }, [loginFailed]);
 
   const toggleSound = useCallback(() => {
-    setSound((prev) => {
-      const next = !prev;
-      saveSound(next);
-      return next;
-    });
-  }, []);
+    saveSound(!sound);
+  }, [sound]);
 
   const me = useQuery(currentUserQuery());
   const connections = useQuery(connectionsQuery(Boolean(me.data)));
@@ -58,12 +57,22 @@ export function VaultApp() {
     void client.invalidateQueries({ queryKey: queryKeys.auth });
   }, [client]);
 
-  const refreshConnections = useCallback(() => {
-    setConnectMode({ open: false });
-    client.removeQueries({ queryKey: queryKeys.media });
-    client.removeQueries({ queryKey: queryKeys.sync });
-    void client.invalidateQueries({ queryKey: queryKeys.connections });
-  }, [client]);
+  const refreshConnections = useCallback(
+    (startedSyncs?: Sync[]) => {
+      setConnectMode({ open: false });
+      client.removeQueries({ queryKey: queryKeys.media });
+      if (startedSyncs && startedSyncs.length > 0) {
+        client.setQueryData<Sync[]>(queryKeys.sync, startedSyncs);
+        for (const sync of startedSyncs) {
+          client.setQueryData(queryKeys.syncById(sync.id), sync);
+        }
+      } else {
+        client.removeQueries({ queryKey: queryKeys.sync });
+      }
+      void client.invalidateQueries({ queryKey: queryKeys.connections });
+    },
+    [client],
+  );
 
   const signOut = useMutation({
     mutationFn: logout,
@@ -73,7 +82,7 @@ export function VaultApp() {
   const disconnect = useMutation({
     mutationFn: async (id: string) =>
       requireSuccess(await api.DELETE("/api/connections/{id}", { params: { path: { id } } })),
-    onSuccess: refreshConnections,
+    onSuccess: () => refreshConnections(),
   });
 
   const activeConnections = connections.data ?? [];

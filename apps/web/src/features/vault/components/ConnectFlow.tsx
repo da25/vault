@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, requireSuccess, unwrap } from "@/lib/client";
-import { providersQuery, type ConnectionAuthorization, type Provider } from "../lib/queries";
+import { providersQuery, type ConnectionAuthorization, type Provider, type Sync } from "../lib/queries";
 import { ConnectGate, type ProviderOption } from "./ConnectGate";
 
 function toProviderOption(provider: Provider): ProviderOption {
@@ -23,7 +23,7 @@ export function ConnectFlow({
 }: {
   sound: boolean;
   reconnectConnectionId?: string;
-  onConnected: () => void;
+  onConnected: (startedSyncs?: Sync[]) => void;
   onBack?: () => void;
   onSignOut?: () => void;
 }) {
@@ -96,12 +96,21 @@ export function ConnectFlow({
           return;
         } else {
           const completed = unwrap(result);
+          let startedSyncs: Sync[] | undefined;
           if (completed.status === "COMPLETED") {
-            void api
-              .POST("/api/syncs", { body: { connectionIds: [completed.connectionId] } })
-              .catch(() => {});
+            try {
+              const syncRes = await api.POST("/api/syncs", {
+                body: { connectionIds: [completed.connectionId] },
+                signal: controller.signal,
+              });
+              startedSyncs = unwrap(syncRes).items;
+            } catch {
+              // Sync start is best-effort; VaultShelf will still load the connection.
+            }
           }
-          onConnected();
+          if (!controller.signal.aborted) {
+            onConnected(startedSyncs);
+          }
           return;
         }
       } catch (err) {

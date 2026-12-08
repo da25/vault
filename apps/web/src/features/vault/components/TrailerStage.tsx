@@ -66,6 +66,7 @@ export function TrailerStage({
   const client = useQueryClient();
   const shellRef = useRef<HTMLDivElement>(null);
   const quietTimer = useRef<number | null>(null);
+  const copiedTimer = useRef<number | null>(null);
   const lastWakeRef = useRef(0);
   const [box, setBox] = useState<StageBox | null>(null);
   const [hoveringControls, setHoveringControls] = useState(false);
@@ -73,19 +74,30 @@ export function TrailerStage({
   const [quiet, setQuiet] = useState(false);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
   const entries = useQuery(mediaEntriesQuery(media.id, connectionIds));
   const play = useMutation({
     mutationFn: async (entryId: string) =>
       unwrap(await api.POST("/api/playbacks", { body: { entryId } })),
     onSuccess: (result, entryId) => {
-      void launchInPlayer(player, result.streamUrl).then((outcome) => {
-        if (outcome === "copied") {
-          setCopiedEntryId(entryId);
-          window.setTimeout(() => {
-            setCopiedEntryId((prev) => (prev === entryId ? null : prev));
-          }, 1800);
-        }
-      });
+      void launchInPlayer(player, result.streamUrl)
+        .then((outcome) => {
+          if (outcome === "copied") {
+            setCopiedEntryId(entryId);
+            if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+            copiedTimer.current = window.setTimeout(() => {
+              setCopiedEntryId((prev) => (prev === entryId ? null : prev));
+            }, 1800);
+          }
+        })
+        .catch(() => {
+          // Ignore clipboard permission denials; user can retry or switch player.
+        });
     },
     onError: (err) => {
       if (err instanceof VaultError && err.status === 409) {

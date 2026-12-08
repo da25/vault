@@ -18,6 +18,7 @@ export const queryKeys = {
   providers: ["providers"] as const,
   connections: ["connections"] as const,
   sync: ["syncs", "latest"] as const,
+  syncById: (id: string) => ["syncs", "by-id", id] as const,
   media: ["media"] as const,
   mediaList: (sort: MediaSort, search: string, connectionIds: readonly string[]) =>
     ["media", "list", sort, search, ...connectionIds] as const,
@@ -69,8 +70,18 @@ export function latestSyncsQuery() {
       const page = unwrap(await api.GET("/api/syncs", { params: { query: { limit: 20 } }, signal }));
       return page.items;
     },
-    refetchInterval: (query) => (query.state.data?.some(isSyncRunning) ? 3_000 : false),
     refetchOnWindowFocus: false,
+  });
+}
+
+export function syncByIdQuery(id: string) {
+  return queryOptions({
+    queryKey: queryKeys.syncById(id),
+    queryFn: async ({ signal }): Promise<Sync> =>
+      unwrap(await api.GET("/api/syncs/{id}", { params: { path: { id } }, signal })),
+    refetchInterval: (query) => (isSyncRunning(query.state.data) ? 3_000 : false),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 }
 

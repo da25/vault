@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 export type PlayerId = "iina" | "infuse" | "vlc" | "senplayer" | "vidhub" | "outplayer" | "potplayer" | "copy";
 
 export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: string }[] = [
@@ -13,8 +15,25 @@ export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: s
 
 const PLAYER_STORAGE_KEY = "vault.player";
 const SOUND_STORAGE_KEY = "vault.sound";
+const PREFERENCE_CHANGE_EVENT = "vault:preference-change";
 
 const VALID_PLAYER_IDS = new Set<string>(PLAYER_OPTIONS.map((o) => o.id));
+
+function subscribePreferences(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(PREFERENCE_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(PREFERENCE_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+function notifyPreferenceChange() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(PREFERENCE_CHANGE_EVENT));
+  }
+}
 
 export function isPlayerId(value: string): value is PlayerId {
   return VALID_PLAYER_IDS.has(value);
@@ -34,9 +53,14 @@ export function savePlayer(player: PlayerId) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(PLAYER_STORAGE_KEY, player);
+    notifyPreferenceChange();
   } catch {
     // Ignore storage quota or private-mode restrictions.
   }
+}
+
+export function useSavedPlayer(): PlayerId {
+  return useSyncExternalStore(subscribePreferences, readSavedPlayer, () => "iina");
 }
 
 export function readSavedSound(): boolean {
@@ -52,9 +76,14 @@ export function saveSound(enabled: boolean) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(SOUND_STORAGE_KEY, String(enabled));
+    notifyPreferenceChange();
   } catch {
     // Ignore storage quota or private-mode restrictions.
   }
+}
+
+export function useSavedSound(): boolean {
+  return useSyncExternalStore(subscribePreferences, readSavedSound, () => true);
 }
 
 export function absoluteStreamUrl(streamPath: string): string {

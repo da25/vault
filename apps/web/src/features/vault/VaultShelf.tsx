@@ -3,9 +3,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Select } from "@base-ui/react/select";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { api, unwrap, VaultError } from "@/lib/client";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";
@@ -15,13 +14,10 @@ import {
   DockRightControls,
   TopBarSyncControl,
   type ConnectedAccount,
-  type SyncPhase,
 } from "./components/VaultDock";
 import { feedback } from "./lib/feedback";
-import { readSavedPlayer, savePlayer, type PlayerId } from "./lib/preferences";
+import { savePlayer, useSavedPlayer } from "./lib/preferences";
 import {
-  isSyncRunning,
-  latestSyncsQuery,
   mediaListQuery,
   providersQuery,
   queryKeys,
@@ -31,6 +27,7 @@ import {
   type MediaSort,
   type Provider,
 } from "./lib/queries";
+import { useSyncState } from "./lib/useSyncState";
 
 function toConnectedAccount(
   connection: Connection,
@@ -76,10 +73,15 @@ export function VaultShelf({
   const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
   const [openMediaId, setOpenMediaId] = useState<string | null>(null);
-  const [playerId, setPlayerId] = useState<PlayerId>(readSavedPlayer);
-  const [hasNewUpdates, setHasNewUpdates] = useState(false);
+  const playerId = useSavedPlayer();
   const [pendingDisconnect, setPendingDisconnect] = useState<ConnectedAccount | null>(null);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
+
+  const activeConnectionIdSet = useMemo(() => new Set(connections.map((c) => c.id)), [connections]);
+  const effectiveConnectionIds = useMemo(
+    () => selectedConnectionIds.filter((id) => activeConnectionIdSet.has(id)),
+    [selectedConnectionIds, activeConnectionIdSet],
+  );
 
   const providers = useQuery(providersQuery(true));
   const providersById = useMemo(
@@ -102,48 +104,7 @@ export function VaultShelf({
   const searchRef = useRef<HTMLInputElement>(null);
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
 
-  const syncStatus = useQuery(latestSyncsQuery());
-  const syncList = useMemo(() => syncStatus.data ?? [], [syncStatus.data]);
-  const runningSyncs = useMemo(() => syncList.filter(isSyncRunning), [syncList]);
-  const runningByConnection = useMemo(
-    () => new Map(runningSyncs.map((s) => [s.connectionId, s])),
-    [runningSyncs],
-  );
-  const latest = syncList[0] ?? null;
-  const busy = runningSyncs.length > 0;
-
-  const sync = useMutation({
-    mutationFn: async (connectionIds: string[]) =>
-      unwrap(await api.POST("/api/syncs", { body: { connectionIds } })).items,
-    retry: false,
-    onSuccess: (started) => {
-      setHasNewUpdates(false);
-      client.setQueryData(queryKeys.sync, started);
-    },
-    onError: (err) => {
-      if (err instanceof VaultError && err.status === 409) {
-        void client.invalidateQueries({ queryKey: queryKeys.connections });
-      }
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.sync });
-    },
-  });
-
-  const cancelSync = useMutation({
-    mutationFn: async (ids: string[]) => {
-      await Promise.all(
-        ids.map(async (id) =>
-          unwrap(await api.POST("/api/syncs/{id}/cancel", { params: { path: { id } } })),
-        ),
-      );
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.sync });
-    },
-  });
-
-  const mediaQuery = useInfiniteQuery(mediaListQuery(sort, deferredSearch, selectedConnectionIds));
+  const mediaQuery = useInfiniteQuery(mediaListQuery(sort, deferredSearch, effectiveConnectionIds));
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = mediaQuery;
 
   useEffect(() => {
@@ -170,28 +131,19 @@ export function VaultShelf({
     [mediaQuery.data],
   );
 
-  // When a sync finishes: auto-populate an empty shelf, or light up the solid-white refresh button.
-  const prevBusyRef = useRef(busy);
-  const itemCountRef = useRef(items.length);
-  useEffect(() => {
-    itemCountRef.current = items.length;
-  }, [items.length]);
-
-  useEffect(() => {
-    const wasBusy = prevBusyRef.current;
-    prevBusyRef.current = busy;
-    if (!wasBusy || busy) return;
-
-    const changed = Boolean(latest?.result && (latest.result.identified > 0 || latest.result.removed > 0));
-    if (latest?.status === "FAILED") {
-      void client.invalidateQueries({ queryKey: queryKeys.connections });
+  const handlePullUpdates = useCallback(() => {
+    setOpenMediaId(null);
+    void client.invalidateQueries({ queryKey: queryKeys.media });
+    if (sort === "RECENT") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
-    if (itemCountRef.current === 0) {
-      void client.invalidateQueries({ queryKey: queryKeys.media });
-    } else if (changed) {
-      queueMicrotask(() => setHasNewUpdates(true));
-    }
-  }, [busy, latest, client]);
+  }, [client, sort]);
+
+  const syncState = useSyncState({
+    shelfItemCount: items.length,
+    onPullUpdates: handlePullUpdates,
+  });
+  const { busy } = syncState;
 
   const openMedia = useCallback(
     (nextId: string) => {
@@ -201,13 +153,17 @@ export function VaultShelf({
     [sound],
   );
 
+  const openMediaIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    openMediaIdRef.current = openMediaId;
+  }, [openMediaId]);
+
   const closePreview = useCallback(() => {
-    setOpenMediaId((prevId) => {
-      if (!prevId) return null;
-      feedback(sound, "close");
-      cardRefs.current.get(prevId)?.focus({ preventScroll: true });
-      return null;
-    });
+    const prevId = openMediaIdRef.current;
+    if (!prevId) return;
+    feedback(sound, "close");
+    cardRefs.current.get(prevId)?.focus({ preventScroll: true });
+    setOpenMediaId(null);
   }, [sound]);
 
   // Keep latest navigation state in a ref so the global keydown listener binds once.
@@ -301,17 +257,9 @@ export function VaultShelf({
     [openMediaId, items],
   );
   const searchExpanded = searchOpen || search.length > 0;
-  const syncPhase: SyncPhase = busy ? "syncing" : hasNewUpdates ? "ready" : "idle";
-  const runError =
-    latest?.status === "FAILED" || latest?.status === "TIMED_OUT" || latest?.status === "TERMINATED"
-      ? "Sync stopped before finishing."
-      : null;
   const rawError =
     accountError ??
-    (sync.error instanceof Error ? sync.error.message : null) ??
-    (cancelSync.error instanceof Error ? cancelSync.error.message : null) ??
-    (syncStatus.error instanceof Error ? syncStatus.error.message : null) ??
-    runError ??
+    syncState.error ??
     (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
   const visibleError = rawError && rawError !== dismissedError ? rawError : null;
   const isEmptyLibrary = !mediaQuery.isPending && !mediaQuery.error && items.length === 0 && !deferredSearch;
@@ -361,7 +309,7 @@ export function VaultShelf({
             {accounts.length > 0 && (
               <ConnectionFilterControl
                 accounts={accounts}
-                selectedIds={selectedConnectionIds}
+                selectedIds={effectiveConnectionIds}
                 sound={sound}
                 onChange={(nextIds) => {
                   setOpenMediaId(null);
@@ -436,27 +384,13 @@ export function VaultShelf({
             </div>
 
             <TopBarSyncControl
-              syncPhase={syncPhase}
+              syncPhase={syncState.phase}
               sound={sound}
               accounts={accounts}
-              runningConnectionIds={[...runningByConnection.keys()]}
-              onSyncTrigger={(ids) => sync.mutate(ids)}
-              onSyncStop={(connectionId) => {
-                if (connectionId) {
-                  const target = runningByConnection.get(connectionId);
-                  if (target) cancelSync.mutate([target.id]);
-                } else if (runningSyncs.length > 0) {
-                  cancelSync.mutate(runningSyncs.map((s) => s.id));
-                }
-              }}
-              onPullNew={() => {
-                setOpenMediaId(null);
-                setHasNewUpdates(false);
-                void client.invalidateQueries({ queryKey: queryKeys.media });
-                if (sort === "RECENT") {
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }
-              }}
+              runningConnectionIds={[...syncState.runningConnectionIds]}
+              onSyncTrigger={syncState.startSync}
+              onSyncStop={syncState.stopSync}
+              onPullNew={syncState.acknowledgeUpdates}
               onReconnectAccount={onReconnectAccount}
             />
 
@@ -464,7 +398,6 @@ export function VaultShelf({
               userName={userName}
               player={playerId}
               onPlayerChange={(next) => {
-                setPlayerId(next);
                 savePlayer(next);
               }}
               sound={sound}
@@ -486,10 +419,10 @@ export function VaultShelf({
             <button
               type="button"
               className="sym-play-primary"
-              disabled={sync.isPending}
+              disabled={syncState.isStarting}
               onClick={() => {
                 feedback(sound, "open");
-                sync.mutate(defaultSyncConnectionIds);
+                syncState.startSync(defaultSyncConnectionIds);
               }}
             >
               Sync library
@@ -536,7 +469,7 @@ export function VaultShelf({
                   key={activeMedia.id}
                   media={activeMedia}
                   accounts={accounts}
-                  connectionIds={selectedConnectionIds}
+                  connectionIds={effectiveConnectionIds}
                   player={playerId}
                   sound={sound}
                   shelfRef={shelfRef}
