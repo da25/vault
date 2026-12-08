@@ -6,7 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import { MotionConfig } from "motion/react";
 import { LoaderCircle } from "lucide-react";
-import { api, logout, requireSuccess } from "@/lib/client";
+import { logout } from "@/lib/client";
+import { deleteConnection } from "@/lib/generated-api";
 import { ConnectFlow } from "./components/ConnectFlow";
 import { SignInGate } from "./components/SignInGate";
 import { warmFeedback } from "./lib/feedback";
@@ -75,8 +76,7 @@ export function VaultApp() {
   });
 
   const disconnect = useMutation({
-    mutationFn: async (id: string) =>
-      requireSuccess(await api.DELETE("/api/connections/{id}", { params: { path: { id } } })),
+    mutationFn: async (id: string) => deleteConnection(id),
     onSuccess: () => refreshConnections(),
   });
 

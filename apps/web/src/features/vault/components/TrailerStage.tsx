@@ -4,7 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { api, unwrap, VaultError } from "@/lib/client";
+import { VaultError } from "@/lib/client";
+import { createPlayback } from "@/lib/generated-api";
 import { feedback } from "../lib/feedback";
 import { extractReleaseBadges, formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
 import { mediaEntriesQuery, queryKeys, type Media } from "../lib/queries";
@@ -82,8 +83,7 @@ export function TrailerStage({
 
   const entries = useQuery(mediaEntriesQuery(media.id, connectionIds));
   const play = useMutation({
-    mutationFn: async (entryId: string) =>
-      unwrap(await api.POST("/api/playbacks", { body: { entryId } })),
+    mutationFn: async (entryId: string) => createPlayback({ entryId }),
     onSuccess: (result, entryId) => {
       void launchInPlayer(player, result.streamUrl)
         .then((outcome) => {

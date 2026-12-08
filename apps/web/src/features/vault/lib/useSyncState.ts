@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, unwrap, VaultError } from "@/lib/client";
+import { VaultError } from "@/lib/client";
+import { cancelSync, createSync } from "@/lib/generated-api";
 import type { SyncPhase } from "../components/VaultDock";
 import { isSyncRunning, latestSyncsQuery, queryKeys, syncByIdQuery, type Sync } from "./queries";
 
@@ -135,8 +136,7 @@ export function useSyncState({
     hasVisibleChanges(newlyCompleted);
 
   const startMutation = useMutation({
-    mutationFn: async (connectionIds: string[]) =>
-      unwrap(await api.POST("/api/syncs", { body: { connectionIds } })).items,
+    mutationFn: async (connectionIds: string[]) => (await createSync({ connectionIds })).items,
     retry: false,
     onSuccess: (started) => {
       client.setQueryData<Sync[]>(queryKeys.sync, (prev) => mergeSyncs(started, prev));
@@ -153,12 +153,7 @@ export function useSyncState({
   });
 
   const cancelMutation = useMutation({
-    mutationFn: async (ids: string[]) =>
-      Promise.all(
-        ids.map(async (id) =>
-          unwrap(await api.POST("/api/syncs/{id}/cancel", { params: { path: { id } } })),
-        ),
-      ),
+    mutationFn: async (ids: string[]) => Promise.all(ids.map((id) => cancelSync(id))),
     onSuccess: (canceled) => {
       client.setQueryData<Sync[]>(queryKeys.sync, (prev) => mergeSyncs(canceled, prev));
       for (const sync of canceled) {
