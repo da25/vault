@@ -6,12 +6,23 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import { MotionConfig } from "motion/react";
 import { LoaderCircle } from "lucide-react";
-import { api, logout, requireSuccess } from "@/lib/client";
+import { logout } from "@/lib/http";
+import {
+  getGetCurrentUserQueryKey,
+  getGetSyncQueryKey,
+  getListConnectionsQueryKey,
+  getListMediaInfiniteQueryKey,
+  getListProvidersQueryKey,
+  getListSyncsQueryKey,
+  useDeleteConnection,
+  useListConnections,
+} from "@/lib/api/vault";
+import type { CursorPageSync } from "@/lib/api/vault.schemas";
 import { ConnectFlow } from "./components/ConnectFlow";
 import { SignInGate } from "./components/SignInGate";
 import { warmFeedback } from "./lib/feedback";
 import { useSoundPreference } from "./lib/preferences";
-import { connectionsQuery, currentUserQuery, queryKeys, type Sync } from "./lib/queries";
+import { currentUserQuery, LATEST_SYNCS_PARAMS, type Sync } from "./lib/queries";
 import { VaultShelf } from "./VaultShelf";
 
 export function VaultApp() {
@@ -39,32 +50,41 @@ export function VaultApp() {
   }, [setSound]);
 
   const me = useQuery(currentUserQuery());
-  const connections = useQuery(connectionsQuery(Boolean(me.data)));
+  const connections = useListConnections({
+    query: {
+      enabled: Boolean(me.data),
+      staleTime: 60_000,
+      select: (res) => res.items,
+    },
+  });
 
   const refreshAuth = useCallback(() => {
     setConnectMode({ open: false });
-    client.setQueryData(queryKeys.auth, null);
-    void client.cancelQueries({ queryKey: queryKeys.connections });
-    client.removeQueries({ queryKey: queryKeys.media });
-    client.removeQueries({ queryKey: queryKeys.sync });
-    client.removeQueries({ queryKey: queryKeys.connections });
-    client.removeQueries({ queryKey: queryKeys.providers });
-    void client.invalidateQueries({ queryKey: queryKeys.auth });
+    client.setQueryData(getGetCurrentUserQueryKey(), null);
+    void client.cancelQueries({ queryKey: getListConnectionsQueryKey() });
+    client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
+    client.removeQueries({ queryKey: getListSyncsQueryKey() });
+    client.removeQueries({ queryKey: getListConnectionsQueryKey() });
+    client.removeQueries({ queryKey: getListProvidersQueryKey() });
+    void client.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
   }, [client]);
 
   const refreshConnections = useCallback(
     (startedSyncs?: Sync[]) => {
       setConnectMode({ open: false });
-      client.removeQueries({ queryKey: queryKeys.media });
+      client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
       if (startedSyncs && startedSyncs.length > 0) {
-        client.setQueryData<Sync[]>(queryKeys.sync, startedSyncs);
+        client.setQueryData<CursorPageSync>(getListSyncsQueryKey(LATEST_SYNCS_PARAMS), {
+          items: startedSyncs,
+          nextCursor: null,
+        });
         for (const sync of startedSyncs) {
-          client.setQueryData(queryKeys.syncById(sync.id), sync);
+          client.setQueryData(getGetSyncQueryKey(sync.id), sync);
         }
       } else {
-        client.removeQueries({ queryKey: queryKeys.sync });
+        client.removeQueries({ queryKey: getListSyncsQueryKey() });
       }
-      void client.invalidateQueries({ queryKey: queryKeys.connections });
+      void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
     },
     [client],
   );
@@ -74,10 +94,10 @@ export function VaultApp() {
     onSuccess: refreshAuth,
   });
 
-  const disconnect = useMutation({
-    mutationFn: async (id: string) =>
-      requireSuccess(await api.DELETE("/api/connections/{id}", { params: { path: { id } } })),
-    onSuccess: () => refreshConnections(),
+  const disconnect = useDeleteConnection({
+    mutation: {
+      onSuccess: () => refreshConnections(),
+    },
   });
 
   const activeConnections = connections.data ?? [];
@@ -163,7 +183,7 @@ export function VaultApp() {
         onSoundToggle={toggleSound}
         onAddAccount={() => setConnectMode({ open: true })}
         onReconnectAccount={(id) => setConnectMode({ open: true, reconnectId: id })}
-        onDisconnect={(id) => disconnect.mutate(id)}
+        onDisconnect={(id) => disconnect.mutate({ id })}
         onSignOut={() => signOut.mutate()}
         accountError={
           (disconnect.error instanceof Error ? disconnect.error.message : null) ??

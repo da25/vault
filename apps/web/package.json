@@ -6,10 +6,12 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1",
-    "lint": "eslint --max-warnings=0",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "generate:api": "node scripts/schema.mjs",
-    "check:api-drift": "node scripts/schema.mjs --check",
+    "generate:api": "orval --fail-on-warnings",
+    "check:api-drift": "orval --outdated --fail-on-warnings",
     "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
@@ -23,7 +25,6 @@
     "motion": "^14.14.0",
     "next": "16.5.0",
     "nuqs": "^2.10.3",
-    "openapi-fetch": "^0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "usehooks-ts": "^3.1.1",
@@ -35,11 +36,12 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.0",
-    "openapi-typescript": "^7.13.0",
+    "orval": "^8.52.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "tsrs": "^7.1.0-rc.2",
+    "typescript": "^7.0.2"
   },
   "type": "module",
   "engines": {

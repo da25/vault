@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, unwrap, VaultError } from "@/lib/client";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { VaultError } from "@/lib/http";
+import {
+  cancelSync,
+  getGetSyncQueryKey,
+  getGetSyncQueryOptions,
+  getListConnectionsQueryKey,
+  getListMediaInfiniteQueryKey,
+  getListSyncsQueryKey,
+  useCreateSync,
+  useListSyncs,
+} from "@/lib/api/vault";
+import type { CursorPageSync } from "@/lib/api/vault.schemas";
 import type { SyncPhase } from "../components/VaultDock";
-import { isSyncRunning, latestSyncsQuery, queryKeys, syncByIdQuery, type Sync } from "./queries";
+import { isSyncRunning, LATEST_SYNCS_PARAMS, type Sync } from "./queries";
 
 function mergeSyncs(incoming: readonly Sync[], existing: readonly Sync[] = []): Sync[] {
   const byId = new Map<string, Sync>();
@@ -51,7 +62,12 @@ export function useSyncState({
   onPullUpdates: () => void;
 }): SyncState {
   const client = useQueryClient();
-  const initialQuery = useQuery(latestSyncsQuery());
+  const initialQuery = useListSyncs(LATEST_SYNCS_PARAMS, {
+    query: {
+      refetchOnWindowFocus: false,
+      select: (page) => page.items,
+    },
+  });
   const baseSyncs = useMemo(() => initialQuery.data ?? [], [initialQuery.data]);
 
   // Track which sync IDs were started or observed running during this session so we only
@@ -70,7 +86,15 @@ export function useSyncState({
   }, [baseSyncs, observedRunningIds]);
 
   const trackedQueries = useQueries({
-    queries: trackedIds.map((id) => syncByIdQuery(id)),
+    queries: trackedIds.map((id) =>
+      getGetSyncQueryOptions(id, {
+        query: {
+          refetchInterval: (query) => (isSyncRunning(query.state.data) ? 3_000 : false),
+          refetchIntervalInBackground: false,
+          refetchOnWindowFocus: true,
+        },
+      }),
+    ),
   });
 
   const effectiveSyncs = useMemo(() => {
@@ -121,10 +145,10 @@ export function useSyncState({
     handledCompletionIdRef.current = newlyCompleted.id;
 
     if (newlyCompleted.status === "FAILED") {
-      void client.invalidateQueries({ queryKey: queryKeys.connections });
+      void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
     }
     if (shelfItemCount === 0 && newlyCompleted.status === "COMPLETED") {
-      void client.invalidateQueries({ queryKey: queryKeys.media });
+      void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
     }
   }, [newlyCompleted, shelfItemCount, client]);
 
@@ -134,43 +158,44 @@ export function useSyncState({
     shelfItemCount > 0 &&
     hasVisibleChanges(newlyCompleted);
 
-  const startMutation = useMutation({
-    mutationFn: async (connectionIds: string[]) =>
-      unwrap(await api.POST("/api/syncs", { body: { connectionIds } })).items,
-    retry: false,
-    onSuccess: (started) => {
-      client.setQueryData<Sync[]>(queryKeys.sync, (prev) => mergeSyncs(started, prev));
-      for (const sync of started) {
-        client.setQueryData(queryKeys.syncById(sync.id), sync);
-      }
-      setObservedRunningIds((prev) => [...new Set([...started.map((s) => s.id), ...prev])]);
-    },
-    onError: (err) => {
-      if (err instanceof VaultError && err.status === 409) {
-        void client.invalidateQueries({ queryKey: queryKeys.connections });
-      }
+  const startMutation = useCreateSync({
+    mutation: {
+      retry: false,
+      onSuccess: ({ items: started }) => {
+        client.setQueryData<CursorPageSync>(getListSyncsQueryKey(LATEST_SYNCS_PARAMS), (prev) => ({
+          nextCursor: prev?.nextCursor ?? null,
+          items: mergeSyncs(started, prev?.items),
+        }));
+        for (const sync of started) {
+          client.setQueryData(getGetSyncQueryKey(sync.id), sync);
+        }
+        setObservedRunningIds((prev) => [...new Set([...started.map((s) => s.id), ...prev])]);
+      },
+      onError: (err) => {
+        if (err instanceof VaultError && err.status === 409) {
+          void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
+        }
+      },
     },
   });
 
   const cancelMutation = useMutation({
-    mutationFn: async (ids: string[]) =>
-      Promise.all(
-        ids.map(async (id) =>
-          unwrap(await api.POST("/api/syncs/{id}/cancel", { params: { path: { id } } })),
-        ),
-      ),
+    mutationFn: async (ids: string[]) => Promise.all(ids.map((id) => cancelSync(id))),
     onSuccess: (canceled) => {
-      client.setQueryData<Sync[]>(queryKeys.sync, (prev) => mergeSyncs(canceled, prev));
+      client.setQueryData<CursorPageSync>(getListSyncsQueryKey(LATEST_SYNCS_PARAMS), (prev) => ({
+        nextCursor: prev?.nextCursor ?? null,
+        items: mergeSyncs(canceled, prev?.items),
+      }));
       for (const sync of canceled) {
-        client.setQueryData(queryKeys.syncById(sync.id), sync);
-        void client.invalidateQueries({ queryKey: queryKeys.syncById(sync.id) });
+        client.setQueryData(getGetSyncQueryKey(sync.id), sync);
+        void client.invalidateQueries({ queryKey: getGetSyncQueryKey(sync.id) });
       }
     },
   });
 
   const startSync = useCallback(
     (connectionIds: string[]) => {
-      startMutation.mutate(connectionIds);
+      startMutation.mutate({ data: { connectionIds } });
     },
     [startMutation],
   );

@@ -18,18 +18,30 @@
         "type" : "object"
       },
       "Completed" : {
-        "allOf" : [ {
-          "$ref" : "#/components/schemas/ConnectionAuthorization"
-        }, {
-          "properties" : {
-            "connectionId" : {
-              "format" : "uuid",
-              "type" : "string"
-            }
+        "properties" : {
+          "connectionId" : {
+            "format" : "uuid",
+            "type" : "string"
           },
-          "type" : "object"
-        } ],
-        "required" : [ "connectionId", "expiresAt", "id", "provider", "status" ]
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "provider" : {
+            "enum" : [ "real_debrid" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "COMPLETED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "connectionId", "expiresAt", "id", "provider", "status" ],
+        "type" : "object"
       },
       "Connection" : {
         "properties" : {
@@ -58,6 +70,10 @@
       },
       "ConnectionAuthorization" : {
         "discriminator" : {
+          "mapping" : {
+            "COMPLETED" : "#/components/schemas/Completed",
+            "PENDING" : "#/components/schemas/Pending"
+          },
           "propertyName" : "status"
         },
         "oneOf" : [ {
@@ -299,17 +315,29 @@
         "type" : "object"
       },
       "Pending" : {
-        "allOf" : [ {
-          "$ref" : "#/components/schemas/ConnectionAuthorization"
-        }, {
-          "properties" : {
-            "flow" : {
-              "$ref" : "#/components/schemas/DeviceCodeFlow"
-            }
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
           },
-          "type" : "object"
-        } ],
-        "required" : [ "expiresAt", "flow", "id", "provider", "status" ]
+          "flow" : {
+            "$ref" : "#/components/schemas/DeviceCodeFlow"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "provider" : {
+            "enum" : [ "real_debrid" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "flow", "id", "provider", "status" ],
+        "type" : "object"
       },
       "Playback" : {
         "properties" : {

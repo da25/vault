@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, requireSuccess, unwrap } from "@/lib/client";
-import { providersQuery, type ConnectionAuthorization, type Provider, type Sync } from "../lib/queries";
+import { VaultError, vaultFetchWithResponse } from "@/lib/http";
+import {
+  createSync,
+  getCompleteConnectionAuthorizationUrl,
+  useCancelConnectionAuthorization,
+  useCreateConnectionAuthorization,
+  useListProviders,
+} from "@/lib/api/vault";
+import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
 import { ConnectGate, type ProviderOption } from "./ConnectGate";
 
 function toProviderOption(provider: Provider): ProviderOption {
@@ -31,38 +37,29 @@ export function ConnectFlow({
   const [deadline, setDeadline] = useState(0);
   const [problem, setProblem] = useState<string>();
 
-  const providers = useQuery(providersQuery(true));
+  const providers = useListProviders({
+    query: {
+      staleTime: 5 * 60_000,
+      select: (res) => res.items,
+    },
+  });
   const providerOptions = useMemo(
     () => (providers.data ?? []).map(toProviderOption),
     [providers.data],
   );
 
-  const start = useMutation({
-    mutationFn: async (providerId: string) =>
-      unwrap(
-        await api.POST("/api/connection-authorizations", {
-          body: {
-            provider: providerId as Provider["id"],
-            connectionId: reconnectConnectionId ?? null,
-          },
-        }),
-      ),
-    onSuccess: (result) => {
-      setProblem(undefined);
-      setAuthorization(result);
-      const parsed = Date.parse(result.expiresAt);
-      setDeadline(Number.isFinite(parsed) ? parsed : Date.now() + 10 * 60_000);
+  const start = useCreateConnectionAuthorization({
+    mutation: {
+      onSuccess: (result) => {
+        setProblem(undefined);
+        setAuthorization(result);
+        const parsed = Date.parse(result.expiresAt);
+        setDeadline(Number.isFinite(parsed) ? parsed : Date.now() + 10 * 60_000);
+      },
     },
   });
 
-  const cancel = useMutation({
-    mutationFn: async (id: string) =>
-      requireSuccess(
-        await api.DELETE("/api/connection-authorizations/{id}", {
-          params: { path: { id } },
-        }),
-      ),
-  });
+  const cancel = useCancelConnectionAuthorization();
 
   useEffect(() => {
     if (!authorization || authorization.status !== "PENDING") return;
@@ -78,10 +75,13 @@ export function ConnectFlow({
       }
       let nextDelay = defaultDelay;
       try {
-        const result = await api.POST("/api/connection-authorizations/{id}/complete", {
-          params: { path: { id: authorization.id } },
-          signal: controller.signal,
-        });
+        const result = await vaultFetchWithResponse<ConnectionAuthorization>(
+          getCompleteConnectionAuthorizationUrl(authorization.id),
+          {
+            method: "POST",
+            signal: controller.signal,
+          },
+        );
         if (controller.signal.aborted) return;
 
         if (result.response.status === 202) {
@@ -90,20 +90,16 @@ export function ConnectFlow({
             nextDelay = retryAfter * 1000;
           }
           setProblem(undefined);
-        } else if (result.response.status === 410) {
-          setProblem("Code expired. Start again.");
-          setAuthorization(undefined);
-          return;
         } else {
-          const completed = unwrap(result);
+          const completed = result.data;
           let startedSyncs: Sync[] | undefined;
           if (completed.status === "COMPLETED") {
             try {
-              const syncRes = await api.POST("/api/syncs", {
-                body: { connectionIds: [completed.connectionId] },
-                signal: controller.signal,
-              });
-              startedSyncs = unwrap(syncRes).items;
+              const syncRes = await createSync(
+                { connectionIds: [completed.connectionId] },
+                { signal: controller.signal },
+              );
+              startedSyncs = syncRes.items;
             } catch {
               // Sync start is best-effort; VaultShelf will still load the connection.
             }
@@ -115,6 +111,11 @@ export function ConnectFlow({
         }
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (err instanceof VaultError && err.status === 410) {
+          setProblem("Code expired. Start again.");
+          setAuthorization(undefined);
+          return;
+        }
         setProblem(err instanceof Error ? err.message : "Could not check authorization.");
       }
       timer = window.setTimeout(poll, Math.max(0, Math.min(nextDelay, deadline - Date.now())));
@@ -156,11 +157,16 @@ export function ConnectFlow({
       }
       onStart={(providerId) => {
         setProblem(undefined);
-        start.mutate(providerId);
+        start.mutate({
+          data: {
+            provider: providerId as Provider["id"],
+            connectionId: reconnectConnectionId ?? null,
+          },
+        });
       }}
       onCancel={() => {
         if (authorization) {
-          cancel.mutate(authorization.id);
+          cancel.mutate({ id: authorization.id });
         }
         setAuthorization(undefined);
       }}

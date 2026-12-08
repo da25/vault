@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { api, unwrap, VaultError } from "@/lib/client";
+import { VaultError } from "@/lib/http";
+import { getListConnectionsQueryKey, useCreatePlayback } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
 import { extractReleaseBadges, formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
-import { mediaEntriesQuery, queryKeys, type Media } from "../lib/queries";
+import { mediaEntriesQuery, type Media } from "../lib/queries";
 import type { ConnectedAccount } from "./VaultDock";
 import { ProviderLogo } from "./BrandLogos";
 import { CinemaArtwork } from "./CinemaArtwork";
@@ -81,28 +82,28 @@ export function TrailerStage({
   }, []);
 
   const entries = useQuery(mediaEntriesQuery(media.id, connectionIds));
-  const play = useMutation({
-    mutationFn: async (entryId: string) =>
-      unwrap(await api.POST("/api/playbacks", { body: { entryId } })),
-    onSuccess: (result, entryId) => {
-      void launchInPlayer(player, result.streamUrl)
-        .then((outcome) => {
-          if (outcome === "copied") {
-            setCopiedEntryId(entryId);
-            if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-            copiedTimer.current = window.setTimeout(() => {
-              setCopiedEntryId((prev) => (prev === entryId ? null : prev));
-            }, 1800);
-          }
-        })
-        .catch(() => {
-          // Ignore clipboard permission denials; user can retry or switch player.
-        });
-    },
-    onError: (err) => {
-      if (err instanceof VaultError && err.status === 409) {
-        void client.invalidateQueries({ queryKey: queryKeys.connections });
-      }
+  const play = useCreatePlayback({
+    mutation: {
+      onSuccess: (result, { data: { entryId } }) => {
+        void launchInPlayer(player, result.streamUrl)
+          .then((outcome) => {
+            if (outcome === "copied") {
+              setCopiedEntryId(entryId);
+              if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+              copiedTimer.current = window.setTimeout(() => {
+                setCopiedEntryId((prev) => (prev === entryId ? null : prev));
+              }, 1800);
+            }
+          })
+          .catch(() => {
+            // Ignore clipboard permission denials; user can retry or switch player.
+          });
+      },
+      onError: (err) => {
+        if (err instanceof VaultError && err.status === 409) {
+          void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
+        }
+      },
     },
   });
 
@@ -332,7 +333,7 @@ export function TrailerStage({
                   {list.map((entry, index) => {
                     const size = entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : null;
                     const badges = extractReleaseBadges(entry.name);
-                    const opening = play.isPending && play.variables === entry.id;
+                    const opening = play.isPending && play.variables?.data.entryId === entry.id;
                     const copied = copiedEntryId === entry.id;
                     const account = accounts.find((a) => a.id === entry.connectionId);
                     const accountLabel = account ? account.accountName : undefined;
@@ -347,7 +348,7 @@ export function TrailerStage({
                         disabled={play.isPending}
                         onClick={() => {
                           feedback(sound, "play");
-                          play.mutate(entry.id);
+                          play.mutate({ data: { entryId: entry.id } });
                         }}
                       >
                         {account && (

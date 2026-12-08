@@ -3,9 +3,14 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Select } from "@base-ui/react/select";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { Check, ChevronDown, Search, X } from "lucide-react";
+import {
+  getListMediaInfiniteQueryKey,
+  useListMediaInfinite,
+  useListProviders,
+} from "@/lib/api/vault";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";
@@ -19,9 +24,7 @@ import {
 import { feedback } from "./lib/feedback";
 import { usePlayerPreference } from "./lib/preferences";
 import {
-  mediaListQuery,
-  providersQuery,
-  queryKeys,
+  PAGE_SIZE,
   type AppUser,
   type Connection,
   type Media,
@@ -89,7 +92,12 @@ export function VaultShelf({
     [selectedConnectionIds, activeConnectionIdSet],
   );
 
-  const providers = useQuery(providersQuery(true));
+  const providers = useListProviders({
+    query: {
+      staleTime: 5 * 60_000,
+      select: (res) => res.items,
+    },
+  });
   const providersById = useMemo(
     () => new Map((providers.data ?? []).map((p) => [p.id, p])),
     [providers.data],
@@ -110,7 +118,24 @@ export function VaultShelf({
   const searchRef = useRef<HTMLInputElement>(null);
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
 
-  const mediaQuery = useInfiniteQuery(mediaListQuery(sort, deferredSearch, effectiveConnectionIds));
+  const mediaQuery = useListMediaInfinite(
+    {
+      type: "movie",
+      sort,
+      search: deferredSearch,
+      connectionId: effectiveConnectionIds.length > 0 ? effectiveConnectionIds : undefined,
+      limit: PAGE_SIZE,
+    },
+    {
+      query: {
+        initialPageParam: undefined,
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+        placeholderData: keepPreviousData,
+        staleTime: 60_000,
+        refetchOnWindowFocus: false,
+      },
+    },
+  );
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = mediaQuery;
 
   useEffect(() => {
@@ -139,7 +164,7 @@ export function VaultShelf({
 
   const handlePullUpdates = useCallback(() => {
     setOpenMediaId(null);
-    void client.invalidateQueries({ queryKey: queryKeys.media });
+    void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
     if (sort === "RECENT") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -359,14 +384,14 @@ export function VaultShelf({
                   if (e.key === "Escape") {
                     e.preventDefault();
                     feedback(sound, "close");
-                    setSearch("");
+                    void setSearch("");
                     setSearchOpen(false);
                     searchRef.current?.blur();
                   }
                 }}
                 onChange={(e) => {
                   setOpenMediaId(null);
-                  setSearch(e.target.value);
+                  void setSearch(e.target.value);
                 }}
                 placeholder="Search"
                 aria-label="Search media"
@@ -380,7 +405,7 @@ export function VaultShelf({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     feedback(sound, "close");
-                    setSearch("");
+                    void setSearch("");
                     searchRef.current?.focus();
                   }}
                 >
@@ -443,7 +468,7 @@ export function VaultShelf({
             className="sym-pill"
             onClick={() => {
               feedback(sound, "close");
-              setSearch("");
+              void setSearch("");
               setSearchOpen(false);
             }}
           >

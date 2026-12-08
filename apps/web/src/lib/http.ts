@@ -1,0 +1,142 @@
+export class VaultError extends Error {
+  readonly status: number;
+  readonly problemType?: string;
+  readonly activeSyncId?: string;
+  readonly requestId?: string;
+  readonly build?: string;
+
+  constructor(message: string, response: Response, problem?: Record<string, unknown>) {
+    super(message);
+    this.name = "VaultError";
+    this.status = response.status;
+    if (typeof problem?.type === "string") this.problemType = problem.type;
+    if (typeof problem?.activeSyncId === "string") this.activeSyncId = problem.activeSyncId;
+    const requestId = response.headers.get("X-Request-ID");
+    const build = response.headers.get("X-Vault-Build");
+    if (requestId && /^[0-9a-f]{16}$/.test(requestId)) this.requestId = requestId;
+    if (build && /^(dev|[0-9a-f]{7,64})$/.test(build)) this.build = build;
+  }
+}
+
+export type ErrorType<T = unknown> = T extends Error ? T : Error;
+
+type CsrfState = { headerName: string; token: string };
+
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+let csrfPromise: Promise<CsrfState> | null = null;
+
+function resetCsrfToken() {
+  csrfPromise = null;
+}
+
+async function getCsrfToken(): Promise<CsrfState> {
+  if (!csrfPromise) {
+    csrfPromise = fetch("/api/auth/csrf", { credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new VaultError(`Could not obtain CSRF token (${response.status})`, response);
+        }
+        const data = (await response.json()) as Partial<CsrfState>;
+        if (!data.headerName || !data.token) {
+          throw new VaultError("Backend returned an invalid CSRF token", response);
+        }
+        return { headerName: data.headerName, token: data.token };
+      })
+      .catch((error) => {
+        csrfPromise = null;
+        throw error;
+      });
+  }
+  return csrfPromise;
+}
+
+async function parseBody(response: Response): Promise<unknown> {
+  if (response.status === 204 || response.status === 205) return undefined;
+  const text = await response.text();
+  if (!text) return undefined;
+  if ((response.headers.get("content-type") ?? "").includes("json")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+  return text;
+}
+
+export function throwForFailedResponse(response: Response, body?: unknown): never {
+  const problem =
+    typeof body === "object" && body !== null ? (body as Record<string, unknown>) : undefined;
+  const message =
+    problem && typeof problem.detail === "string"
+      ? problem.detail
+      : problem && typeof problem.title === "string"
+        ? problem.title
+        : `Vault request failed (${response.status})`;
+  throw new VaultError(message, response, problem);
+}
+
+/**
+ * Orval custom fetch mutator: attaches same-origin session cookies, CSRF header on mutating
+ * requests, 1x automatic 403 CSRF-refresh retry, and translates non-2xx into VaultError.
+ */
+export async function vaultFetchWithResponse<T>(
+  url: string,
+  options: RequestInit = {},
+): Promise<{ data: T; response: Response }> {
+  const method = (options.method ?? "GET").toUpperCase();
+  const headers = new Headers(options.headers);
+  if (MUTATING.has(method)) {
+    const { headerName, token } = await getCsrfToken();
+    headers.set(headerName, token);
+  }
+
+  let response = await fetch(url, {
+    ...options,
+    method,
+    headers,
+    credentials: "same-origin",
+  });
+
+  if (MUTATING.has(method) && response.status === 403 && !headers.has("X-Vault-Csrf-Retry")) {
+    resetCsrfToken();
+    try {
+      const { headerName, token } = await getCsrfToken();
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set(headerName, token);
+      retryHeaders.set("X-Vault-Csrf-Retry", "1");
+      response = await fetch(url, {
+        ...options,
+        method,
+        headers: retryHeaders,
+        credentials: "same-origin",
+      });
+    } catch {
+      // Fall through to report the original 403 response.
+    }
+  }
+
+  const body = await parseBody(response);
+  if (!response.ok) {
+    throwForFailedResponse(response, body);
+  }
+  return { data: body as T, response };
+}
+
+export async function vaultFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const { data } = await vaultFetchWithResponse<T>(url, options);
+  return data;
+}
+
+export async function logout(): Promise<void> {
+  const { headerName, token } = await getCsrfToken();
+  const response = await fetch("/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { [headerName]: token },
+  });
+  resetCsrfToken();
+  if (!response.ok) {
+    throwForFailedResponse(response, await parseBody(response));
+  }
+}

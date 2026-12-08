@@ -713,7 +713,7 @@
   opacity: 0;
   transform: scale(0.95);
 }
-.vault-menu-sep { height: 1px; margin: 6px 4px; background: rgb(255 255 255 / 0.08); }
+.vault-menu-sep { height: 1px; border: 0; margin: 6px 4px; background: rgb(255 255 255 / 0.08); }
 .vault-menu-label {
   display: block;
   padding: 2px 8px 4px;

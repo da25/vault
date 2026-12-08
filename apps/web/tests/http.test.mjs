@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
-import { api, fetchMediaEntries, requireSuccess, unwrap, VaultError } from "../src/lib/client.ts";
+import { throwForFailedResponse, VaultError } from "../src/lib/http.ts";
+import { fetchMediaEntries } from "../src/lib/media-entries.ts";
 import { proxy } from "../src/proxy.ts";
 
 test("available copies follow every cursor in server order and forward the cancellation signal", async (t) => {
@@ -11,15 +12,16 @@ test("available copies follow every cursor in server order and forward the cance
   }));
   const cursors = [undefined, "second-page", "third-page"];
   let requests = 0;
-  t.mock.method(api, "GET", async (path, options) => {
-    assert.equal(path, "/api/media/{id}/entries");
-    assert.equal(options.params.path.id, "movie-id");
-    assert.equal(options.params.query.limit, 100);
-    assert.equal(options.params.query.cursor, cursors[requests]);
-    assert.equal(options.signal, signal);
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = new URL(String(input), "http://localhost");
+    assert.equal(url.pathname, "/api/media/movie-id/entries");
+    assert.equal(url.searchParams.get("limit"), "100");
+    assert.equal(url.searchParams.get("cursor") ?? undefined, cursors[requests]);
+    assert.equal(init?.signal, signal);
+    assert.equal(init?.credentials, "same-origin");
     const items = copies.slice(requests * 100, (requests + 1) * 100);
     requests += 1;
-    return { data: { items, nextCursor: cursors[requests] ?? null }, response: new Response() };
+    return Response.json({ items, nextCursor: cursors[requests] ?? null });
   });
 
   assert.deepEqual(await fetchMediaEntries("movie-id", signal), copies);
@@ -28,11 +30,11 @@ test("available copies follow every cursor in server order and forward the cance
 
 test("a failed later copy page rejects instead of returning a truncated success", async (t) => {
   let requests = 0;
-  t.mock.method(api, "GET", async () => {
+  t.mock.method(globalThis, "fetch", async () => {
     if (requests++ === 0) {
-      return { data: { items: [{ id: "first-copy" }], nextCursor: "more" }, response: new Response() };
+      return Response.json({ items: [{ id: "first-copy" }], nextCursor: "more" });
     }
-    return { error: { detail: "Try again" }, response: new Response(null, { status: 503 }) };
+    return Response.json({ detail: "Try again" }, { status: 503 });
   });
 
   await assert.rejects(fetchMediaEntries("movie-id"), (error) => error instanceof VaultError && error.status === 503);
@@ -45,7 +47,7 @@ test("API failures preserve validated support metadata", () => {
     headers: { "X-Request-ID": "0123456789abcdef", "X-Vault-Build": "1234567" },
   });
   assert.throws(
-    () => requireSuccess({ response, error: { type: "temporal_unavailable", title: "Service Unavailable", detail: "Try again", status: 503 } }),
+    () => throwForFailedResponse(response, { type: "temporal_unavailable", title: "Service Unavailable", detail: "Try again", status: 503 }),
     (error) => error instanceof VaultError && error.message === "Try again" &&
       error.status === 503 && error.requestId === "0123456789abcdef" && error.build === "1234567",
   );
@@ -57,7 +59,7 @@ test("malformed diagnostic metadata falls back to the HTTP status", () => {
     headers: { "X-Request-ID": "invalid request id", "X-Vault-Build": "not a revision" },
   });
   assert.throws(
-    () => unwrap({ response, error: "Bad gateway" }),
+    () => throwForFailedResponse(response, "Bad gateway"),
     (error) => error instanceof VaultError && error.message === "Vault request failed (502)" &&
       error.requestId === undefined && error.build === undefined,
   );
