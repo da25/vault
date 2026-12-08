@@ -1,14 +1,11 @@
 import { defineConfig } from "oxlint";
-import pluginQuery from "@tanstack/eslint-plugin-query";
 
 export default defineConfig({
   plugins: ["typescript", "react", "nextjs", "jsx-a11y", "import"],
-  jsPlugins: ["@tanstack/eslint-plugin-query"],
   options: {
     typeAware: true,
   },
   rules: {
-    ...pluginQuery.configs.recommended.rules,
     "jsx-a11y/prefer-tag-over-role": "off",
   },
   overrides: [
