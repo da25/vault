@@ -32,6 +32,7 @@ allprojects {
 }
 
 val catalog = libs
+val kotlinVersion = libs.versions.kotlin.asProvider().get()
 
 subprojects {
     if (childProjects.isNotEmpty()) {
@@ -53,6 +54,8 @@ subprojects {
             )
         }
     }
+
+    extra["kotlin.version"] = kotlinVersion
 
     extensions.configure<DependencyManagementExtension> {
         imports {
