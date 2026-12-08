@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Select } from "@base-ui/react/select";
 import { AnimatePresence, motion } from "motion/react";
@@ -20,6 +20,13 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import {
+  buildCommitUrl,
+  formatShortBuildSha,
+  getBackendBuildSha,
+  getFrontendBuildSha,
+  subscribeBackendBuildSha,
+} from "@/lib/http";
 import { isPlayerId, PLAYER_OPTIONS, type PlayerId } from "../lib/preferences";
 import { feedback, warmFeedback } from "../lib/feedback";
 import type { Provider } from "../lib/queries";
@@ -366,6 +373,38 @@ export function TopBarSyncControl({
   );
 }
 
+function BuildShaBadge({ label, sha }: { label: string; sha: string | null }) {
+  if (!sha) {
+    return (
+      <span>
+        {label} <span className="font-mono">—</span>
+      </span>
+    );
+  }
+  const shortSha = formatShortBuildSha(sha);
+  const href = buildCommitUrl(sha);
+  return (
+    <span>
+      {label}{" "}
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-mono underline-offset-2 transition-colors hover:text-white/80 hover:underline"
+          title={`${label} commit ${sha}`}
+        >
+          {shortSha}
+        </a>
+      ) : (
+        <span className="font-mono" title={`${label} build ${sha}`}>
+          {shortSha}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Right-side dock controls: Compact Sheet popover (Player dropdown + Sounds + expandable Accounts + Sign out). */
 export function DockRightControls({
   userName,
@@ -392,6 +431,12 @@ export function DockRightControls({
 }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [accountsExpanded, setAccountsExpanded] = useState(false);
+  const frontendBuildSha = getFrontendBuildSha();
+  const backendBuildSha = useSyncExternalStore(
+    subscribeBackendBuildSha,
+    getBackendBuildSha,
+    () => null,
+  );
   const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "IINA";
   const needsAttention = accounts.some((a) => a.status === "REAUTHORIZATION_REQUIRED");
 
@@ -613,6 +658,17 @@ export function DockRightControls({
                 <span>Sign out</span>
               </span>
             </button>
+
+            <hr className="vault-menu-sep" />
+
+            <div
+              className="flex items-center justify-between gap-2 px-2 py-1 text-[10.5px] text-white/35"
+              aria-label="Build versions"
+            >
+              <BuildShaBadge label="UI" sha={frontendBuildSha} />
+              <span aria-hidden="true">·</span>
+              <BuildShaBadge label="API" sha={backendBuildSha} />
+            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

@@ -1,17 +1,33 @@
 "use client";
 
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle, Check, Copy, X } from "lucide-react";
 
 export function ErrorToast({
   message,
+  diagnostics,
   onRetry,
   onDismiss,
 }: {
   message: string | null;
+  diagnostics?: string | null;
   onRetry?: () => void;
   onDismiss: () => void;
 }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyDiagnostics() {
+    if (!diagnostics || !message) return;
+    try {
+      await navigator.clipboard.writeText(`${message}\n${diagnostics}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable (e.g. insecure context).
+    }
+  }
+
   return (
     <AnimatePresence>
       {message && (
@@ -26,6 +42,21 @@ export function ErrorToast({
         >
           <AlertCircle size={14} className="vault-toast-icon" aria-hidden="true" />
           <span className="vault-toast-text">{message}</span>
+          {diagnostics && (
+            <button
+              type="button"
+              className="vault-toast-close"
+              aria-label="Copy error diagnostics"
+              title={`Copy diagnostics (${diagnostics})`}
+              onClick={() => void copyDiagnostics()}
+            >
+              {copied ? (
+                <Check size={12} aria-hidden="true" />
+              ) : (
+                <Copy size={12} aria-hidden="true" />
+              )}
+            </button>
+          )}
           {onRetry && (
             <button type="button" className="vault-toast-retry" onClick={onRetry}>
               Retry
