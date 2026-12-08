@@ -85,7 +85,7 @@ export function useSyncState({
     return [...ids];
   }, [baseSyncs, observedRunningIds]);
 
-  const trackedQueries = useQueries({
+  const { data: trackedData, error: trackedError } = useQueries({
     queries: trackedIds.map((id) =>
       getGetSyncQueryOptions(id, {
         query: {
@@ -95,13 +95,17 @@ export function useSyncState({
         },
       }),
     ),
+    combine: (results) => ({
+      data: results.map((q) => q.data),
+      error: results.find((q) => q.error instanceof Error)?.error,
+    }),
   });
 
   const effectiveSyncs = useMemo(() => {
     if (trackedIds.length === 0) return baseSyncs;
     const overrides = new Map<string, Sync>();
     trackedIds.forEach((id, index) => {
-      const fresh = trackedQueries[index]?.data;
+      const fresh = trackedData[index];
       if (fresh) overrides.set(id, fresh);
     });
     if (overrides.size === 0) return baseSyncs;
@@ -112,7 +116,7 @@ export function useSyncState({
       }
     }
     return merged;
-  }, [baseSyncs, trackedIds, trackedQueries]);
+  }, [baseSyncs, trackedIds, trackedData]);
 
   const runningSyncs = useMemo(() => effectiveSyncs.filter(isSyncRunning), [effectiveSyncs]);
   const runningByConnection = useMemo(
@@ -193,23 +197,26 @@ export function useSyncState({
     },
   });
 
+  const { mutate: triggerSync } = startMutation;
+  const { mutate: cancelSyncs } = cancelMutation;
+
   const startSync = useCallback(
     (connectionIds: string[]) => {
-      startMutation.mutate({ data: { connectionIds } });
+      triggerSync({ data: { connectionIds } });
     },
-    [startMutation],
+    [triggerSync],
   );
 
   const stopSync = useCallback(
     (connectionId?: string) => {
       if (connectionId) {
         const target = runningByConnection.get(connectionId);
-        if (target) cancelMutation.mutate([target.id]);
+        if (target) cancelSyncs([target.id]);
       } else if (runningSyncs.length > 0) {
-        cancelMutation.mutate(runningSyncs.map((s) => s.id));
+        cancelSyncs(runningSyncs.map((s) => s.id));
       }
     },
-    [runningByConnection, runningSyncs, cancelMutation],
+    [runningByConnection, runningSyncs, cancelSyncs],
   );
 
   const acknowledgeUpdates = useCallback(() => {
@@ -220,7 +227,6 @@ export function useSyncState({
   }, [newlyCompleted, onPullUpdates]);
 
   const phase: SyncPhase = busy ? "syncing" : hasNewUpdates ? "ready" : "idle";
-  const trackedError = trackedQueries.find((q) => q.error instanceof Error)?.error;
   const runError = isErrorTerminal(latest) ? "Sync stopped before finishing." : null;
   const error =
     (startMutation.error instanceof Error ? startMutation.error.message : null) ??
