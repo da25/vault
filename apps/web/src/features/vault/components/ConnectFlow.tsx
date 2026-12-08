@@ -8,10 +8,8 @@ import {
   useCancelConnectionAuthorization,
   useCreateConnectionAuthorization,
   useListProviders,
-  type ConnectionAuthorization,
-  type Provider,
-  type Sync,
-} from "@/lib/generated-api";
+} from "@/lib/api/vault";
+import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
 import { ConnectGate, type ProviderOption } from "./ConnectGate";
 
 function toProviderOption(provider: Provider): ProviderOption {

@@ -10,7 +10,7 @@ import {
   getListMediaInfiniteQueryKey,
   useListMediaInfinite,
   useListProviders,
-} from "@/lib/generated-api";
+} from "@/lib/api/vault";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorToast } from "./components/ErrorToast";
 import { MediaCard } from "./components/MediaCard";

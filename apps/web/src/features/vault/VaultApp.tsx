@@ -16,8 +16,8 @@ import {
   getListSyncsQueryKey,
   useDeleteConnection,
   useListConnections,
-  type CursorPageSync,
-} from "@/lib/generated-api";
+} from "@/lib/api/vault";
+import type { CursorPageSync } from "@/lib/api/vault.schemas";
 import { ConnectFlow } from "./components/ConnectFlow";
 import { SignInGate } from "./components/SignInGate";
 import { warmFeedback } from "./lib/feedback";

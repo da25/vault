@@ -1,6 +1,7 @@
 package vault.medialibrary.realdebrid
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping
 import io.swagger.v3.oas.annotations.media.Schema
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -35,6 +36,10 @@ data class DeviceCodeFlow(
 @Schema(
     oneOf = [ConnectionAuthorization.Pending::class, ConnectionAuthorization.Completed::class],
     discriminatorProperty = "status",
+    discriminatorMapping = [
+        DiscriminatorMapping(value = "PENDING", schema = ConnectionAuthorization.Pending::class),
+        DiscriminatorMapping(value = "COMPLETED", schema = ConnectionAuthorization.Completed::class),
+    ],
 )
 sealed interface ConnectionAuthorization {
     val id: UUID
@@ -48,6 +53,7 @@ sealed interface ConnectionAuthorization {
         override val expiresAt: Instant,
         val flow: DeviceCodeFlow,
     ) : ConnectionAuthorization {
+        @get:Schema(allowableValues = ["PENDING"])
         override val status: ConnectionAuthorizationStatus = ConnectionAuthorizationStatus.PENDING
     }
 
@@ -57,6 +63,7 @@ sealed interface ConnectionAuthorization {
         override val expiresAt: Instant,
         val connectionId: UUID,
     ) : ConnectionAuthorization {
+        @get:Schema(allowableValues = ["COMPLETED"])
         override val status: ConnectionAuthorizationStatus = ConnectionAuthorizationStatus.COMPLETED
     }
 }

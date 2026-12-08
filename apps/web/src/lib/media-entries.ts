@@ -1,8 +1,5 @@
-import {
-  listMediaEntries,
-  type ListMediaEntriesParams,
-  type MediaEntry,
-} from "./generated-api.ts";
+import { listMediaEntries } from "./api/vault.ts";
+import type { ListMediaEntriesParams, MediaEntry } from "./api/vault.schemas.ts";
 
 export async function fetchMediaEntries(
   mediaId: string,

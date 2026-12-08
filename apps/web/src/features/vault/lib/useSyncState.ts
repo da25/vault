@@ -10,8 +10,8 @@ import {
   getListSyncsQueryKey,
   useCreateSync,
   useListSyncs,
-  type CursorPageSync,
-} from "@/lib/generated-api";
+} from "@/lib/api/vault";
+import type { CursorPageSync } from "@/lib/api/vault.schemas";
 import type { SyncPhase } from "../components/VaultDock";
 import { isSyncRunning, LATEST_SYNCS_PARAMS, type Sync } from "./queries";
 

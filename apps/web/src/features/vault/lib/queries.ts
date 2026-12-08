@@ -5,14 +5,16 @@ import {
   getCurrentUser,
   getGetCurrentUserQueryKey,
   getListMediaEntriesQueryKey,
-  type AppUser,
-  type Connection,
-  type ConnectionAuthorization,
-  type Media,
-  type MediaEntry,
-  type Provider,
-  type Sync,
-} from "@/lib/generated-api";
+} from "@/lib/api/vault";
+import type {
+  AppUser,
+  Connection,
+  ConnectionAuthorization,
+  Media,
+  MediaEntry,
+  Provider,
+  Sync,
+} from "@/lib/api/vault.schemas";
 
 export type { AppUser, Connection, ConnectionAuthorization, Media, MediaEntry, Provider, Sync };
 export type MediaSort = "RECENT" | "TITLE";

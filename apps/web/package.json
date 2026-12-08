@@ -8,8 +8,8 @@
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint --max-warnings=0",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "generate:api": "orval",
-    "check:api-drift": "node scripts/check-api-drift.mjs",
+    "generate:api": "orval --fail-on-warnings",
+    "check:api-drift": "orval --outdated --fail-on-warnings",
     "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
@@ -38,6 +38,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "orval": "^8.52.0",
+    "oxfmt": "^0.82.0",
     "tailwindcss": "^4",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },

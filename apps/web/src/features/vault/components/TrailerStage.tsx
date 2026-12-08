@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { VaultError } from "@/lib/http";
-import { getListConnectionsQueryKey, useCreatePlayback } from "@/lib/generated-api";
+import { getListConnectionsQueryKey, useCreatePlayback } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
 import { extractReleaseBadges, formatBytes, launchInPlayer, type PlayerId } from "../lib/preferences";
 import { mediaEntriesQuery, type Media } from "../lib/queries";
