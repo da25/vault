@@ -19,12 +19,9 @@ class IdentificationConfigurationException(
 ) : IllegalStateException(message)
 
 /** Renders actionable startup failure diagnostics instead of a raw Spring bean creation stack trace. */
-class IdentificationConfigurationFailureAnalyzer :
-    AbstractFailureAnalyzer<IdentificationConfigurationException>() {
-    override fun analyze(
-        rootFailure: Throwable,
-        cause: IdentificationConfigurationException,
-    ): FailureAnalysis = FailureAnalysis(cause.message ?: "Invalid identification AI configuration", cause.action, cause)
+class IdentificationConfigurationFailureAnalyzer : AbstractFailureAnalyzer<IdentificationConfigurationException>() {
+    override fun analyze(rootFailure: Throwable, cause: IdentificationConfigurationException): FailureAnalysis =
+        FailureAnalysis(cause.message ?: "Invalid identification AI configuration", cause.action, cause)
 }
 
 /** Validate the selected provider against Temporal's deadlines and Spring AI model constraints at startup. */
@@ -67,9 +64,13 @@ class IdentificationConfigurationValidator(
                 action = "Set OPENAI_API_KEY or switch APP_AI_PROVIDER=google-genai.",
             )
         }
-        if (connection.timeout.isNegative || connection.timeout.isZero || connection.timeout >= policy.heartbeatTimeout) {
+        if (connection.timeout.isNegative || connection.timeout.isZero ||
+            connection.timeout >= policy.heartbeatTimeout
+        ) {
             throw IdentificationConfigurationException(
-                message = "OpenAI timeout (${connection.timeout}) must be positive and below the identification heartbeat-timeout (${policy.heartbeatTimeout})",
+                message =
+                "OpenAI timeout (${connection.timeout}) must be positive and below the " +
+                    "identification heartbeat-timeout (${policy.heartbeatTimeout})",
                 action = "Lower OPENAI_TIMEOUT below IDENTIFICATION_HEARTBEAT_TIMEOUT.",
             )
         }
@@ -84,7 +85,9 @@ class IdentificationConfigurationValidator(
     private fun validateGoogleGenAi() {
         if (gemini.requestTimeout >= policy.heartbeatTimeout) {
             throw IdentificationConfigurationException(
-                message = "Gemini request-timeout (${gemini.requestTimeout}) must be below the identification heartbeat-timeout (${policy.heartbeatTimeout})",
+                message =
+                "Gemini request-timeout (${gemini.requestTimeout}) must be below the " +
+                    "identification heartbeat-timeout (${policy.heartbeatTimeout})",
                 action = "Lower GEMINI_REQUEST_TIMEOUT below IDENTIFICATION_HEARTBEAT_TIMEOUT.",
             )
         }
@@ -112,14 +115,20 @@ class IdentificationConfigurationValidator(
         val model = options.model.trim()
         if (model.isBlank()) {
             throw IdentificationConfigurationException(
-                message = "spring.ai.google.genai.chat.model must be configured when spring.ai.model.chat=google-genai",
+                message =
+                "spring.ai.google.genai.chat.model must be configured when " +
+                    "spring.ai.model.chat=google-genai",
                 action = "Set IDENTIFICATION_MODEL (e.g. gemini-3.8-flash).",
             )
         }
         if (options.thinkingLevel != null && !supportsThinkingLevel(model)) {
             throw IdentificationConfigurationException(
-                message = "Model '$model' does not support spring.ai.google.genai.chat.thinking-level=${options.thinkingLevel}",
-                action = "Use a Gemini 3.x model (e.g. IDENTIFICATION_MODEL=gemini-3.8-flash) or unset GEMINI_THINKING_LEVEL (Gemini 2.5 uses thinking-budget instead).",
+                message =
+                "Model '$model' does not support " +
+                    "spring.ai.google.genai.chat.thinking-level=${options.thinkingLevel}",
+                action =
+                "Use a Gemini 3.x model (e.g. IDENTIFICATION_MODEL=gemini-3.8-flash) or " +
+                    "unset GEMINI_THINKING_LEVEL (Gemini 2.5 uses thinking-budget instead).",
             )
         }
     }

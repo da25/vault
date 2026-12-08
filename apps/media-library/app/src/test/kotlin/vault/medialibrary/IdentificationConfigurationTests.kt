@@ -41,7 +41,7 @@ internal class IdentificationConfigurationTests {
             ).run { context ->
                 assertThat(context).hasFailed()
                 assertThat(context.startupFailure).hasRootCauseMessage(
-                    "Gemini request-timeout must be below the identification heartbeat-timeout",
+                    "Gemini request-timeout (PT2M) must be below the identification heartbeat-timeout (PT2M)",
                 )
             }
     }
@@ -55,13 +55,15 @@ internal class IdentificationConfigurationTests {
         openai.run { assertThat(it).hasNotFailed() }
         openai.withPropertyValues("spring.ai.openai.api-key=").run {
             assertThat(it).hasFailed()
-            assertThat(it.startupFailure).hasRootCauseMessage("spring.ai.openai.api-key must be configured")
+            assertThat(it.startupFailure).hasRootCauseMessage(
+                "spring.ai.openai.api-key must be configured when spring.ai.model.chat=openai",
+            )
         }
         for (property in listOf("spring.ai.openai.timeout=2m", "spring.ai.openai.responses.timeout=2m")) {
             openai.withPropertyValues(property).run {
                 assertThat(it).hasFailed()
                 assertThat(it.startupFailure).hasRootCauseMessage(
-                    "OpenAI timeout must be positive and below the identification heartbeat-timeout",
+                    "OpenAI timeout (PT2M) must be positive and below the identification heartbeat-timeout (PT2M)",
                 )
             }
         }

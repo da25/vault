@@ -27,7 +27,9 @@ internal object IdentificationPreFilter {
 
     fun refusalReason(filename: String): String? {
         val trimmed = filename.trim()
-        if (trimmed.isEmpty()) return null
+        if (trimmed.isEmpty()) {
+            return null
+        }
         if (javCode.matches(trimmed)) {
             return "Release name matches non-catalog adult release code pattern"
         }
