@@ -101,7 +101,13 @@ internal class SyncService(
                     }
                 }.build()
         val response = client.workflowServiceStubs.blockingStub().listWorkflowExecutions(request)
-        val items = response.executionsList.map { info -> toSync(info, fetchResultFallback = false) }
+        val visibilityItems = response.executionsList.map { info -> toSync(info, fetchResultFallback = false) }
+        val items =
+            if (cursor.isNullOrBlank()) {
+                mergeLatestConsistent(userId, targetConnectionIds, status, visibilityItems, limit)
+            } else {
+                visibilityItems
+            }
         val nextCursor =
             if (!response.nextPageToken.isEmpty) {
                 Base64.getUrlEncoder().withoutPadding().encodeToString(response.nextPageToken.toByteArray())
@@ -109,6 +115,47 @@ internal class SyncService(
                 null
             }
         return CursorPage(items = items, nextCursor = nextCursor)
+    }
+
+    /**
+     * Temporal's Visibility index (`ListWorkflowExecutions`) is eventually consistent and can lag
+     * behind a newly started workflow by 0.5–2s. On page 1, merge strongly consistent `describe()`
+     * snapshots for each target connection's latest execution so callers immediately observe new runs.
+     */
+    private fun mergeLatestConsistent(
+        userId: UUID,
+        connectionIds: List<UUID>,
+        statusFilter: SyncState?,
+        visibilityItems: List<Sync>,
+        limit: Int,
+    ): List<Sync> {
+        val byId = LinkedHashMap<UUID, Sync>(visibilityItems.size + connectionIds.size)
+        for (connectionId in connectionIds) {
+            val latest = describeLatest(userId, connectionId) ?: continue
+            if (statusFilter == null || latest.status == statusFilter) {
+                byId[latest.id] = latest
+            }
+        }
+        for (item in visibilityItems) {
+            byId.putIfAbsent(item.id, item)
+        }
+        return byId.values
+            .sortedByDescending { it.startedAt }
+            .take(limit)
+    }
+
+    private fun describeLatest(userId: UUID, connectionId: UUID): Sync? {
+        val target = workflowTarget(connectionSyncWorkflowId(userId, connectionId), null)
+        return try {
+            val info =
+                client
+                    .newUntypedWorkflowStub(target)
+                    .describe()
+                    .rawDescription.workflowExecutionInfo
+            toSync(info, fetchResultFallback = false)
+        } catch (_: WorkflowNotFoundException) {
+            null
+        }
     }
 
     fun get(userId: UUID, id: UUID): Sync {

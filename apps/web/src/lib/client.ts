@@ -39,8 +39,21 @@ const csrfMiddleware: Middleware = {
     return request;
   },
   async onResponse({ request, response }) {
-    if (MUTATING.has(request.method.toUpperCase()) && response.status === 403) {
+    if (
+      MUTATING.has(request.method.toUpperCase()) &&
+      response.status === 403 &&
+      !request.headers.has("X-Vault-Csrf-Retry")
+    ) {
       resetCsrfToken();
+      try {
+        const { headerName, token } = await getCsrfToken();
+        const retryRequest = request.clone();
+        retryRequest.headers.set(headerName, token);
+        retryRequest.headers.set("X-Vault-Csrf-Retry", "1");
+        return await fetch(retryRequest);
+      } catch {
+        return response;
+      }
     }
     return response;
   },

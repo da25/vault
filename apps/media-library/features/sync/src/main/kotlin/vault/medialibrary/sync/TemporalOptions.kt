@@ -122,8 +122,8 @@ internal fun scheduledWorkflowOptions(workflowId: String, taskQueue: String): Wo
     .setTaskQueue(taskQueue)
     .build()
 
-internal fun workflowTarget(workflowId: String, runId: String): WorkflowTargetOptions = WorkflowTargetOptions
+internal fun workflowTarget(workflowId: String, runId: String? = null): WorkflowTargetOptions = WorkflowTargetOptions
     .newBuilder()
     .setWorkflowId(workflowId)
-    .setRunId(runId)
+    .apply { if (runId != null) setRunId(runId) }
     .build()
