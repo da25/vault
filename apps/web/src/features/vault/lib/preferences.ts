@@ -11,9 +11,9 @@ export type PlayerId =
   | "copy";
 
 export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: string }[] = [
+  { id: "vlc", label: "VLC" },
   { id: "iina", label: "IINA" },
   { id: "infuse", label: "Infuse" },
-  { id: "vlc", label: "VLC" },
   { id: "senplayer", label: "SenPlayer" },
   { id: "vidhub", label: "VidHub" },
   { id: "outplayer", label: "Outplayer" },
@@ -21,7 +21,7 @@ export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: s
   { id: "copy", label: "Copy URL" },
 ];
 
-const DEFAULT_PLAYER_ID: PlayerId = "iina";
+const DEFAULT_PLAYER_ID: PlayerId = "vlc";
 const PLAYER_STORAGE_KEY = "vault.player";
 const SOUND_STORAGE_KEY = "vault.sound";
 const HTTP_SCHEME_PATTERN = /^https?:\/\//;
@@ -76,13 +76,13 @@ export function buildPlayerUri(player: PlayerId, streamPath: string): string {
       return `outplayer://${absolute.replace(HTTP_SCHEME_PATTERN, "")}`;
     case "potplayer":
       return `potplayer://${absolute}`;
-    case "vlc":
-      return `vlc://${absolute}`;
+    case "iina":
+      return `iina://weblink?url=${encodeURIComponent(absolute)}`;
     case "copy":
       return absolute;
-    case "iina":
+    case "vlc":
     default:
-      return `iina://weblink?url=${encodeURIComponent(absolute)}`;
+      return `vlc://${absolute}`;
   }
 }
 
