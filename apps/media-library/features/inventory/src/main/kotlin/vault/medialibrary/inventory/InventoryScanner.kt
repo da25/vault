@@ -7,6 +7,7 @@ import vault.medialibrary.connection.InventorySource
 import java.time.Instant
 
 private val logger = KotlinLogging.logger {}
+private const val DOWNLOADED_STATUS = "downloaded"
 
 private sealed interface ScanStep {
     data class Continue(val next: ScanProgress) : ScanStep
@@ -82,7 +83,22 @@ class InventoryScanner(
                     is ScanStep.Continue -> step.next.observed
                     is ScanStep.Complete -> step.observed
                 }
-            inventory.savePage(attempt, response.entries)
+            val (downloaded, skipped) = response.entries.partition { it.status == DOWNLOADED_STATUS }
+            if (skipped.isNotEmpty()) {
+                logger.atInfo {
+                    message = "Skipped non-downloaded inventory entries"
+                    payload =
+                        mapOf(
+                            "connectionId" to request.connectionId,
+                            "epoch" to scope.epoch,
+                            "attempt" to number,
+                            "page" to progress.page,
+                            "skippedCount" to skipped.size,
+                            "statuses" to skipped.groupingBy { it.status }.eachCount(),
+                        )
+                }
+            }
+            inventory.savePage(attempt, downloaded)
             logger.atInfo {
                 message = "Inventory scan page stored"
                 payload =
