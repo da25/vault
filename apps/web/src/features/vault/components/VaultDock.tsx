@@ -443,7 +443,7 @@ export function DockRightControls({
     getBackendBuildSha,
     () => null,
   );
-  const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "IINA";
+  const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "VLC";
   const needsAttention = accounts.some((a) => a.status === REAUTH_REQUIRED_STATUS);
 
   return (
