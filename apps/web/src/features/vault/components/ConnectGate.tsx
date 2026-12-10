@@ -51,6 +51,7 @@ export function ConnectGate({
 }) {
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | null>(null);
+  const userCode = device?.userCode;
 
   useEffect(() => {
     return () => {
@@ -58,12 +59,37 @@ export function ConnectGate({
     };
   }, []);
 
+  useEffect(() => {
+    if (!userCode || !navigator.clipboard?.writeText) return;
+    let cancelled = false;
+    void navigator.clipboard
+      .writeText(userCode)
+      .then(() => {
+        if (cancelled) return;
+        setCopied(true);
+        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+      })
+      .catch(() => {
+        // Browser may deny clipboard writes after an async round-trip; manual copy/Authorize remains available.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userCode]);
+
   const copyCode = () => {
-    if (!device) return;
-    void navigator.clipboard?.writeText(device.userCode);
-    setCopied(true);
-    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+    if (!userCode || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard
+      .writeText(userCode)
+      .then(() => {
+        setCopied(true);
+        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+      })
+      .catch(() => {
+        // Clipboard unavailable.
+      });
   };
 
   const handleBack = () => {
