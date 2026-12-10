@@ -247,7 +247,6 @@ export function TopBarSyncControl({
         <Popover.Portal>
           <Popover.Positioner align="end" sideOffset={6} className="vault-menu-positioner">
             <Popover.Popup className="vault-sheet-popup">
-              <span className="vault-menu-label">Sync connections</span>
               {accounts.map((acc) => {
                 const stale = acc.status === REAUTH_REQUIRED_STATUS;
                 const running = runningConnectionIds.includes(acc.id);
@@ -331,7 +330,9 @@ export function TopBarSyncControl({
                 }}
               >
                 <RefreshCw size={12} aria-hidden="true" />
-                <span>Sync {effectivePicked.length}</span>
+                <span>
+                  {effectivePicked.length > 0 ? `Sync ${effectivePicked.length}` : "Sync"}
+                </span>
               </button>
             </Popover.Popup>
           </Popover.Positioner>

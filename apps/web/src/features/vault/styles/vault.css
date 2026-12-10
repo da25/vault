@@ -578,13 +578,20 @@
     box-shadow 140ms ease-out;
 }
 
-.sym-play-primary:hover {
+.sym-play-primary:hover:not(:disabled) {
   background: #ebebef;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
 }
 
-.sym-play-primary:active {
+.sym-play-primary:active:not(:disabled) {
   scale: 0.96;
+}
+
+.sym-play-primary:disabled {
+  background: rgb(255 255 255 / 0.1);
+  color: rgb(255 255 255 / 0.35);
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .sym-pill {
