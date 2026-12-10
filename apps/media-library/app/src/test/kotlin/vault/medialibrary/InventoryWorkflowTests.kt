@@ -106,7 +106,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    fun `non-downloaded page fails without retrying the scan and closes write permission`() {
+    fun `non-downloaded entries are skipped without failing the scan`() {
         Browser().login()
         provider.downloadingTorrent = true
         testEnvironment().use { environment ->
@@ -114,9 +114,24 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             worker.registerWorkflowImplementationTypes(ConnectionScanWorkflowImpl::class.java)
             worker.registerActivitiesImplementations(activities)
             environment.start()
+            stub(environment).scan(scope())
+            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(2)
+            assertThat(open()).isFalse()
+        }
+    }
+
+    @Test
+    fun `non-retryable scan failure fails without retrying and closes write permission`() {
+        Browser().login()
+        provider.torrentStatus = 400
+        testEnvironment().use { environment ->
+            val worker = environment.newWorker("inventory-test")
+            worker.registerWorkflowImplementationTypes(ConnectionScanWorkflowImpl::class.java)
+            worker.registerActivitiesImplementations(activities)
+            environment.start()
             assertFailsWith<WorkflowFailedException> { stub(environment).scan(scope()) }
-            assertThat(provider.torrentCalls.get()).isEqualTo(2)
-            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(1)
+            assertThat(provider.torrentCalls.get()).isEqualTo(1)
+            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(0)
             assertThat(open()).isFalse()
         }
     }
