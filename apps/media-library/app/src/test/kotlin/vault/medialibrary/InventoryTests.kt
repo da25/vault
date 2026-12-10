@@ -91,16 +91,28 @@ internal class InventoryTests : ApplicationIntegrationTest() {
     }
 
     @Test
+    fun `scan skips non-downloaded entries without failing the sync`() {
+        Browser().login()
+        val current = scope()
+        provider.downloadingTorrent = true
+        scan(current, 1)
+        assertThat(rows().map { it["source_id"] }).isEqualTo(listOf("42-torrent-1", "42-torrent-3"))
+    }
+
+    @Test
     fun `failed later page retains inventory and a fresh attempt fences the old marker`() {
         Browser().login()
         val current = scope()
         val old = begin(current)
         inventory.savePage(old, listOf(source("old")))
-        provider.downloadingTorrent = true
-        assertFailsWith<InventoryNotDownloaded> { scan(current, 2) }
+        assertFailsWith<InventoryNotDownloaded> {
+            inventory.savePage(old, listOf(source("unfinished").copy(status = "error")))
+        }
+        provider.repeatedTorrent = true
+        assertFailsWith<RuntimeException> { scan(current, 2) }
         assertThat(rows().any { it["source_id"] == "old" }).isTrue()
         assertFailsWith<StaleInventoryScan> { inventory.finish(old) }
-        provider.downloadingTorrent = false
+        provider.repeatedTorrent = false
         scan(current, 3)
         assertThat(rows().map { it["source_id"] }).isEqualTo(listOf("42-torrent-1", "42-torrent-2", "42-torrent-3"))
         assertThat(inventory.begin(current, 4, Instant.now().plusSeconds(30))).isNull()
