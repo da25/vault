@@ -176,6 +176,12 @@ export function TopBarSyncControl({
   const useMultiSelect = !isReady && accounts.length > 0;
 
   const effectivePicked = pickedIds.filter((id) => activeAccounts.some((a) => a.id === id));
+  const syncButtonLabel =
+    effectivePicked.length === 0
+      ? "Sync"
+      : effectivePicked.length === activeAccounts.length
+        ? "Sync all"
+        : `Sync ${effectivePicked.length}/${activeAccounts.length}`;
 
   const buttonContent = (
     <AnimatePresence mode="wait" initial={false}>
@@ -247,6 +253,20 @@ export function TopBarSyncControl({
         <Popover.Portal>
           <Popover.Positioner align="end" sideOffset={6} className="vault-menu-positioner">
             <Popover.Popup className="vault-sheet-popup">
+              <button
+                type="button"
+                className="sym-play-primary w-full justify-center"
+                disabled={effectivePicked.length === 0}
+                onClick={() => {
+                  feedback(sound, "open");
+                  setPopoverOpen(false);
+                  onSyncTrigger(effectivePicked);
+                }}
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                <span>{syncButtonLabel}</span>
+              </button>
+              <hr className="vault-menu-sep" />
               {accounts.map((acc) => {
                 const stale = acc.status === REAUTH_REQUIRED_STATUS;
                 const running = runningConnectionIds.includes(acc.id);
@@ -318,22 +338,6 @@ export function TopBarSyncControl({
                   </div>
                 );
               })}
-              <hr className="vault-menu-sep" />
-              <button
-                type="button"
-                className="sym-play-primary w-full justify-center"
-                disabled={effectivePicked.length === 0}
-                onClick={() => {
-                  feedback(sound, "open");
-                  setPopoverOpen(false);
-                  onSyncTrigger(effectivePicked);
-                }}
-              >
-                <RefreshCw size={12} aria-hidden="true" />
-                <span>
-                  {effectivePicked.length > 0 ? `Sync ${effectivePicked.length}` : "Sync"}
-                </span>
-              </button>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>
