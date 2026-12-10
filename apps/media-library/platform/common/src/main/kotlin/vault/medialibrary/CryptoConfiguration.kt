@@ -23,7 +23,7 @@ class CryptoConfiguration {
 
         fun parseKeysetAead(keysetJson: String): Aead = try {
             TinkJsonProtoKeysetFormat
-                .parseKeyset(keysetJson.trim(), InsecureSecretKeyAccess.get())
+                .parseKeyset(keysetJson.trim(), RegistryConfiguration.get(), InsecureSecretKeyAccess.get())
                 .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
         } catch (_: GeneralSecurityException) {
             throw IllegalArgumentException(INVALID_KEYSET_MESSAGE)

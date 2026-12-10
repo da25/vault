@@ -2,6 +2,7 @@ package vault.medialibrary
 
 import com.google.crypto.tink.InsecureSecretKeyAccess
 import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.TinkJsonProtoKeysetFormat
 import com.google.crypto.tink.aead.PredefinedAeadParameters
 import org.assertj.core.api.Assertions.assertThat
@@ -31,8 +32,14 @@ internal class CryptoTests {
 
     @Test
     fun `Tink keyset rotation decrypts prior ciphertexts and enforces associated data binding`() {
-        val initialHandle = KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM)
-        val initialJson = TinkJsonProtoKeysetFormat.serializeKeyset(initialHandle, InsecureSecretKeyAccess.get())
+        val initialHandle =
+            KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM, RegistryConfiguration.get())
+        val initialJson =
+            TinkJsonProtoKeysetFormat.serializeKeyset(
+                initialHandle,
+                RegistryConfiguration.get(),
+                InsecureSecretKeyAccess.get(),
+            )
         val initialCodec = CredentialCodec(CryptoConfiguration.parseKeysetAead(initialJson), json)
 
         val payload = mapOf("token" to "synthetic-secret")
@@ -47,7 +54,12 @@ internal class CryptoTests {
                         .withRandomId()
                         .makePrimary(),
                 ).build()
-        val rotatedJson = TinkJsonProtoKeysetFormat.serializeKeyset(rotatedHandle, InsecureSecretKeyAccess.get())
+        val rotatedJson =
+            TinkJsonProtoKeysetFormat.serializeKeyset(
+                rotatedHandle,
+                RegistryConfiguration.get(),
+                InsecureSecretKeyAccess.get(),
+            )
         val rotatedCodec = CredentialCodec(CryptoConfiguration.parseKeysetAead(rotatedJson), json)
 
         assertThat(rotatedCodec.decode(oldCiphertext, Map::class.java, "PLAYLIST".toByteArray())).isEqualTo(payload)
