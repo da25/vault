@@ -8,8 +8,7 @@
     "/3/search/movie": {
       "get": {
         "operationId": "search-movie",
-        "summary": "Movie",
-        "description": "Search for movies by their original, translated and alternative titles.",
+        "description": "Search movies by original, translated, or alternative title.",
         "parameters": [
           {
             "name": "query",
@@ -20,42 +19,11 @@
             }
           },
           {
-            "name": "include_adult",
-            "in": "query",
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "en-US"
-            }
-          },
-          {
-            "name": "primary_release_year",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "region",
-            "in": "query",
-            "schema": {
-              "type": "string"
+              "format": "int32"
             }
           },
           {
@@ -68,7 +36,7 @@
         ],
         "responses": {
           "200": {
-            "description": "TMDB search response"
+            "description": "OK"
           }
         }
       }
@@ -76,8 +44,7 @@
     "/3/search/tv": {
       "get": {
         "operationId": "search-tv",
-        "summary": "TV",
-        "description": "Search for TV shows by their original, translated and also known as names.",
+        "description": "Search TV shows to distinguish unsupported TV series.",
         "parameters": [
           {
             "name": "query",
@@ -88,43 +55,8 @@
             }
           },
           {
-            "name": "first_air_date_year",
-            "in": "query",
-            "description": "Search only the first air date. Valid values are: 1000..9999",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "include_adult",
-            "in": "query",
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "en-US"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "year",
-            "in": "query",
-            "description": "Search the first air date and all episode air dates. Valid values are: 1000..9999",
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -133,7 +65,7 @@
         ],
         "responses": {
           "200": {
-            "description": "TMDB search response"
+            "description": "OK"
           }
         }
       }
@@ -141,8 +73,7 @@
     "/3/search/multi": {
       "get": {
         "operationId": "search-multi",
-        "summary": "Multi",
-        "description": "Use multi search when you want to search for movies, TV shows and people in a single request.",
+        "description": "Search movies, TV shows, and people together.",
         "parameters": [
           {
             "name": "query",
@@ -153,34 +84,17 @@
             }
           },
           {
-            "name": "include_adult",
-            "in": "query",
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "en-US"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "default": 1
+              "format": "int32"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "TMDB search response"
+            "description": "OK"
           }
         }
       }
@@ -188,7 +102,7 @@
     "/3/movie/{movie_id}": {
       "get": {
         "operationId": "movie-details",
-        "description": "Inspect a searched movie: runtime, overview, credits, original/alternative titles and festival/regional release dates. Inspect details before identifying a movie.",
+        "description": "Inspect a searched movie's runtime, overview, directors, cast, alt titles, and release years before identifying.",
         "parameters": [
           {
             "name": "movie_id",
@@ -199,27 +113,11 @@
               "format": "int32",
               "minimum": 1
             }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "en-US"
-            }
-          },
-          {
-            "name": "append_to_response",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "release_dates,alternative_titles,credits"
-            }
           }
         ],
         "responses": {
           "200": {
-            "description": "TMDB movie details"
+            "description": "OK"
           }
         }
       }

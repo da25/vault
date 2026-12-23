@@ -2,6 +2,7 @@ package vault.medialibrary.identification
 
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import kotlin.math.roundToInt
 
 private const val MAX_SEARCH_RESULTS = 10
 private const val MAX_SEARCH_OVERVIEW_CHARS = 180
@@ -20,11 +21,13 @@ private val WRITER_JOBS = setOf("Writer", "Screenplay")
 internal object TmdbResponseProjector {
     fun projectSearch(mapper: JsonMapper, raw: JsonNode): JsonNode {
         val out = linkedMapOf<String, Any?>()
-        if (raw.path("page").isIntegralNumber) {
-            out["page"] = raw.path("page").asInt()
-        }
-        if (raw.path("total_pages").isIntegralNumber) {
-            out["total_pages"] = raw.path("total_pages").asInt()
+        val page = raw.path("page").takeIf { it.isIntegralNumber }?.asInt()
+        val totalPages = raw.path("total_pages").takeIf { it.isIntegralNumber }?.asInt()
+        if (totalPages != null && totalPages > 1) {
+            if (page != null) {
+                out["page"] = page
+            }
+            out["total_pages"] = totalPages
         }
         if (raw.path("total_results").isIntegralNumber) {
             out["total_results"] = raw.path("total_results").asInt()
@@ -170,7 +173,7 @@ internal object TmdbResponseProjector {
         putIfNonBlank(projected, "release_date", item.path("release_date"))
         putIfNonBlank(projected, "first_air_date", item.path("first_air_date"))
         if (item.path("popularity").isNumber) {
-            projected["popularity"] = item.path("popularity").asDouble()
+            projected["popularity"] = (item.path("popularity").asDouble() * 10.0).roundToInt() / 10.0
         }
         item.path("overview").optionalText()?.let { overview ->
             projected["overview"] = truncate(overview, MAX_SEARCH_OVERVIEW_CHARS)
