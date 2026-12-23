@@ -191,18 +191,19 @@ class IdentificationTools internal constructor(
                         require(candidates.contains(MEDIA_TYPE_MOVIE to id)) {
                             "Inspect a movie returned by a search in this attempt"
                         }
-                        catalog.movieDetails(id, args).also {
-                            inspected.add(id)
-                        }
+                        val raw = catalog.movieDetails(id, args)
+                        inspected.add(id)
+                        TmdbResponseProjector.projectMovieDetails(mapper, raw)
                     } else {
-                        val result =
+                        val raw =
                             when (spec.name) {
                                 TOOL_SEARCH_MOVIE -> catalog.searchMovies(args)
                                 TOOL_SEARCH_TV -> catalog.searchTv(args)
                                 TOOL_SEARCH_MULTI -> catalog.searchMulti(args)
                                 else -> throw IllegalArgumentException("Unsupported catalog tool: ${spec.name}")
                             }
-                        for (candidate in result.path("results")) {
+                        val projected = TmdbResponseProjector.projectSearch(mapper, raw)
+                        for (candidate in projected.path("results")) {
                             val type =
                                 when (spec.name) {
                                     TOOL_SEARCH_MOVIE -> MEDIA_TYPE_MOVIE
@@ -219,7 +220,7 @@ class IdentificationTools internal constructor(
                         ) {
                             yearlessSearch = true
                         }
-                        result
+                        projected
                     }
                 },
             ).description(spec.description)

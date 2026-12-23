@@ -145,5 +145,80 @@ internal class IdentificationToolsTests {
         server.verify()
     }
 
+    @Test
+    fun `search and movie detail responses are projected to compact identification fields`() {
+        val searchResults =
+            (1..15).joinToString(",") { i ->
+                """{"id":$i,"title":"Film $i","poster_path":"/p$i.jpg","backdrop_path":"/b$i.jpg","genre_ids":[18],"vote_count":500,"overview":"${"x".repeat(
+                    240,
+                )}"}"""
+            }
+        server
+            .expect(requestTo("https://tmdb.invalid/3/search/movie?api_key=test-only&query=Film"))
+            .andRespond(
+                withSuccess(
+                    """{"page":1,"total_pages":2,"total_results":15,"results":[$searchResults]}""",
+                    MediaType.APPLICATION_JSON,
+                ),
+            )
+        val cast = (1..20).joinToString(
+            ",",
+        ) { i -> """{"name":"Actor $i","profile_path":"/a$i.jpg","credit_id":"c$i"}""" }
+        val crew =
+            """{"name":"Jane Director","job":"Director","profile_path":"/d.jpg"},""" +
+                (1..50).joinToString(
+                    ",",
+                ) { i -> """{"name":"Grip $i","job":"Best Boy Grip","profile_path":"/g$i.jpg"}""" }
+        val detailJson =
+            """
+            {
+              "id": 1,
+              "imdb_id": "tt0000001",
+              "title": "Film 1",
+              "original_title": "Original Film 1",
+              "release_date": "2024-05-01",
+              "runtime": 115,
+              "poster_path": "/poster.jpg",
+              "backdrop_path": "/backdrop.jpg",
+              "budget": 10000000,
+              "genres": [{"id": 18, "name": "Drama"}],
+              "credits": {"cast": [$cast], "crew": [$crew]},
+              "alternative_titles": {"titles": [{"iso_3166_1":"FR","title":"Le Film 1"},{"iso_3166_1":"US","title":"Film 1"}]},
+              "release_dates": {"results": [
+                {"iso_3166_1":"FR","release_dates":[{"release_date":"2023-05-20T00:00:00.000Z","type":1}]},
+                {"iso_3166_1":"US","release_dates":[{"release_date":"2024-05-01T00:00:00.000Z","type":3}]}
+              ]}
+            }
+            """.trimIndent()
+        server
+            .expect(
+                requestTo(
+                    "https://tmdb.invalid/3/movie/1?api_key=test-only&append_to_response=release_dates%2Calternative_titles%2Ccredits",
+                ),
+            ).andRespond(withSuccess(detailJson, MediaType.APPLICATION_JSON))
+
+        val projectedSearch = mapper.readTree(call("tmdb_search_movie", """{"query":"Film"}"""))
+        assertThat(projectedSearch.path("results").size()).isEqualTo(10)
+        assertThat(projectedSearch.path("results")[0].has("poster_path")).isFalse()
+        assertThat(
+            projectedSearch
+                .path("results")[0]
+                .path("overview")
+                .asString()
+                .length,
+        ).isLessThanOrEqualTo(180)
+
+        val projectedDetail = mapper.readTree(call("tmdb_movie_details", """{"movie_id":1}"""))
+        assertThat(projectedDetail.path("directors").toList().map { it.asString() }).containsExactly("Jane Director")
+        assertThat(projectedDetail.path("top_cast").size()).isEqualTo(6)
+        assertThat(projectedDetail.path("alternative_titles").toList().map { it.asString() })
+            .containsExactly("Le Film 1")
+        assertThat(projectedDetail.path("release_years").toList().map { it.asInt() }).containsExactly(2023, 2024)
+        assertThat(projectedDetail.has("credits")).isFalse()
+        assertThat(projectedDetail.has("poster_path")).isFalse()
+        assertThat(projectedDetail.toString().length).isLessThan(detailJson.length / 5)
+        server.verify()
+    }
+
     private fun call(name: String, json: String): String = tools.getValue(name).call(json)
 }
