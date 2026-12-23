@@ -7,12 +7,18 @@ import vault.medialibrary.requireHttpBaseUri
 import java.net.URI
 import java.time.Duration
 
+enum class GeminiServiceTier {
+    STANDARD,
+    FLEX,
+}
+
 @Validated
 @ConfigurationProperties("app.gemini")
 class GeminiClientSettings(
     val baseUrl: URI,
     @get:DurationMin(millis = 1)
     val requestTimeout: Duration,
+    val serviceTier: GeminiServiceTier = GeminiServiceTier.STANDARD,
 ) {
     init {
         requireHttpBaseUri(baseUrl, "app.gemini.base-url")

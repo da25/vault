@@ -140,6 +140,7 @@ app:
   gemini:
     base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
     request-timeout: ${GEMINI_REQUEST_TIMEOUT:60s} # SDK retries are disabled; Temporal owns whole-attempt retries.
+    service-tier: ${GEMINI_SERVICE_TIER:standard} # standard or flex (50% off Vertex AI global PayGo)
   credentials:
     encryption-key: ${CONNECTION_ENCRYPTION_KEY:}
   connections:

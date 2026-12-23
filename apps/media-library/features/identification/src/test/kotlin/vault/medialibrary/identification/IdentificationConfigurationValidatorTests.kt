@@ -27,9 +27,13 @@ class IdentificationConfigurationValidatorTests {
         maxAttempts = 3,
     )
 
-    private fun geminiSettings(timeout: Duration = Duration.ofSeconds(60)) = GeminiClientSettings(
+    private fun geminiSettings(
+        timeout: Duration = Duration.ofSeconds(60),
+        serviceTier: GeminiServiceTier = GeminiServiceTier.STANDARD,
+    ) = GeminiClientSettings(
         baseUrl = URI.create("https://generativelanguage.googleapis.com"),
         requestTimeout = timeout,
+        serviceTier = serviceTier,
     )
 
     private fun validator(
@@ -61,6 +65,41 @@ class IdentificationConfigurationValidatorTests {
     @Test
     fun `accepts Vertex AI Gemini 3_8 Flash with LOW thinking level`() {
         validator().afterPropertiesSet()
+    }
+
+    @Test
+    fun `accepts Flex PayGo on Vertex AI global endpoint`() {
+        validator(gemini = geminiSettings(serviceTier = GeminiServiceTier.FLEX)).afterPropertiesSet()
+    }
+
+    @Test
+    fun `rejects Flex PayGo on regional Vertex AI endpoint or direct Gemini API`() {
+        val regional =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = true
+                projectId = "vault-prod"
+                location = "us-central1"
+            }
+        assertThatThrownBy {
+            validator(
+                googleConnection = regional,
+                gemini = geminiSettings(serviceTier = GeminiServiceTier.FLEX),
+            ).afterPropertiesSet()
+        }.isInstanceOf(IdentificationConfigurationException::class.java)
+            .hasMessageContaining("location=global")
+
+        val direct =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = false
+                apiKey = "test-key"
+            }
+        assertThatThrownBy {
+            validator(
+                googleConnection = direct,
+                gemini = geminiSettings(serviceTier = GeminiServiceTier.FLEX),
+            ).afterPropertiesSet()
+        }.isInstanceOf(IdentificationConfigurationException::class.java)
+            .hasMessageContaining("vertex-ai=true")
     }
 
     @Test

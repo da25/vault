@@ -59,6 +59,9 @@ class GeminiConfiguration {
                 .vertexAI(true)
                 .project(connection.projectId)
                 .location(connection.location)
+            if (settings.serviceTier == GeminiServiceTier.FLEX) {
+                httpOptions.headers(mapOf("X-Vertex-AI-LLM-Shared-Request-Type" to "flex"))
+            }
             connection.credentialsUri?.let { resource ->
                 resource.inputStream.use { stream ->
                     client.credentials(GoogleCredentials.fromStream(stream))
