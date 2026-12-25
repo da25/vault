@@ -486,6 +486,10 @@
           "title" : {
             "type" : "string"
           },
+          "tmdbId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "year" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]

@@ -70,6 +70,7 @@ class SimklClient(
                 year = movie.year,
                 posterPath = movie.poster?.takeIf { it.isNotBlank() },
                 addedAt = addedAt,
+                tmdbId = parseTmdbId(movie.ids.tmdb),
             )
         }
     }
@@ -131,8 +132,11 @@ class SimklClient(
             runtimeMinutes = dto.runtime,
             genres = dto.genres.orEmpty().filter { it.isNotBlank() },
             director = dto.director?.takeIf { it.isNotBlank() },
+            tmdbId = parseTmdbId(dto.ids.tmdb),
         )
     }
+
+    private fun parseTmdbId(raw: String?): Long? = raw?.trim()?.toLongOrNull()?.takeIf { it > 0L }
 
     private inline fun <T> callAuthorized(block: () -> T): T = try {
         block()

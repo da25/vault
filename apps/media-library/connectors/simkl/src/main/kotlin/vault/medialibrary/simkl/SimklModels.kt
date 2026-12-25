@@ -43,6 +43,7 @@ data class SimklWatchlistItem(
     val year: Int?,
     val posterPath: String?,
     val addedAt: OffsetDateTime?,
+    val tmdbId: Long? = null,
 )
 
 data class SimklMovieDetail(
@@ -57,6 +58,7 @@ data class SimklMovieDetail(
     val runtimeMinutes: Int? = null,
     val genres: List<String> = emptyList(),
     val director: String? = null,
+    val tmdbId: Long? = null,
 )
 
 sealed interface SimklDevicePollResult {

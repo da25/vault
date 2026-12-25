@@ -291,6 +291,8 @@ export interface WatchlistMedia {
   simklUrl: string;
   title: string;
   /** @nullable */
+  tmdbId?: number | null;
+  /** @nullable */
   year?: number | null;
   /** @nullable */
   youtubeTrailerKey?: string | null;

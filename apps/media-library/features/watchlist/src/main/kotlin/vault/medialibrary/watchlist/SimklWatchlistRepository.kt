@@ -91,6 +91,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     .set(SIMKL_WATCHLIST_ITEM.SIMKL_ID, item.simklId)
                     .set(SIMKL_WATCHLIST_ITEM.SLUG, item.slug)
                     .set(SIMKL_WATCHLIST_ITEM.IMDB_ID, item.imdbId)
+                    .set(SIMKL_WATCHLIST_ITEM.TMDB_ID, item.tmdbId)
                     .set(SIMKL_WATCHLIST_ITEM.TITLE, item.title)
                     .set(SIMKL_WATCHLIST_ITEM.YEAR, item.year)
                     .set(SIMKL_WATCHLIST_ITEM.POSTER_PATH, item.posterPath)
@@ -99,6 +100,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     .doUpdate()
                     .set(SIMKL_WATCHLIST_ITEM.SLUG, item.slug)
                     .set(SIMKL_WATCHLIST_ITEM.IMDB_ID, item.imdbId)
+                    .set(SIMKL_WATCHLIST_ITEM.TMDB_ID, item.tmdbId)
                     .set(SIMKL_WATCHLIST_ITEM.TITLE, item.title)
                     .set(SIMKL_WATCHLIST_ITEM.YEAR, item.year)
                     .set(SIMKL_WATCHLIST_ITEM.POSTER_PATH, item.posterPath)
@@ -166,6 +168,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     SIMKL_WATCHLIST_ITEM.SIMKL_ID,
                     SIMKL_WATCHLIST_ITEM.SLUG,
                     SIMKL_WATCHLIST_ITEM.IMDB_ID,
+                    SIMKL_WATCHLIST_ITEM.TMDB_ID,
                     SIMKL_WATCHLIST_ITEM.TITLE,
                     SIMKL_WATCHLIST_ITEM.YEAR,
                     SIMKL_WATCHLIST_ITEM.POSTER_PATH,
@@ -173,6 +176,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     SIMKL_MOVIE_CACHE.SIMKL_ID,
                     SIMKL_MOVIE_CACHE.SLUG,
                     SIMKL_MOVIE_CACHE.IMDB_ID,
+                    SIMKL_MOVIE_CACHE.TMDB_ID,
                     SIMKL_MOVIE_CACHE.FANART_PATH,
                     SIMKL_MOVIE_CACHE.LOGO_PATH,
                     SIMKL_MOVIE_CACHE.POSTER_PATH,
@@ -209,6 +213,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                         year = record[SIMKL_WATCHLIST_ITEM.YEAR],
                         posterPath = record[SIMKL_WATCHLIST_ITEM.POSTER_PATH],
                         addedAt = record[SIMKL_WATCHLIST_ITEM.ADDED_AT],
+                        tmdbId = record[SIMKL_WATCHLIST_ITEM.TMDB_ID],
                     )
                 val cachedId = record[SIMKL_MOVIE_CACHE.SIMKL_ID]
                 val detail =
@@ -225,6 +230,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                             runtimeMinutes = record[SIMKL_MOVIE_CACHE.RUNTIME_MINUTES],
                             genres = record[SIMKL_MOVIE_CACHE.GENRES]?.filterNotNull() ?: emptyList(),
                             director = record[SIMKL_MOVIE_CACHE.DIRECTOR],
+                            tmdbId = record[SIMKL_MOVIE_CACHE.TMDB_ID],
                         )
                     } else {
                         null
@@ -247,6 +253,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     .set(SIMKL_MOVIE_CACHE.SIMKL_ID, detail.simklId)
                     .set(SIMKL_MOVIE_CACHE.SLUG, detail.slug)
                     .set(SIMKL_MOVIE_CACHE.IMDB_ID, detail.imdbId)
+                    .set(SIMKL_MOVIE_CACHE.TMDB_ID, detail.tmdbId)
                     .set(SIMKL_MOVIE_CACHE.FANART_PATH, detail.fanartPath)
                     .set(SIMKL_MOVIE_CACHE.LOGO_PATH, detail.logoPath)
                     .set(SIMKL_MOVIE_CACHE.POSTER_PATH, detail.posterPath)
@@ -260,6 +267,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     .doUpdate()
                     .set(SIMKL_MOVIE_CACHE.SLUG, detail.slug)
                     .set(SIMKL_MOVIE_CACHE.IMDB_ID, detail.imdbId)
+                    .set(SIMKL_MOVIE_CACHE.TMDB_ID, detail.tmdbId)
                     .set(SIMKL_MOVIE_CACHE.FANART_PATH, detail.fanartPath)
                     .set(SIMKL_MOVIE_CACHE.LOGO_PATH, detail.logoPath)
                     .set(SIMKL_MOVIE_CACHE.POSTER_PATH, detail.posterPath)
