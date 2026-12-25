@@ -1,4 +1,8 @@
 spring:
+  docker:
+    compose:
+      profiles:
+        active: local-oidc
   security:
     oauth2:
       client:
