@@ -60,10 +60,11 @@ export function AccountsPage() {
           undefined
         }
         onConnected={(startedSyncs) => {
-          refreshConnections(startedSyncs);
-          if (!hasConnections) {
-            router.push("/");
-          }
+          void refreshConnections(startedSyncs).then(() => {
+            if (!hasConnections) {
+              router.push("/");
+            }
+          });
         }}
         onDisconnectAccount={setPendingDisconnect}
         onBack={hasConnections ? () => router.push("/") : undefined}

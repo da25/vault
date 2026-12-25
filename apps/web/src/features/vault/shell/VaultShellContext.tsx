@@ -36,7 +36,7 @@ export interface VaultShellValue {
   isConnectionsPending: boolean;
   connectionsError: unknown;
   refetchConnections: () => void;
-  refreshConnections: (startedSyncs?: Sync[]) => void;
+  refreshConnections: (startedSyncs?: Sync[]) => Promise<void>;
   onSignOut: () => void;
   signOutError: string | null;
 }

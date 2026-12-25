@@ -10,15 +10,28 @@ const FALLBACK_ARTWORK_STYLE = {
   background: "linear-gradient(145deg, #232328 0%, #111114 75%, #070709 100%)",
 } as const;
 
-function toOptimizedArtworkUrl(rawUrl: string): string | null {
+function resolveArtworkSources(rawUrl: string): { primary: string; fallback: string | null } {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:" || !WSRV_PROXIED_HOSTS.has(parsed.hostname)) {
-      return null;
+    if (parsed.protocol === "https:" && parsed.hostname === "wsrv.nl") {
+      const origin = parsed.searchParams.get("url");
+      if (origin) {
+        const originParsed = new URL(origin);
+        if (originParsed.protocol === "https:") {
+          return { primary: rawUrl, fallback: origin };
+        }
+      }
+      return { primary: rawUrl, fallback: null };
     }
-    return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=960&we&output=webp&q=85`;
+    if (parsed.protocol === "https:" && WSRV_PROXIED_HOSTS.has(parsed.hostname)) {
+      return {
+        primary: `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=960&we&output=webp&q=85`,
+        fallback: rawUrl,
+      };
+    }
+    return { primary: rawUrl, fallback: null };
   } catch {
-    return null;
+    return { primary: rawUrl, fallback: null };
   }
 }
 
@@ -38,15 +51,19 @@ export function CinemaArtwork({
   eager?: boolean;
   priority?: "high" | "low";
 }) {
-  const [proxyFailedFor, setProxyFailedFor] = useState<string | null>(null);
+  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
 
-  const originSrc = media.backdropUrl ?? undefined;
-  const proxiedSrc = originSrc ? toOptimizedArtworkUrl(originSrc) : null;
-  const usingProxy = Boolean(proxiedSrc && proxyFailedFor !== originSrc);
-  const src = usingProxy && proxiedSrc ? proxiedSrc : originSrc;
-  const failed = originSrc != null && failedSrc === originSrc;
+  const rawSrc = media.backdropUrl ?? undefined;
+  const resolved = rawSrc ? resolveArtworkSources(rawSrc) : null;
+  const usingFallback = Boolean(resolved?.fallback && rawSrc && primaryFailedFor === rawSrc);
+  const src = resolved
+    ? usingFallback
+      ? (resolved.fallback ?? undefined)
+      : resolved.primary
+    : undefined;
+  const failed = rawSrc != null && failedSrc === rawSrc;
   const logoFailed = logoUrl != null && failedLogoUrl === logoUrl;
 
   if (src && !failed) {
@@ -63,10 +80,10 @@ export function CinemaArtwork({
           decoding="async"
           className="cinema-card-art"
           onError={() => {
-            if (usingProxy && originSrc) {
-              setProxyFailedFor(originSrc);
-            } else if (originSrc) {
-              setFailedSrc(originSrc);
+            if (!usingFallback && resolved?.fallback && rawSrc) {
+              setPrimaryFailedFor(rawSrc);
+            } else if (rawSrc) {
+              setFailedSrc(rawSrc);
             }
           }}
         />

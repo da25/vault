@@ -105,7 +105,7 @@ export function useVaultConnections() {
       } else {
         client.removeQueries({ queryKey: getListSyncsQueryKey() });
       }
-      void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
+      return client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
     },
     [client],
   );
