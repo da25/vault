@@ -18,6 +18,7 @@ import org.springframework.http.client.ClientHttpResponse
 import org.springframework.http.client.support.HttpRequestWrapper
 import org.springframework.stereotype.Component
 import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer
+import org.springframework.web.service.registry.ImportHttpServices
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
 import java.net.URI
@@ -29,6 +30,8 @@ import java.nio.charset.StandardCharsets
  * - `simkl-public`: citizenship metadata only (no `Authorization`, uncapped Cloudflare edge cache)
  */
 @Configuration(proxyBeanMethods = false)
+@ImportHttpServices(group = "simkl-authed", types = [SimklSyncApi::class, SimklUsersApi::class])
+@ImportHttpServices(group = "simkl-public", types = [SimklCatalogApi::class])
 class SimklHttpConfiguration {
     @Bean
     fun simklAuthedHttpGroup(
