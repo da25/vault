@@ -41,9 +41,11 @@ import type {
   ListMediaEntriesParams,
   ListMediaParams,
   ListSyncsParams,
+  ListWatchlistParams,
   Media,
   Playback,
   Sync,
+  WatchlistPage,
 } from "./vault.schemas.ts";
 
 import { vaultFetch } from "../http.ts";
@@ -1620,12 +1622,12 @@ export function useListProviders<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getLogoUrl = (provider: "real_debrid") => {
+export const getLogoUrl = (provider: "real_debrid" | "simkl") => {
   return `/api/providers/${provider}/logo`;
 };
 
 export const logo = async (
-  provider: "real_debrid",
+  provider: "real_debrid" | "simkl",
   options?: Parameters<typeof vaultFetch>[1],
 ): Promise<Blob> => {
   return vaultFetch<Blob>(getLogoUrl(provider), {
@@ -1634,7 +1636,7 @@ export const logo = async (
   });
 };
 
-export const getLogoQueryKey = (provider: "real_debrid") => {
+export const getLogoQueryKey = (provider: "real_debrid" | "simkl") => {
   return [`/api/providers/${provider}/logo`] as const;
 };
 
@@ -1642,7 +1644,7 @@ export const getLogoQueryOptions = <
   TData = Awaited<ReturnType<typeof logo>>,
   TError = ErrorType<unknown>,
 >(
-  provider: "real_debrid",
+  provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>>;
     request?: SecondParameter<typeof vaultFetch>;
@@ -1669,7 +1671,7 @@ export type LogoQueryResult = NonNullable<Awaited<ReturnType<typeof logo>>>;
 export type LogoQueryError = ErrorType<unknown>;
 
 export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
-  provider: "real_debrid",
+  provider: "real_debrid" | "simkl",
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>> &
       Pick<
@@ -1685,7 +1687,7 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
-  provider: "real_debrid",
+  provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>> &
       Pick<
@@ -1701,7 +1703,7 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
-  provider: "real_debrid",
+  provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>>;
     request?: SecondParameter<typeof vaultFetch>;
@@ -1709,7 +1711,7 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
-  provider: "real_debrid",
+  provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>>;
     request?: SecondParameter<typeof vaultFetch>;
@@ -2121,3 +2123,127 @@ export const useCancelSync = <TError = ErrorType<unknown>, TContext = unknown>(
 > => {
   return useMutation(getCancelSyncMutationOptions(options), queryClient);
 };
+
+export const getListWatchlistUrl = (params?: ListWatchlistParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/watchlist?${stringifiedParams}` : `/api/watchlist`;
+};
+
+export const listWatchlist = async (
+  params?: ListWatchlistParams,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<WatchlistPage> => {
+  return vaultFetch<WatchlistPage>(getListWatchlistUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListWatchlistQueryKey = (params?: ListWatchlistParams) => {
+  return [`/api/watchlist`, ...(params ? [params] : [])] as const;
+};
+
+export const getListWatchlistQueryOptions = <
+  TData = Awaited<ReturnType<typeof listWatchlist>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListWatchlistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWatchlist>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListWatchlistQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listWatchlist>>> = ({ signal }) =>
+    listWatchlist(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listWatchlist>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListWatchlistQueryResult = NonNullable<Awaited<ReturnType<typeof listWatchlist>>>;
+export type ListWatchlistQueryError = ErrorType<unknown>;
+
+export function useListWatchlist<
+  TData = Awaited<ReturnType<typeof listWatchlist>>,
+  TError = ErrorType<unknown>,
+>(
+  params: undefined | ListWatchlistParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWatchlist>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWatchlist>>,
+          TError,
+          Awaited<ReturnType<typeof listWatchlist>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWatchlist<
+  TData = Awaited<ReturnType<typeof listWatchlist>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListWatchlistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWatchlist>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWatchlist>>,
+          TError,
+          Awaited<ReturnType<typeof listWatchlist>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWatchlist<
+  TData = Awaited<ReturnType<typeof listWatchlist>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListWatchlistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWatchlist>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWatchlist<
+  TData = Awaited<ReturnType<typeof listWatchlist>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListWatchlistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWatchlist>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListWatchlistQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}

@@ -93,6 +93,10 @@ spring:
     serviceclient:
       realdebrid:
         base-url: ${REAL_DEBRID_BASE_URL:https://api.real-debrid.com/rest/1.0/}
+      simkl-authed:
+        base-url: ${SIMKL_BASE_URL:https://api.simkl.com}
+      simkl-public:
+        base-url: ${SIMKL_BASE_URL:https://api.simkl.com}
   datasource:
     hikari:
       connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
@@ -186,6 +190,13 @@ app:
   fanart:
     base-url: ${FANART_BASE_URL:https://webservice.fanart.tv/v3/}
     api-key: ${FANART_API_KEY:}
+  simkl:
+    client-id: ${SIMKL_CLIENT_ID:}
+    scope: ${SIMKL_SCOPE:media:read}
+    app-name: ${SIMKL_APP_NAME:vault}
+    app-version: ${SIMKL_APP_VERSION:1.0}
+    detail-concurrency: ${SIMKL_DETAIL_CONCURRENCY:4}
+    activities-check-interval: ${SIMKL_ACTIVITIES_CHECK_INTERVAL:60s}
   real-debrid:
     # Public client ID explicitly published by Real-Debrid for open-source apps.
     client-id: ${REAL_DEBRID_CLIENT_ID:X245A4XAIBGVM}

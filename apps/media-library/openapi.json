@@ -32,7 +32,7 @@
             "type" : "string"
           },
           "provider" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           },
           "status" : {
@@ -45,6 +45,10 @@
       },
       "Connection" : {
         "properties" : {
+          "accountUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
           "externalAccountId" : {
             "type" : "string"
           },
@@ -57,7 +61,7 @@
             "type" : [ "string", "null" ]
           },
           "provider" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           },
           "status" : {
@@ -91,7 +95,7 @@
             "type" : "string"
           },
           "provider" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           },
           "status" : {
@@ -109,7 +113,7 @@
             "type" : [ "string", "null" ]
           },
           "provider" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           }
         },
@@ -328,7 +332,7 @@
             "type" : "string"
           },
           "provider" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           },
           "status" : {
@@ -359,11 +363,19 @@
             "enum" : [ "DEVICE_CODE" ],
             "type" : "string"
           },
+          "capabilities" : {
+            "items" : {
+              "enum" : [ "INVENTORY", "PLAYBACK", "WATCHLIST" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          },
           "displayName" : {
             "type" : "string"
           },
           "id" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           },
           "logoUrl" : {
@@ -371,7 +383,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "authFlow", "displayName", "id", "logoUrl" ],
+        "required" : [ "authFlow", "capabilities", "displayName", "id", "logoUrl" ],
         "type" : "object"
       },
       "Sync" : {
@@ -431,6 +443,79 @@
           }
         },
         "required" : [ "failed", "identified", "removed", "skipped", "unresolved" ],
+        "type" : "object"
+      },
+      "WatchlistMedia" : {
+        "properties" : {
+          "backdropUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "genres" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "imdbId" : {
+            "type" : [ "string", "null" ]
+          },
+          "logoUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "rating" : {
+            "format" : "double",
+            "type" : [ "number", "null" ]
+          },
+          "runtimeMinutes" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "simklId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "simklUrl" : {
+            "format" : "uri",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "youtubeTrailerKey" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "genres", "id", "simklId", "simklUrl", "title" ],
+        "type" : "object"
+      },
+      "WatchlistPage" : {
+        "properties" : {
+          "accountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "connected" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/WatchlistMedia"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "connected", "items" ],
         "type" : "object"
       }
     }
@@ -883,7 +968,7 @@
           "name" : "provider",
           "required" : true,
           "schema" : {
-            "enum" : [ "real_debrid" ],
+            "enum" : [ "real_debrid", "simkl" ],
             "type" : "string"
           }
         } ],
@@ -1036,6 +1121,64 @@
           }
         },
         "tags" : [ "sync-controller" ]
+      }
+    },
+    "/api/watchlist" : {
+      "get" : {
+        "operationId" : "listWatchlist",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "default" : "RELEASED",
+            "enum" : [ "RECENT", "RELEASED", "TITLE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 18,
+            "format" : "int32",
+            "maximum" : 36,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WatchlistPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "watchlist-controller" ]
       }
     }
   }

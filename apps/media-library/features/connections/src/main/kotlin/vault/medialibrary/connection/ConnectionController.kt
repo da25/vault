@@ -11,11 +11,18 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import vault.medialibrary.Items
 import vault.medialibrary.identity.AppPrincipal
+import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID
 
 @RestController
 @RequestMapping("/api/connections", produces = [MediaType.APPLICATION_JSON_VALUE])
-class ConnectionController(private val connections: ConnectionRepository) {
+class ConnectionController(
+    private val connections: ConnectionRepository,
+    revokers: List<ProviderConnectionRevoker> = emptyList(),
+) {
+    private val revokersByProvider: Map<ServiceProvider, ProviderConnectionRevoker> =
+        revokers.associateBy { it.provider }
+
     @GetMapping
     fun listConnections(
         @AuthenticationPrincipal
@@ -38,6 +45,8 @@ class ConnectionController(private val connections: ConnectionRepository) {
         @PathVariable
         id: UUID,
     ) {
+        val existing = connections.findOwned(principal.userId, id) ?: throw ConnectionNotFound()
+        revokersByProvider[existing.provider]?.revoke(principal.userId, existing)
         connections.deleteOwned(principal.userId, id)
     }
 }
