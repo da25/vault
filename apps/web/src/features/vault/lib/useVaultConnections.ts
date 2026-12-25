@@ -43,11 +43,12 @@ function toConnectedAccount(
 }
 
 /** Single source of truth for connected accounts, provider metadata, capability filtering, and cache refresh. */
-export function useVaultConnections() {
+export function useVaultConnections(enabled = true) {
   const client = useQueryClient();
 
   const connections = useListConnections({
     query: {
+      enabled,
       staleTime: CONNECTIONS_STALE_TIME_MS,
       select: (res) => res.items,
     },
@@ -55,6 +56,7 @@ export function useVaultConnections() {
 
   const providers = useListProviders({
     query: {
+      enabled,
       staleTime: PROVIDERS_STALE_TIME_MS,
       select: (res) => res.items,
     },

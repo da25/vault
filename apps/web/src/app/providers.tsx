@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { warmFeedback } from "@/features/vault/lib/feedback";
+import { VaultError } from "@/lib/http";
 
 const DEFAULT_STALE_TIME_MS = 30_000;
 
@@ -16,7 +17,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: DEFAULT_STALE_TIME_MS,
-            retry: 1,
+            retry: (failureCount, error) => {
+              if (error instanceof VaultError && (error.status === 401 || error.status === 403)) {
+                return false;
+              }
+              return failureCount < 1;
+            },
           },
         },
       }),

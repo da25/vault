@@ -75,7 +75,7 @@ export function LibraryView() {
     },
     {
       query: {
-        enabled: hasDebrid,
+        enabled: isConnectionsPending ? selectedIds.length === 0 : hasDebrid,
         initialPageParam: undefined,
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         placeholderData: keepPreviousData,
