@@ -104,11 +104,29 @@ class IdentificationConfigurationValidator(
                     action = "Set VERTEX_AI_LOCATION (e.g. global for Gemini 3.x models).",
                 )
             }
-        } else if (googleConnection.apiKey.isNullOrBlank()) {
-            throw IdentificationConfigurationException(
-                message = "spring.ai.google.genai.api-key must be configured when vertex-ai=false",
-                action = "Set GEMINI_API_KEY or enable GEMINI_VERTEX_AI=true.",
-            )
+            if (gemini.serviceTier == GeminiServiceTier.FLEX &&
+                !googleConnection.location.equals("global", ignoreCase = true)
+            ) {
+                throw IdentificationConfigurationException(
+                    message = "Vertex AI Flex PayGo requires spring.ai.google.genai.location=global",
+                    action = "Set VERTEX_AI_LOCATION=global or switch GEMINI_SERVICE_TIER=standard.",
+                )
+            }
+        } else {
+            if (gemini.serviceTier == GeminiServiceTier.FLEX) {
+                throw IdentificationConfigurationException(
+                    message = "app.gemini.service-tier=flex is only supported with Vertex AI (vertex-ai=true)",
+                    action =
+                    "Enable GEMINI_VERTEX_AI=true with VERTEX_AI_LOCATION=global, or " +
+                        "set GEMINI_SERVICE_TIER=standard.",
+                )
+            }
+            if (googleConnection.apiKey.isNullOrBlank()) {
+                throw IdentificationConfigurationException(
+                    message = "spring.ai.google.genai.api-key must be configured when vertex-ai=false",
+                    action = "Set GEMINI_API_KEY or enable GEMINI_VERTEX_AI=true.",
+                )
+            }
         }
 
         val options = googleChat.toOptions()

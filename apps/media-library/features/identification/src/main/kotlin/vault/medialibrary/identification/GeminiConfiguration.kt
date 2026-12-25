@@ -15,6 +15,25 @@ import org.springframework.context.annotation.Lazy
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(GoogleGenAiConnectionProperties::class, GeminiClientSettings::class)
 class GeminiConfiguration {
+    internal fun buildHttpOptions(
+        connection: GoogleGenAiConnectionProperties,
+        settings: GeminiClientSettings,
+    ): HttpOptions {
+        val builder =
+            HttpOptions
+                .builder()
+                .timeout(settings.requestTimeout.toMillis().toInt())
+                .retryOptions(HttpRetryOptions.builder().attempts(1).build())
+        if (connection.isVertexAi) {
+            if (settings.serviceTier == GeminiServiceTier.FLEX) {
+                builder.headers(mapOf(VERTEX_SHARED_REQUEST_TYPE_HEADER to "flex"))
+            }
+        } else {
+            builder.baseUrl(settings.baseUrl.toString())
+        }
+        return builder.build()
+    }
+
     @Bean
     @Lazy
     fun googleGenAiClient(
@@ -26,11 +45,6 @@ class GeminiConfiguration {
         require(settings.requestTimeout < policy.heartbeatTimeout) {
             "Gemini request-timeout must be below the identification heartbeat-timeout"
         }
-        val httpOptions =
-            HttpOptions
-                .builder()
-                .timeout(settings.requestTimeout.toMillis().toInt())
-                .retryOptions(HttpRetryOptions.builder().attempts(1).build())
         val client =
             Client
                 .builder()
@@ -69,8 +83,11 @@ class GeminiConfiguration {
             client
                 .apiKey(connection.apiKey)
                 .vertexAI(false)
-            httpOptions.baseUrl(settings.baseUrl.toString())
         }
-        return client.httpOptions(httpOptions.build()).build()
+        return client.httpOptions(buildHttpOptions(connection, settings)).build()
+    }
+
+    internal companion object {
+        const val VERTEX_SHARED_REQUEST_TYPE_HEADER = "X-Vertex-AI-LLM-Shared-Request-Type"
     }
 }
