@@ -72,7 +72,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
                 json.readTree(result.response.contentAsString),
             ).isEqualTo(
                 json.readTree(
-                    """{"items":[{"id":"$connectionId","externalAccountId":"$accountId","provider":"real_debrid","status":"ACTIVE","lastSyncedAt":null}]}""",
+                    """{"items":[{"id":"$connectionId","externalAccountId":"$accountId","provider":"real_debrid","status":"ACTIVE","lastSyncedAt":null,"accountUrl":"https://real-debrid.com/account"}]}""",
                 ),
             )
             val single = browser.request(get("/api/connections/$connectionId"))

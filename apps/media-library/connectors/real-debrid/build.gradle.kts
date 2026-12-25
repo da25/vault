@@ -7,7 +7,6 @@ dependencies {
     implementation(libs.resilience4j.micrometer)
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
-    implementation(libs.swagger.annotations.jakarta)
     implementation(libs.kotlin.logging.jvm)
 
     testImplementation(libs.spring.boot.starter.restclient.test)

@@ -1,0 +1,92 @@
+package vault.medialibrary.simkl
+
+import org.springframework.http.HttpStatus
+import vault.medialibrary.DomainException
+import java.time.OffsetDateTime
+
+/** Secret-bearing types intentionally use plain classes so tokens never leak via generated `toString()`. */
+class SimklCredentials(
+    val accessToken: String,
+    val simklAccountId: String,
+)
+
+class SimklTokenResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresInSeconds: Long,
+    val scope: String,
+)
+
+class SimklDeviceCodeResponse(
+    val deviceCode: String,
+    val userCode: String,
+    val verificationUriComplete: String,
+    val expiresInSeconds: Long,
+    val intervalSeconds: Int,
+)
+
+data class SimklUserProfile(
+    val accountId: String,
+    val displayName: String?,
+)
+
+data class SimklActivities(
+    val all: String?,
+    val moviesPlanToWatch: String?,
+)
+
+data class SimklWatchlistItem(
+    val simklId: Long,
+    val slug: String?,
+    val imdbId: String?,
+    val title: String,
+    val year: Int?,
+    val posterPath: String?,
+    val addedAt: OffsetDateTime?,
+)
+
+data class SimklMovieDetail(
+    val simklId: Long,
+    val slug: String? = null,
+    val imdbId: String? = null,
+    val fanartPath: String? = null,
+    val logoPath: String? = null,
+    val posterPath: String? = null,
+    val youtubeTrailerKey: String? = null,
+    val rating: Double? = null,
+    val runtimeMinutes: Int? = null,
+    val genres: List<String> = emptyList(),
+    val director: String? = null,
+)
+
+sealed interface SimklDevicePollResult {
+    class Approved(val tokens: SimklTokenResponse) : SimklDevicePollResult
+
+    data object Pending : SimklDevicePollResult
+
+    data object SlowDown : SimklDevicePollResult
+
+    data object Expired : SimklDevicePollResult
+
+    data object Denied : SimklDevicePollResult
+}
+
+class SimklUnauthorizedException : RuntimeException("Simkl access token rejected (401)")
+
+class SimklOAuthRejectedException(message: String) : DomainException(HttpStatus.UNAUTHORIZED, message)
+
+class SimklRateLimitException(
+    message: String,
+    retryAfterSeconds: Long? = null,
+) : DomainException(HttpStatus.TOO_MANY_REQUESTS, message, retryAfterSeconds = retryAfterSeconds)
+
+class SimklUpstreamException(
+    message: String,
+    cause: Throwable? = null,
+) : DomainException(HttpStatus.BAD_GATEWAY, message) {
+    init {
+        if (cause != null) {
+            initCause(cause)
+        }
+    }
+}

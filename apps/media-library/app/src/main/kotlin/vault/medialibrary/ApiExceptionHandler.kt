@@ -39,7 +39,7 @@ class ApiExceptionHandler {
     fun providerFailure(error: Exception): ProblemDetail {
         val detail =
             if (error is RestClientException) {
-                "Debrid provider request failed; retry shortly"
+                "Provider request failed; retry shortly"
             } else {
                 error.message ?: "Request could not be completed"
             }
