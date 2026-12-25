@@ -4,6 +4,7 @@ include(
     ":platform:common",
     ":platform:persistence",
     ":connectors:real-debrid",
+    ":connectors:simkl",
     ":connectors:tmdb",
     ":features:identity",
     ":features:connections",
