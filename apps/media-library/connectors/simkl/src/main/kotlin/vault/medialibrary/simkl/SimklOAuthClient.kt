@@ -17,9 +17,11 @@ import com.nimbusds.oauth2.sdk.http.HTTPRequest
 import com.nimbusds.oauth2.sdk.id.ClientID
 import com.nimbusds.oauth2.sdk.id.Issuer
 import com.nimbusds.oauth2.sdk.token.RefreshToken
-import org.slf4j.LoggerFactory
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Service
+
+private val logger = KotlinLogging.logger {}
 
 private const val DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 604_800L
 private const val DEFAULT_DEVICE_EXPIRES_SECONDS = 900L
@@ -36,7 +38,6 @@ private const val HTTP_UNAUTHORIZED = 401
  */
 @Service
 class SimklOAuthClient(private val settings: SimklSettings) {
-    private val log = LoggerFactory.getLogger(javaClass)
     private val userAgent = "${settings.appName}/${settings.appVersion}"
     private val timeoutMs = settings.requestTimeout.toMillis().toInt()
 
@@ -135,7 +136,10 @@ class SimklOAuthClient(private val settings: SimklSettings) {
             val request = TokenRevocationRequest(endpoint, ClientID(clientId()), RefreshToken(refreshToken))
             configure(request.toHTTPRequest()).send()
         } catch (ex: Exception) {
-            log.debug("Simkl token revocation failed (ignored): {}", ex.javaClass.simpleName)
+            logger.atDebug {
+                message = "Simkl token revocation failed (ignored)"
+                payload = mapOf("errorType" to ex.javaClass.simpleName)
+            }
         }
     }
 
@@ -146,7 +150,10 @@ class SimklOAuthClient(private val settings: SimklSettings) {
     } catch (ex: SimklUpstreamException) {
         throw ex
     } catch (ex: Exception) {
-        log.warn("Simkl OAuth {} failed: {}", operation, ex.javaClass.simpleName)
+        logger.atWarn {
+            message = "Simkl OAuth request failed"
+            payload = mapOf("operation" to operation, "errorType" to ex.javaClass.simpleName)
+        }
         throw SimklUpstreamException("Simkl OAuth request failed; retry shortly", ex)
     }
 
@@ -161,16 +168,18 @@ class SimklOAuthClient(private val settings: SimklSettings) {
             val resolved =
                 AuthorizationServerMetadata.resolve(
                     Issuer(settings.issuer.toString()),
-                    timeoutMs,
-                    timeoutMs,
+                    ::configure,
                 )
             cachedMetadata = resolved
-            log.info(
-                "Resolved Simkl OAuth 2.0 metadata from {}: device={}, token={}",
-                settings.issuer,
-                resolved.deviceAuthorizationEndpointURI,
-                resolved.tokenEndpointURI,
-            )
+            logger.atInfo {
+                message = "Resolved Simkl OAuth 2.0 metadata"
+                payload =
+                    mapOf(
+                        "issuer" to settings.issuer.toString(),
+                        "deviceEndpoint" to resolved.deviceAuthorizationEndpointURI?.toString(),
+                        "tokenEndpoint" to resolved.tokenEndpointURI?.toString(),
+                    )
+            }
             return resolved
         }
     }
@@ -178,6 +187,7 @@ class SimklOAuthClient(private val settings: SimklSettings) {
     private fun configure(httpRequest: HTTPRequest): HTTPRequest = httpRequest.apply {
         connectTimeout = timeoutMs
         readTimeout = timeoutMs
+        followRedirects = false
         setHeader(HttpHeaders.USER_AGENT, userAgent)
     }
 

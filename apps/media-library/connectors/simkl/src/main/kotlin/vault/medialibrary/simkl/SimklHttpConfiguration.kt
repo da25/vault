@@ -19,7 +19,9 @@ import org.springframework.http.client.support.HttpRequestWrapper
 import org.springframework.stereotype.Component
 import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer
 import org.springframework.web.util.UriComponentsBuilder
+import org.springframework.web.util.UriUtils
 import java.net.URI
+import java.nio.charset.StandardCharsets
 
 /**
  * Configures Spring Boot 4.2 HTTP service groups for Simkl:
@@ -61,10 +63,14 @@ class SimklRequestInterceptor(private val settings: SimklSettings) : ClientHttpR
         val enrichedUri =
             UriComponentsBuilder
                 .fromUri(request.uri)
-                .replaceQueryParam("client_id", settings.clientId.trim())
-                .replaceQueryParam("app-name", settings.appName)
-                .replaceQueryParam("app-version", settings.appVersion)
-                .build(true)
+                .replaceQueryParam(
+                    "client_id",
+                    UriUtils.encodeQueryParam(settings.clientId.trim(), StandardCharsets.UTF_8),
+                ).replaceQueryParam("app-name", UriUtils.encodeQueryParam(settings.appName, StandardCharsets.UTF_8))
+                .replaceQueryParam(
+                    "app-version",
+                    UriUtils.encodeQueryParam(settings.appVersion, StandardCharsets.UTF_8),
+                ).build(true)
                 .toUri()
         val wrapped =
             object : HttpRequestWrapper(request) {

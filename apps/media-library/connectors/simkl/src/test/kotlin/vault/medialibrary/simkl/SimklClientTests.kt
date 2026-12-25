@@ -20,6 +20,7 @@ import org.springframework.web.client.support.RestClientAdapter
 import org.springframework.web.service.invoker.HttpServiceProxyFactory
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SimklClientTests {
@@ -190,5 +191,24 @@ class SimklClientTests {
                 client.fetchActivities(SimklCredentials("valid", "9343479"))
             }
         assertEquals(30L, rateLimited.retryAfterSeconds)
+    }
+
+    @Test
+    fun `fetchMovieDetail returns null on 404 and maps 429 with Retry-After`() {
+        server.stubFor(
+            get(urlPathEqualTo("/movies/404"))
+                .willReturn(aResponse().withStatus(404)),
+        )
+        assertNull(client.fetchMovieDetail(404L))
+
+        server.stubFor(
+            get(urlPathEqualTo("/movies/429"))
+                .willReturn(aResponse().withStatus(429).withHeader(HttpHeaders.RETRY_AFTER, "12")),
+        )
+        val rateLimited =
+            assertThrows<SimklRateLimitException> {
+                client.fetchMovieDetail(429L)
+            }
+        assertEquals(12L, rateLimited.retryAfterSeconds)
     }
 }

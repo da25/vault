@@ -95,7 +95,21 @@ class SimklClient(
      * Uses `SimklCatalogApi` (`simkl-public`), which never carries an `Authorization` header.
      */
     fun fetchMovieDetail(simklId: Long): SimklMovieDetail? {
-        val dto = catalogApi.movie(simklId) ?: return null
+        val dto =
+            try {
+                catalogApi.movie(simklId)
+            } catch (ex: HttpClientErrorException) {
+                when (ex.statusCode) {
+                    HttpStatus.NOT_FOUND -> return null
+
+                    HttpStatus.TOO_MANY_REQUESTS -> {
+                        val retryAfter = ex.responseHeaders?.getFirst(HttpHeaders.RETRY_AFTER)?.toLongOrNull()
+                        throw SimklRateLimitException("Simkl rate limit reached; retry shortly", retryAfter)
+                    }
+
+                    else -> throw ex
+                }
+            } ?: return null
         val trailers =
             dto.trailers.orEmpty().mapNotNull { t ->
                 val yt = t.youtube?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
