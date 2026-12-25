@@ -41,6 +41,7 @@ class ArchitectureTests {
                 "java.sql..",
                 "vault.medialibrary.connection..",
                 "vault.medialibrary.realdebrid..",
+                "vault.medialibrary.simkl..",
                 "vault.medialibrary.tmdb..",
             ).check(classes)
         noClasses()
@@ -61,6 +62,8 @@ class ArchitectureTests {
             .that()
             .resideInAPackage("vault.medialibrary.tmdb..")
             .or()
+            .resideInAPackage("vault.medialibrary.simkl..")
+            .or()
             .haveSimpleNameStartingWith("RealDebridClient")
             .or()
             .haveSimpleNameStartingWith("RealDebridApi")
@@ -72,6 +75,7 @@ class ArchitectureTests {
                 "vault.medialibrary.inventory..",
                 "vault.medialibrary.identification..",
                 "vault.medialibrary.media..",
+                "vault.medialibrary.watchlist..",
                 "vault.medialibrary.playback..",
                 "vault.medialibrary.sync..",
                 "vault.medialibrary.jooq..",
@@ -94,6 +98,7 @@ class ArchitectureTests {
             .dependOnClassesThat()
             .resideInAnyPackage(
                 "vault.medialibrary.realdebrid..",
+                "vault.medialibrary.simkl..",
                 "vault.medialibrary.tmdb..",
             ).check(classes)
     }

@@ -11,6 +11,7 @@ include(
     ":features:inventory",
     ":features:identification",
     ":features:media",
+    ":features:watchlist",
     ":features:playback",
     ":features:sync",
     ":app",

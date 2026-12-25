@@ -9,7 +9,9 @@ import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import vault.medialibrary.CredentialCodec
+import vault.medialibrary.connection.ConnectionAuthorization
 import vault.medialibrary.connection.ConnectionRepository
+import vault.medialibrary.connection.DeviceCodeFlow
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.realdebrid.DeviceAuthorizationState.Authorized
 import vault.medialibrary.realdebrid.DeviceAuthorizationState.AwaitingApproval

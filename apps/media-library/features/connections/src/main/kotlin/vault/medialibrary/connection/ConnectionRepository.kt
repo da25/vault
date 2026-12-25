@@ -9,6 +9,7 @@ import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
 import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
 import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
+import java.net.URI
 import java.time.Instant
 import java.util.UUID
 
@@ -23,7 +24,13 @@ data class Connection(
     val provider: ServiceProvider,
     val status: ConnectionStatus = ConnectionStatus.ACTIVE,
     val lastSyncedAt: Instant? = null,
+    val accountUrl: URI? = null,
 )
+
+private fun ServiceProvider.accountUrl(externalAccountId: String): URI = when (this) {
+    ServiceProvider.real_debrid -> URI.create("https://real-debrid.com/account")
+    ServiceProvider.simkl -> URI.create("https://simkl.com/$externalAccountId/")
+}
 
 @Repository
 class ConnectionRepository(
@@ -43,10 +50,12 @@ class ConnectionRepository(
         .where(SERVICE_CONNECTION.USER_ID.eq(userId))
         .orderBy(SERVICE_CONNECTION.ID)
         .fetch { row ->
+            val provider = requireNotNull(row[SERVICE_CONNECTION.PROVIDER])
+            val externalAccountId = requireNotNull(row[SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID])
             Connection(
                 id = requireNotNull(row[SERVICE_CONNECTION.ID]),
-                externalAccountId = requireNotNull(row[SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID]),
-                provider = requireNotNull(row[SERVICE_CONNECTION.PROVIDER]),
+                externalAccountId = externalAccountId,
+                provider = provider,
                 status =
                 if (row[SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED] == true) {
                     ConnectionStatus.REAUTHORIZATION_REQUIRED
@@ -54,6 +63,7 @@ class ConnectionRepository(
                     ConnectionStatus.ACTIVE
                 },
                 lastSyncedAt = row[DEBRID_CONNECTION.LAST_SYNCED_AT]?.toInstant(),
+                accountUrl = provider.accountUrl(externalAccountId),
             )
         }
 
@@ -64,6 +74,43 @@ class ConnectionRepository(
                 .eq(id)
                 .and(SERVICE_CONNECTION.USER_ID.eq(userId)),
         ).fetchOne()
+
+    fun findByUserAndProvider(userId: UUID, provider: ServiceProvider): ServiceConnectionRecord? = dsl
+        .selectFrom(SERVICE_CONNECTION)
+        .where(
+            SERVICE_CONNECTION.USER_ID
+                .eq(userId)
+                .and(SERVICE_CONNECTION.PROVIDER.eq(provider)),
+        ).orderBy(SERVICE_CONNECTION.ID)
+        .limit(1)
+        .fetchOne()
+
+    fun connectProvider(
+        provider: ServiceProvider,
+        userId: UUID,
+        externalAccountId: String,
+        credentials: ByteArray,
+    ): UUID = requireNotNull(
+        dsl
+            .insertInto(SERVICE_CONNECTION)
+            .set(SERVICE_CONNECTION.USER_ID, userId)
+            .set(SERVICE_CONNECTION.PROVIDER, provider)
+            .set(SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID, externalAccountId)
+            .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
+            .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, false)
+            .onConflict(
+                SERVICE_CONNECTION.USER_ID,
+                SERVICE_CONNECTION.PROVIDER,
+                SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID,
+            ).doUpdate()
+            .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
+            .set(SERVICE_CONNECTION.AUTHORIZATION_GENERATION, field("uuidv7()", UUID::class.java))
+            .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, false)
+            .setNull(SERVICE_CONNECTION.REFRESH_LEASE_ID)
+            .setNull(SERVICE_CONNECTION.REFRESH_LEASE_UNTIL)
+            .returningResult(SERVICE_CONNECTION.ID)
+            .fetchSingle(SERVICE_CONNECTION.ID),
+    )
 
     fun summary(userId: UUID, id: UUID): Connection {
         val row =
@@ -82,10 +129,12 @@ class ConnectionRepository(
                         .eq(id)
                         .and(SERVICE_CONNECTION.USER_ID.eq(userId)),
                 ).fetchOne() ?: throw ConnectionNotFound()
+        val provider = requireNotNull(row[SERVICE_CONNECTION.PROVIDER])
+        val externalAccountId = requireNotNull(row[SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID])
         return Connection(
             id = requireNotNull(row[SERVICE_CONNECTION.ID]),
-            externalAccountId = requireNotNull(row[SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID]),
-            provider = requireNotNull(row[SERVICE_CONNECTION.PROVIDER]),
+            externalAccountId = externalAccountId,
+            provider = provider,
             status =
             if (row[SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED] == true) {
                 ConnectionStatus.REAUTHORIZATION_REQUIRED
@@ -93,6 +142,7 @@ class ConnectionRepository(
                 ConnectionStatus.ACTIVE
             },
             lastSyncedAt = row[DEBRID_CONNECTION.LAST_SYNCED_AT]?.toInstant(),
+            accountUrl = provider.accountUrl(externalAccountId),
         )
     }
 
@@ -129,32 +179,8 @@ class ConnectionRepository(
         externalAccountId: String,
         credentials: ByteArray,
     ): UUID {
-        // Connections are per app user: several users may link one account, and one user may link several.
-        // Relinking an account this user already owns replaces its credentials.
-        val id =
-            requireNotNull(
-                dsl
-                    .insertInto(SERVICE_CONNECTION)
-                    .set(SERVICE_CONNECTION.USER_ID, userId)
-                    .set(SERVICE_CONNECTION.PROVIDER, provider)
-                    .set(SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID, externalAccountId)
-                    .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
-                    .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, false)
-                    .onConflict(
-                        SERVICE_CONNECTION.USER_ID,
-                        SERVICE_CONNECTION.PROVIDER,
-                        SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID,
-                    ).doUpdate()
-                    .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
-                    // Reauthorization invalidates in-flight work; ordinary token refresh does not change this value.
-                    .set(SERVICE_CONNECTION.AUTHORIZATION_GENERATION, field("uuidv7()", UUID::class.java))
-                    .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, false)
-                    .setNull(SERVICE_CONNECTION.REFRESH_LEASE_ID)
-                    .setNull(SERVICE_CONNECTION.REFRESH_LEASE_UNTIL)
-                    .returningResult(SERVICE_CONNECTION.ID)
-                    .fetchSingle(SERVICE_CONNECTION.ID),
-            )
         // Always lock the service parent before its debrid extension, including reauthorization.
+        val id = connectProvider(provider, userId, externalAccountId, credentials)
         dsl
             .insertInto(DEBRID_CONNECTION)
             .set(DEBRID_CONNECTION.ID, id)

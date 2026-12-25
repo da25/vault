@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid
+package vault.medialibrary.connection
 
 import io.swagger.v3.oas.annotations.headers.Header
 import io.swagger.v3.oas.annotations.media.Content
@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
 import vault.medialibrary.identity.AppPrincipal
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.net.URI
@@ -31,9 +32,13 @@ data class CreateConnectionAuthorizationRequest(
     val connectionId: UUID? = null,
 )
 
+/** Generic provider-routed device authorization controller (`/api/connection-authorizations`). */
 @RestController
 @RequestMapping(AUTHORIZATIONS_PATH, produces = [MediaType.APPLICATION_JSON_VALUE])
-class ConnectionAuthorizationController(private val authorization: DeviceAuthorizationService) {
+class ConnectionAuthorizationController(handlers: List<ProviderAuthorizationHandler>) {
+    private val handlersByProvider: Map<ServiceProvider, ProviderAuthorizationHandler> =
+        handlers.associateBy { it.provider }
+
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
     @ResponseStatus(HttpStatus.CREATED)
     fun createConnectionAuthorization(
@@ -43,10 +48,10 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
         @RequestBody
         request: CreateConnectionAuthorizationRequest,
     ): ResponseEntity<ConnectionAuthorization> {
-        val started =
-            when (request.provider) {
-                ServiceProvider.real_debrid -> authorization.start(principal.userId, request.connectionId)
-            }
+        val handler =
+            handlersByProvider[request.provider]
+                ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported provider: ${request.provider}")
+        val started = handler.start(principal.userId, request.connectionId)
         return ResponseEntity.created(URI.create("$AUTHORIZATIONS_PATH/${started.id}")).body(started)
     }
 
@@ -56,7 +61,14 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
         principal: AppPrincipal,
         @PathVariable
         id: UUID,
-    ): ConnectionAuthorization = authorization.get(principal.userId, id)
+    ): ConnectionAuthorization {
+        for (handler in handlersByProvider.values) {
+            handler.find(principal.userId, id)?.let {
+                return it
+            }
+        }
+        throw AuthorizationNotFound()
+    }
 
     @PostMapping("/{id}/complete")
     @ApiResponses(
@@ -87,17 +99,23 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
         principal: AppPrincipal,
         @PathVariable
         id: UUID,
-    ): ResponseEntity<ConnectionAuthorization> = when (val result = authorization.complete(principal.userId, id)) {
-        is ConnectionAuthorization.Pending -> {
-            ResponseEntity
-                .accepted()
-                .header(HttpHeaders.RETRY_AFTER, result.flow.pollIntervalSeconds.toString())
-                .body(result)
-        }
+    ): ResponseEntity<ConnectionAuthorization> {
+        for (handler in handlersByProvider.values) {
+            val result = handler.complete(principal.userId, id) ?: continue
+            return when (result) {
+                is ConnectionAuthorization.Pending -> {
+                    ResponseEntity
+                        .accepted()
+                        .header(HttpHeaders.RETRY_AFTER, result.flow.pollIntervalSeconds.toString())
+                        .body(result)
+                }
 
-        is ConnectionAuthorization.Completed -> {
-            ResponseEntity.ok(result)
+                is ConnectionAuthorization.Completed -> {
+                    ResponseEntity.ok(result)
+                }
+            }
         }
+        throw AuthorizationNotFound()
     }
 
     @DeleteMapping("/{id}")
@@ -108,6 +126,10 @@ class ConnectionAuthorizationController(private val authorization: DeviceAuthori
         @PathVariable
         id: UUID,
     ) {
-        authorization.cancel(principal.userId, id)
+        for (handler in handlersByProvider.values) {
+            if (handler.cancel(principal.userId, id)) {
+                return
+            }
+        }
     }
 }
