@@ -7,6 +7,8 @@ import { CinemaArtwork } from "./CinemaArtwork";
 
 export function MediaCard({
   media,
+  logoUrl,
+  showTitleOverlay = false,
   eager,
   priority,
   isOpen,
@@ -14,6 +16,8 @@ export function MediaCard({
   onToggleOpen,
 }: {
   media: Media;
+  logoUrl?: string | null;
+  showTitleOverlay?: boolean;
   eager: boolean;
   priority?: "high";
   isOpen: boolean;
@@ -51,7 +55,13 @@ export function MediaCard({
         onPointerLeave={() => setHovered(false)}
         onClick={() => onToggleOpen(media.id, isOpen)}
       >
-        <CinemaArtwork media={media} eager={eager} priority={priority} />
+        <CinemaArtwork
+          media={media}
+          logoUrl={logoUrl}
+          showTitleOverlay={showTitleOverlay}
+          eager={eager}
+          priority={priority}
+        />
       </button>
     </div>
   );

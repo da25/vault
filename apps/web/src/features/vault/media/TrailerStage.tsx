@@ -1,30 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { VaultError } from "@/lib/http";
-import { getListConnectionsQueryKey, useCreatePlayback } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
-import {
-  extractReleaseBadges,
-  formatBytes,
-  launchInPlayer,
-  type PlayerId,
-} from "../lib/preferences";
-import { mediaEntriesQuery, type Media } from "../lib/queries";
-import type { ConnectedAccount } from "./VaultDock";
-import { ProviderLogo } from "./BrandLogos";
+import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
-import { PillScroller } from "./PillScroller";
 import { TrailerPlayer } from "./TrailerPlayer";
 
 const EXPAND_SCALE = 1.75;
 const MAX_EXPAND_WIDTH = 920;
 const QUIET_DELAY_MS = 2_200;
 const WAKE_THROTTLE_MS = 250;
-const COPY_FEEDBACK_MS = 1_800;
 const BOX_POSITION_EPSILON_PX = 0.5;
 const BOX_SCALE_EPSILON = 0.002;
 const STAGE_GUTTER_PX = 16;
@@ -56,12 +43,10 @@ function sameBox(a: StageBox | null, b: StageBox): boolean {
   );
 }
 
-/** Shelf-anchored, native compositor-sticky 16:9 trailer stage with auto-hide chrome and fullscreen. */
+/** Domain-agnostic, shelf-anchored 16:9 trailer stage with auto-hide chrome, fullscreen, and a `footer` slot. */
 export function TrailerStage({
   media,
-  accounts,
-  connectionIds,
-  player,
+  footer,
   sound,
   shelfRef,
   cardRefs,
@@ -69,57 +54,20 @@ export function TrailerStage({
   onClose,
 }: {
   media: Media;
-  accounts: ConnectedAccount[];
-  connectionIds: string[];
-  player: PlayerId;
+  footer?: React.ReactNode;
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
   cardRefs: React.RefObject<Map<string, HTMLButtonElement | null>>;
   trailerPositions: React.RefObject<Map<string, number>>;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const shellRef = useRef<HTMLDivElement>(null);
   const quietTimer = useRef<number | null>(null);
-  const copiedTimer = useRef<number | null>(null);
   const lastWakeRef = useRef(0);
   const [box, setBox] = useState<StageBox | null>(null);
   const [hoveringControls, setHoveringControls] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quiet, setQuiet] = useState(false);
-  const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-    };
-  }, []);
-
-  const entries = useQuery(mediaEntriesQuery(media.id, connectionIds));
-  const play = useCreatePlayback({
-    mutation: {
-      onSuccess: (result, { data: { entryId } }) => {
-        void launchInPlayer(player, result.streamUrl)
-          .then((outcome) => {
-            if (outcome === "copied") {
-              setCopiedEntryId(entryId);
-              if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-              copiedTimer.current = window.setTimeout(() => {
-                setCopiedEntryId((prev) => (prev === entryId ? null : prev));
-              }, COPY_FEEDBACK_MS);
-            }
-          })
-          .catch(() => {
-            // Ignore clipboard permission denials; user can retry or switch player.
-          });
-      },
-      onError: (err) => {
-        if (err instanceof VaultError && err.status === 409) {
-          void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
-        }
-      },
-    },
-  });
 
   const toggleFullscreen = useCallback(() => {
     const shell = shellRef.current;
@@ -262,8 +210,6 @@ export function TrailerStage({
     };
   }, [media.id, shelfRef, cardRefs]);
 
-  const list = entries.data ?? [];
-
   return (
     <div className="cinema-sticky-track">
       <div style={{ height: box ? `${box.top}px` : 0 }} aria-hidden="true" />
@@ -351,69 +297,7 @@ export function TrailerStage({
               onPointerEnter={() => setHoveringControls(true)}
               onPointerLeave={() => setHoveringControls(false)}
             >
-              {entries.error && (
-                <button type="button" className="sym-pill" onClick={() => void entries.refetch()}>
-                  Retry
-                </button>
-              )}
-              {play.error && (
-                <p className="vault-gate-error" role="alert">
-                  {play.error instanceof Error ? play.error.message : "Could not start playback."}
-                </p>
-              )}
-              {list.length > 0 && (
-                <PillScroller label="Available copies" itemCount={list.length} className="w-full">
-                  {list.map((entry, index) => {
-                    const size = entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : null;
-                    const badges = extractReleaseBadges(entry.name);
-                    const opening = play.isPending && play.variables?.data.entryId === entry.id;
-                    const copied = copiedEntryId === entry.id;
-                    const account = accounts.find((a) => a.id === entry.connectionId);
-                    const accountLabel = account ? account.accountName : undefined;
-                    const tooltip = accountLabel ? `${entry.name} · ${accountLabel}` : entry.name;
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        className="sym-pill"
-                        title={tooltip}
-                        aria-label={`Play ${tooltip}`}
-                        disabled={play.isPending}
-                        onClick={() => {
-                          feedback(sound, "play");
-                          play.mutate({ data: { entryId: entry.id } });
-                        }}
-                      >
-                        {account && (
-                          <ProviderLogo
-                            logoUrl={account.logoUrl}
-                            label={account.providerLabel}
-                            size={13}
-                          />
-                        )}
-                        {opening ? (
-                          <span>…</span>
-                        ) : copied ? (
-                          <span>Copied</span>
-                        ) : (
-                          <>
-                            {entry.videoResolution && <span>{entry.videoResolution}</span>}
-                            {badges.map((badge) => (
-                              <span key={badge} className="text-white/75">
-                                {badge}
-                              </span>
-                            ))}
-                            {size && <span className="text-white/55">{size}</span>}
-                            {!entry.videoResolution && badges.length === 0 && !size && (
-                              <span>{index + 1}</span>
-                            )}
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
-                </PillScroller>
-              )}
+              {footer}
             </div>
           </div>
         </motion.div>
