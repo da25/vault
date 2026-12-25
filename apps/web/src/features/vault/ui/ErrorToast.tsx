@@ -1,10 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, Copy, X } from "lucide-react";
-
-const COPY_FEEDBACK_MS = 1_800;
+import { useCopyFeedback } from "../lib/useCopyFeedback";
 
 export function ErrorToast({
   message,
@@ -17,18 +15,7 @@ export function ErrorToast({
   onRetry?: () => void;
   onDismiss: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copyDiagnostics() {
-    if (!diagnostics || !message) return;
-    try {
-      await navigator.clipboard.writeText(`${message}\n${diagnostics}`);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
-    } catch {
-      // Clipboard unavailable (e.g. insecure context).
-    }
-  }
+  const { copied, copy } = useCopyFeedback();
 
   return (
     <AnimatePresence>
@@ -50,7 +37,7 @@ export function ErrorToast({
               className="vault-toast-close"
               aria-label="Copy error diagnostics"
               title={`Copy diagnostics (${diagnostics})`}
-              onClick={() => void copyDiagnostics()}
+              onClick={() => void copy(`${message}\n${diagnostics}`)}
             >
               {copied ? (
                 <Check size={12} aria-hidden="true" />

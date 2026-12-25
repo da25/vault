@@ -1,0 +1,266 @@
+"use client";
+
+import { useDeferredValue, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDownAZ, ClockArrowDown } from "lucide-react";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
+import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
+import { getListMediaInfiniteQueryKey, useListMediaInfinite } from "@/lib/api/vault";
+import { formatErrorDiagnostics } from "@/lib/http";
+import { ConnectFlow } from "../accounts/ConnectFlow";
+import { feedback } from "../lib/feedback";
+import { PAGE_SIZE, type Media } from "../lib/queries";
+import { useDismissibleError } from "../lib/useDismissibleError";
+import { useSyncState } from "../lib/useSyncState";
+import { MediaGrid } from "../media/MediaGrid";
+import { DockRightControls } from "../shell/DockRightControls";
+import { SearchPill, SortSelect, VaultDock, VaultTabs } from "../shell/ShelfControls";
+import { useVaultShell } from "../shell/VaultShellContext";
+import { EmptyState } from "../ui/EmptyState";
+import { ErrorToast } from "../ui/ErrorToast";
+import { GateStatus } from "../ui/GateStatus";
+import { ConnectionFilterControl } from "./ConnectionFilterControl";
+import { LibraryPlaybackBar } from "./LibraryPlaybackBar";
+import { TopBarSyncControl } from "./TopBarSyncControl";
+
+const MEDIA_STALE_TIME_MS = 60_000;
+const EMPTY_IDS: string[] = [];
+const LIBRARY_SORT_OPTIONS = [
+  { value: "RECENT", label: "Recent", icon: ClockArrowDown },
+  { value: "TITLE", label: "A–Z", icon: ArrowDownAZ },
+] as const;
+const LIBRARY_SORT_VALUES = ["RECENT", "TITLE"] as const;
+
+/** `/library` route view: mounts ONLY Debrid media + sync hooks. Zero Watchlist coupling. */
+export function LibraryView() {
+  const router = useRouter();
+  const client = useQueryClient();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const {
+    debridAccounts,
+    sound,
+    signOutError,
+    isConnectionsPending,
+    connectionsError,
+    refetchConnections,
+    refreshConnections,
+  } = useVaultShell();
+
+  const [sort, setSort] = useQueryState(
+    "sort",
+    parseAsStringLiteral(LIBRARY_SORT_VALUES).withDefault("RECENT"),
+  );
+  const [selectedIds, setSelectedIds] = useQueryState(
+    "conn",
+    parseAsArrayOf(parseAsString).withDefault(EMPTY_IDS),
+  );
+  const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
+  const deferredSearch = useDeferredValue(search.trim());
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const hasDebrid = !isConnectionsPending && debridAccounts.length > 0;
+  const debridIdSet = new Set(debridAccounts.map((a) => a.id));
+  const effectiveConnectionIds = selectedIds.filter((id) => debridIdSet.has(id));
+  const activeDebridIds = debridAccounts.filter((a) => a.status === "ACTIVE").map((a) => a.id);
+  const defaultSyncIds =
+    activeDebridIds.length > 0 ? activeDebridIds : debridAccounts.map((a) => a.id);
+
+  const mediaQuery = useListMediaInfinite(
+    {
+      type: "movie",
+      sort,
+      search: deferredSearch,
+      connectionId: effectiveConnectionIds.length > 0 ? effectiveConnectionIds : undefined,
+      limit: PAGE_SIZE,
+    },
+    {
+      query: {
+        enabled: hasDebrid,
+        initialPageParam: undefined,
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+        placeholderData: keepPreviousData,
+        staleTime: MEDIA_STALE_TIME_MS,
+        refetchOnWindowFocus: false,
+      },
+    },
+  );
+
+  const items: Media[] = [
+    ...new Map(
+      (mediaQuery.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [item.id, item]),
+    ).values(),
+  ];
+
+  const syncState = useSyncState({
+    shelfItemCount: items.length,
+    onPullUpdates: () => {
+      void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
+      if (sort === "RECENT") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+  });
+
+  const rawError =
+    signOutError ??
+    syncState.error ??
+    (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
+  const { visibleMessage, dismiss, reset } = useDismissibleError(
+    rawError,
+    mediaQuery.errorUpdatedAt,
+  );
+
+  if (isConnectionsPending) {
+    return <GateStatus loading label="Loading library" />;
+  }
+
+  if (connectionsError) {
+    return (
+      <GateStatus
+        error={
+          connectionsError instanceof Error ? connectionsError.message : "Could not load accounts."
+        }
+        onRetry={refetchConnections}
+      />
+    );
+  }
+
+  const isPending = hasDebrid && mediaQuery.isPending;
+  const hasBrowseableItems =
+    hasDebrid && (items.length > 0 || Boolean(deferredSearch) || isPending);
+  const isEmpty =
+    hasDebrid && !isPending && !mediaQuery.error && items.length === 0 && !deferredSearch;
+  const isNoMatch =
+    hasDebrid && !isPending && !mediaQuery.error && items.length === 0 && Boolean(deferredSearch);
+
+  return (
+    <div className="vault-app">
+      <VaultDock
+        left={
+          <>
+            <VaultTabs />
+            {hasBrowseableItems && (
+              <SortSelect
+                value={sort}
+                options={LIBRARY_SORT_OPTIONS}
+                sound={sound}
+                onChange={(next) => void setSort(next)}
+              />
+            )}
+            {hasBrowseableItems && debridAccounts.length > 1 && (
+              <ConnectionFilterControl
+                accounts={debridAccounts}
+                selectedIds={effectiveConnectionIds}
+                sound={sound}
+                onChange={(nextIds) => void setSelectedIds(nextIds.length > 0 ? nextIds : null)}
+              />
+            )}
+          </>
+        }
+        right={
+          <>
+            {hasBrowseableItems && (
+              <SearchPill
+                value={search}
+                expanded={searchOpen || search.length > 0}
+                inputRef={searchRef}
+                sound={sound}
+                onExpandedChange={setSearchOpen}
+                onChange={(next) => void setSearch(next)}
+              />
+            )}
+            {hasDebrid && (
+              <TopBarSyncControl
+                syncPhase={syncState.phase}
+                sound={sound}
+                accounts={debridAccounts}
+                runningConnectionIds={[...syncState.runningConnectionIds]}
+                onSyncTrigger={syncState.startSync}
+                onSyncStop={syncState.stopSync}
+                onPullNew={syncState.acknowledgeUpdates}
+                onReconnectAccount={() => router.push("/accounts")}
+              />
+            )}
+            <DockRightControls />
+          </>
+        }
+      />
+
+      {!hasDebrid ? (
+        <ConnectFlow
+          sound={sound}
+          capability="INVENTORY"
+          onConnected={(startedSyncs) => refreshConnections(startedSyncs)}
+        />
+      ) : isEmpty ? (
+        <EmptyState
+          message={syncState.busy ? "Finding media…" : "Your library is empty."}
+          action={
+            !syncState.busy && (
+              <button
+                type="button"
+                className="sym-play-primary"
+                disabled={syncState.isStarting}
+                onClick={() => {
+                  feedback(sound, "open");
+                  syncState.startSync(defaultSyncIds);
+                }}
+              >
+                Sync library
+              </button>
+            )
+          }
+        />
+      ) : isNoMatch ? (
+        <EmptyState
+          message="No matching titles."
+          action={
+            <button
+              type="button"
+              className="sym-pill"
+              onClick={() => {
+                feedback(sound, "close");
+                void setSearch("");
+                setSearchOpen(false);
+              }}
+            >
+              Clear search
+            </button>
+          }
+        />
+      ) : (
+        <MediaGrid
+          items={items}
+          isPending={isPending}
+          hasNextPage={Boolean(mediaQuery.hasNextPage)}
+          isFetchingNextPage={mediaQuery.isFetchingNextPage}
+          isFetchNextPageError={mediaQuery.isFetchNextPageError}
+          onLoadMore={() => void mediaQuery.fetchNextPage()}
+          onFocusSearch={() => {
+            setSearchOpen(true);
+            searchRef.current?.focus();
+          }}
+          sound={sound}
+          renderStageFooter={(media) => (
+            <LibraryPlaybackBar mediaId={media.id} connectionIds={effectiveConnectionIds} />
+          )}
+        />
+      )}
+
+      <ErrorToast
+        message={visibleMessage}
+        diagnostics={visibleMessage ? formatErrorDiagnostics(mediaQuery.error) : null}
+        onRetry={
+          mediaQuery.error
+            ? () => {
+                feedback(sound, "open");
+                reset();
+                void mediaQuery.refetch();
+              }
+            : undefined
+        }
+        onDismiss={dismiss}
+      />
+    </div>
+  );
+}

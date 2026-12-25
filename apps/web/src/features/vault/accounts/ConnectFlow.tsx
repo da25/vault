@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { VaultError, vaultFetchWithResponse } from "@/lib/http";
 import {
   createSync,
@@ -10,7 +10,7 @@ import {
   useListProviders,
 } from "@/lib/api/vault";
 import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
-import { ConnectGate, type ProviderOption } from "./ConnectGate";
+import { ConnectGate, type ManagedAccount, type ProviderOption } from "./ConnectGate";
 
 const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
 const DEFAULT_AUTH_TTL_MS = 10 * 60_000;
@@ -26,14 +26,22 @@ function toProviderOption(provider: Provider): ProviderOption {
 
 export function ConnectFlow({
   sound,
-  reconnectConnectionId,
+  title,
+  capability,
+  connectedAccounts,
+  externalError,
   onConnected,
+  onDisconnectAccount,
   onBack,
   onSignOut,
 }: {
   sound: boolean;
-  reconnectConnectionId?: string;
+  title?: string;
+  capability?: Provider["capabilities"][number];
+  connectedAccounts?: ManagedAccount[];
+  externalError?: string;
   onConnected: (startedSyncs?: Sync[]) => void;
+  onDisconnectAccount?: (account: ManagedAccount) => void;
   onBack?: () => void;
   onSignOut?: () => void;
 }) {
@@ -47,7 +55,9 @@ export function ConnectFlow({
       select: (res) => res.items,
     },
   });
-  const providerOptions = (providers.data ?? []).map(toProviderOption);
+  const providerOptions = (providers.data ?? [])
+    .filter((p) => !capability || p.capabilities.includes(capability))
+    .map(toProviderOption);
 
   const start = useCreateConnectionAuthorization({
     mutation: {
@@ -61,6 +71,17 @@ export function ConnectFlow({
   });
 
   const cancel = useCancelConnectionAuthorization();
+  const activeAuthProvider = authorization
+    ? (providers.data ?? []).find((p) => p.id === authorization.provider)
+    : undefined;
+  const supportsInventory =
+    activeAuthProvider?.capabilities.includes("INVENTORY") ??
+    authorization?.provider === "real_debrid";
+
+  const notifyConnected = useEffectEvent((startedSyncs?: Sync[]) => {
+    setAuthorization(undefined);
+    onConnected(startedSyncs);
+  });
 
   useEffect(() => {
     if (!authorization || authorization.status !== PENDING_AUTH_STATUS) return;
@@ -94,7 +115,7 @@ export function ConnectFlow({
         } else {
           const completed = result.data;
           let startedSyncs: Sync[] | undefined;
-          if (completed.status === "COMPLETED") {
+          if (completed.status === "COMPLETED" && supportsInventory) {
             try {
               const syncRes = await createSync(
                 { connectionIds: [completed.connectionId] },
@@ -102,11 +123,11 @@ export function ConnectFlow({
               );
               startedSyncs = syncRes.items;
             } catch {
-              // Sync start is best-effort; VaultShelf will still load the connection.
+              // Sync start is best-effort; LibraryView will still load the connection.
             }
           }
           if (!controller.signal.aborted) {
-            onConnected(startedSyncs);
+            notifyConnected(startedSyncs);
           }
           return;
         }
@@ -127,24 +148,27 @@ export function ConnectFlow({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [authorization, deadline, onConnected]);
+  }, [authorization, deadline, supportsInventory]);
 
   const errorMessage =
     problem ??
+    externalError ??
     (start.error instanceof Error ? start.error.message : undefined) ??
     (cancel.error instanceof Error ? cancel.error.message : undefined) ??
     (providers.error instanceof Error ? providers.error.message : undefined);
 
   const flow = authorization?.status === PENDING_AUTH_STATUS ? authorization.flow : undefined;
   const providerLabel =
-    providerOptions.find((p) => p.id === authorization?.provider)?.label ??
+    (providers.data ?? []).find((p) => p.id === authorization?.provider)?.displayName ??
     authorization?.provider ??
     "Provider";
 
   return (
     <ConnectGate
       sound={sound}
+      title={title}
       providers={providerOptions}
+      connectedAccounts={connectedAccounts}
       pending={start.isPending || cancel.isPending || providers.isPending}
       error={errorMessage}
       device={
@@ -156,20 +180,31 @@ export function ConnectFlow({
             }
           : undefined
       }
-      onStart={(providerId) => {
+      onStart={(nextProviderId) => {
         setProblem(undefined);
         start.mutate({
           data: {
-            provider: providerId as Provider["id"],
-            connectionId: reconnectConnectionId ?? null,
+            provider: nextProviderId,
+            connectionId: null,
           },
         });
       }}
+      onReconnectAccount={(account) => {
+        setProblem(undefined);
+        start.mutate({
+          data: {
+            provider: account.provider,
+            connectionId: account.id,
+          },
+        });
+      }}
+      onDisconnectAccount={onDisconnectAccount}
       onCancel={() => {
         if (authorization) {
           cancel.mutate({ id: authorization.id });
         }
         setAuthorization(undefined);
+        setProblem(undefined);
       }}
       onBack={onBack}
       onSignOut={onSignOut}
