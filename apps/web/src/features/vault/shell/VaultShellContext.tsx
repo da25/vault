@@ -2,6 +2,7 @@
 
 import "../styles/vault.css";
 import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import { logout } from "@/lib/http";
@@ -9,17 +10,36 @@ import {
   getGetCurrentUserQueryKey,
   getListConnectionsQueryKey,
   getListMediaInfiniteQueryKey,
+  getListMediaInfiniteQueryOptions,
   getListProvidersQueryKey,
   getListSyncsQueryKey,
 } from "@/lib/api/vault";
 import { usePlayerPreference, useSoundPreference, type PlayerId } from "../lib/preferences";
-import { currentUserQuery, type AppUser, type Provider, type Sync } from "../lib/queries";
+import {
+  currentUserQuery,
+  PAGE_SIZE,
+  type AppUser,
+  type MediaSort,
+  type Provider,
+  type Sync,
+} from "../lib/queries";
 import { useVaultConnections, type ConnectedAccount } from "../lib/useVaultConnections";
+import { watchlistInfiniteQueryOptions, type WatchlistSort } from "../lib/watchlist";
 import { GateStatus } from "../ui/GateStatus";
 import { SignInGate } from "./SignInGate";
 
 const LOGIN_QUERY_PARAM = "login";
 const LOGIN_FAILED_VALUE = "failed";
+const ROUTE_PREFETCH_STALE_TIME_MS = 60_000;
+
+function parseLibrarySort(raw: string | null): MediaSort {
+  return raw === "TITLE" ? "TITLE" : "RECENT";
+}
+
+function parseWatchlistSort(raw: string | null): WatchlistSort {
+  if (raw === "RECENT" || raw === "TITLE") return raw;
+  return "RELEASED";
+}
 
 export interface VaultShellValue {
   user: AppUser;
@@ -53,18 +73,19 @@ export function useVaultShell(): VaultShellValue {
 
 function VaultAuthenticatedShell({
   user,
+  conn,
   onSignOut,
   signOutError,
   children,
 }: {
   user: AppUser;
+  conn: ReturnType<typeof useVaultConnections>;
   onSignOut: () => void;
   signOutError: string | null;
   children: React.ReactNode;
 }) {
   const [sound, setSound] = useSoundPreference();
   const [player, setPlayer] = usePlayerPreference();
-  const conn = useVaultConnections();
 
   return (
     <VaultShellContext.Provider
@@ -99,6 +120,7 @@ function VaultAuthenticatedShell({
  */
 export function VaultShellProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient();
+  const pathname = usePathname();
   const [loginParam, setLoginParam] = useQueryState(LOGIN_QUERY_PARAM, parseAsString);
   const [loginFailed] = useState(() => loginParam === LOGIN_FAILED_VALUE);
 
@@ -108,7 +130,43 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     }
   }, [loginParam, setLoginParam]);
 
+  // Fire auth, connections/providers, and the active route's initial shelf page in parallel
+  // so cold loads don't chain 3 sequential round-trips before painting LCP artwork.
   const me = useQuery(currentUserQuery());
+  const conn = useVaultConnections(me.isPending || Boolean(me.data));
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (pathname === "/library" && !params.has("conn")) {
+      const sort = parseLibrarySort(params.get("sort"));
+      const search = (params.get("q") ?? "").trim();
+      void client.prefetchInfiniteQuery({
+        ...getListMediaInfiniteQueryOptions(
+          {
+            type: "movie",
+            sort,
+            search,
+            connectionId: undefined,
+            limit: PAGE_SIZE,
+          },
+          {
+            query: {
+              initialPageParam: undefined,
+              getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+              staleTime: ROUTE_PREFETCH_STALE_TIME_MS,
+            },
+          },
+        ),
+        initialPageParam: undefined,
+      });
+    } else if (pathname === "/watchlist") {
+      const sort = parseWatchlistSort(params.get("sort"));
+      const search = (params.get("q") ?? "").trim();
+      void client.prefetchInfiniteQuery(watchlistInfiniteQueryOptions({ sort, search }));
+    }
+    // Intentionally run once on cold mount; subsequent SPA transitions fetch directly in each view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const signOut = useMutation({
     mutationFn: logout,
@@ -154,6 +212,7 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
   return (
     <VaultAuthenticatedShell
       user={me.data}
+      conn={conn}
       onSignOut={() => signOut.mutate()}
       signOutError={signOut.error instanceof Error ? signOut.error.message : null}
     >

@@ -13,14 +13,10 @@ export function watchlistQueryKey(params?: { sort?: WatchlistSort; search?: stri
   return ["watchlist", params?.sort ?? "RELEASED", params?.search ?? ""] as const;
 }
 
-export function useWatchlistInfinite(params: {
-  sort: WatchlistSort;
-  search: string;
-  enabled: boolean;
-}) {
-  return useInfiniteQuery({
+export function watchlistInfiniteQueryOptions(params: { sort: WatchlistSort; search: string }) {
+  return {
     queryKey: watchlistQueryKey({ sort: params.sort, search: params.search }),
-    queryFn: ({ pageParam, signal }) =>
+    queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal?: AbortSignal }) =>
       listWatchlist(
         {
           sort: params.sort,
@@ -31,10 +27,21 @@ export function useWatchlistInfinite(params: {
         { signal },
       ),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    getNextPageParam: (lastPage: Awaited<ReturnType<typeof listWatchlist>>) =>
+      lastPage.nextCursor ?? undefined,
+    staleTime: WATCHLIST_STALE_TIME_MS,
+  };
+}
+
+export function useWatchlistInfinite(params: {
+  sort: WatchlistSort;
+  search: string;
+  enabled: boolean;
+}) {
+  return useInfiniteQuery({
+    ...watchlistInfiniteQueryOptions({ sort: params.sort, search: params.search }),
     enabled: params.enabled,
     placeholderData: keepPreviousData,
-    staleTime: WATCHLIST_STALE_TIME_MS,
     refetchOnWindowFocus: false,
   });
 }

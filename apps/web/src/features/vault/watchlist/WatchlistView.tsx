@@ -59,7 +59,7 @@ export function WatchlistView() {
   const watchlistQuery = useWatchlistInfinite({
     sort,
     search: deferredSearch,
-    enabled: !isConnectionsPending,
+    enabled: true,
   });
 
   const rawError =
