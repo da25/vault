@@ -59,3 +59,23 @@ interface ProviderPlaybackSource {
 fun interface ExpiredAuthorizationCleaner {
     fun deleteExpired(): Int
 }
+
+/** Provider-specific device authorization handler plugged into `/api/connection-authorizations`. */
+interface ProviderAuthorizationHandler {
+    val provider: ServiceProvider
+
+    fun start(userId: UUID, connectionId: UUID? = null): ConnectionAuthorization
+
+    fun find(userId: UUID, attemptId: UUID): ConnectionAuthorization?
+
+    fun complete(userId: UUID, attemptId: UUID): ConnectionAuthorization?
+
+    fun cancel(userId: UUID, attemptId: UUID): Boolean
+}
+
+/** Optional provider hook invoked before deleting a connection via `DELETE /api/connections/{id}`. */
+interface ProviderConnectionRevoker {
+    val provider: ServiceProvider
+
+    fun revoke(userId: UUID, connection: ServiceConnectionRecord)
+}
