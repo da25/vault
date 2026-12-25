@@ -90,7 +90,7 @@ class SimklClientTests {
                     okJson(
                         """
                         {
-                          "ids": { "simkl": 12345, "slug": "the-holdovers", "imdb": "tt14849194" },
+                          "ids": { "simkl": 12345, "slug": "the-holdovers", "imdb": "tt14849194", "tmdb": "840430" },
                           "fanart": "abc/fan",
                           "logo": "abc/logo",
                           "runtime": 133,
@@ -108,6 +108,7 @@ class SimklClientTests {
         assertNotNull(detail)
         assertEquals("the-holdovers", detail.slug)
         assertEquals("tt14849194", detail.imdbId)
+        assertEquals(840430L, detail.tmdbId)
         assertEquals("AhKLpJmHhIg", detail.youtubeTrailerKey)
         assertEquals(7.9, detail.rating)
         assertEquals(133, detail.runtimeMinutes)
@@ -139,7 +140,7 @@ class SimklClientTests {
                                 "title": "The Holdovers",
                                 "year": 2023,
                                 "poster": "p1",
-                                "ids": { "simkl": 12345, "slug": "the-holdovers", "imdb": "tt14849194" }
+                                "ids": { "simkl": 12345, "slug": "the-holdovers", "imdb": "tt14849194", "tmdb": 840430 }
                               }
                             }
                           ]
@@ -157,6 +158,7 @@ class SimklClientTests {
         assertEquals(1, items.size)
         assertEquals(12345L, items.first().simklId)
         assertEquals("The Holdovers", items.first().title)
+        assertEquals(840430L, items.first().tmdbId)
     }
 
     @Test

@@ -100,6 +100,7 @@ data class SimklIdsDto(
     val simkl: Long,
     val slug: String? = null,
     val imdb: String? = null,
+    val tmdb: String? = null,
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)
