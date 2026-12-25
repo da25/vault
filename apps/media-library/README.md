@@ -81,6 +81,18 @@ docker compose up -d --wait
 ./gradlew :app:bootRun
 ```
 
+### Optional: zero-config local OIDC (`local-oidc` profile)
+
+To run locally without a Google OAuth client (offline dev or multi-user testing),
+enable the opt-in `local-oidc` Compose and Spring profile. It starts a local
+`mock-oauth2-server` on `127.0.0.1:8090` and exercises the exact same Spring
+Security OIDC, JWKS, `AppOidcUserService`, and JDBC session flow:
+
+```sh
+docker compose --profile local-oidc up -d --wait
+SPRING_PROFILES_ACTIVE=local,local-oidc ./gradlew :app:bootRun
+```
+
 The default `local` profile enables Compose and local HTTP cookies. Shared runtime
 settings live in `app/src/main/resources/application.yaml`; local datasource/Compose
 settings live in `app/src/main/resources/application-local.yaml`. Compose stores PostgreSQL 18 under the

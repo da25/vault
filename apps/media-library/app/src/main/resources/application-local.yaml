@@ -3,27 +3,13 @@ spring:
     import:
       - optional:file:./.local/application-secrets.yaml
       - optional:file:./.local/openai-secrets.properties
-  security:
-    oauth2:
-      client:
-        registration:
-          google:
-            client-id: ${GOOGLE_CLIENT_ID:local-client}
-            client-secret: ${GOOGLE_CLIENT_SECRET:local-secret}
-        provider:
-          google:
-            issuer-uri: ${GOOGLE_ISSUER_URI:http://127.0.0.1:${OIDC_PORT:8090}/default}
   datasource:
-    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:64345}/${POSTGRES_DB:mydatabase}
+    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:64345}/mydatabase
     username: myuser
     password: secret # Public local development credential; never use for a remote database.
   docker:
     compose:
       enabled: true
-
-app:
-  simkl:
-    client-id: ${SIMKL_CLIENT_ID:}
 
 server:
   servlet:

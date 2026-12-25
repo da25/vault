@@ -33,6 +33,10 @@ services:
       timeout: 3s
       retries: 20
   oidc:
+    profiles:
+      - local-oidc
+    # Distroless Jib image (no /bin/sh, wget, or curl for an in-container healthcheck);
+    # serves /isalive and /default/.well-known/openid-configuration on 127.0.0.1:8090.
     image: 'ghcr.io/navikt/mock-oauth2-server:2.1.10'
     ports:
       - '127.0.0.1:${OIDC_PORT:-8090}:8080'
