@@ -15,6 +15,7 @@ export type CompletedProvider = (typeof CompletedProvider)[keyof typeof Complete
 
 export const CompletedProvider = {
   real_debrid: "real_debrid",
+  simkl: "simkl",
 } as const;
 
 export type CompletedStatus = (typeof CompletedStatus)[keyof typeof CompletedStatus];
@@ -35,6 +36,7 @@ export type ConnectionProvider = (typeof ConnectionProvider)[keyof typeof Connec
 
 export const ConnectionProvider = {
   real_debrid: "real_debrid",
+  simkl: "simkl",
 } as const;
 
 export type ConnectionStatus = (typeof ConnectionStatus)[keyof typeof ConnectionStatus];
@@ -45,6 +47,8 @@ export const ConnectionStatus = {
 } as const;
 
 export interface Connection {
+  /** @nullable */
+  accountUrl?: string | null;
   externalAccountId: string;
   id: string;
   /** @nullable */
@@ -58,6 +62,7 @@ export type ConnectionAuthorizationProvider =
 
 export const ConnectionAuthorizationProvider = {
   real_debrid: "real_debrid",
+  simkl: "simkl",
 } as const;
 
 export type ConnectionAuthorizationStatus =
@@ -85,6 +90,7 @@ export type PendingProvider = (typeof PendingProvider)[keyof typeof PendingProvi
 
 export const PendingProvider = {
   real_debrid: "real_debrid",
+  simkl: "simkl",
 } as const;
 
 export type PendingStatus = (typeof PendingStatus)[keyof typeof PendingStatus];
@@ -120,6 +126,7 @@ export type CreateConnectionAuthorizationRequestProvider =
 
 export const CreateConnectionAuthorizationRequestProvider = {
   real_debrid: "real_debrid",
+  simkl: "simkl",
 } as const;
 
 export interface CreateConnectionAuthorizationRequest {
@@ -230,14 +237,25 @@ export const ProviderAuthFlow = {
   DEVICE_CODE: "DEVICE_CODE",
 } as const;
 
+export type ProviderCapabilitiesItem =
+  (typeof ProviderCapabilitiesItem)[keyof typeof ProviderCapabilitiesItem];
+
+export const ProviderCapabilitiesItem = {
+  INVENTORY: "INVENTORY",
+  PLAYBACK: "PLAYBACK",
+  WATCHLIST: "WATCHLIST",
+} as const;
+
 export type ProviderId = (typeof ProviderId)[keyof typeof ProviderId];
 
 export const ProviderId = {
   real_debrid: "real_debrid",
+  simkl: "simkl",
 } as const;
 
 export interface Provider {
   authFlow: ProviderAuthFlow;
+  capabilities: ProviderCapabilitiesItem[];
   displayName: string;
   id: ProviderId;
   logoUrl: string;
@@ -254,6 +272,37 @@ export interface ItemsSync {
 export interface Playback {
   expiresAt: string;
   streamUrl: string;
+}
+
+export interface WatchlistMedia {
+  /** @nullable */
+  backdropUrl?: string | null;
+  genres: string[];
+  id: string;
+  /** @nullable */
+  imdbId?: string | null;
+  /** @nullable */
+  logoUrl?: string | null;
+  /** @nullable */
+  rating?: number | null;
+  /** @nullable */
+  runtimeMinutes?: number | null;
+  simklId: number;
+  simklUrl: string;
+  title: string;
+  /** @nullable */
+  year?: number | null;
+  /** @nullable */
+  youtubeTrailerKey?: string | null;
+}
+
+export interface WatchlistPage {
+  /** @nullable */
+  accountName?: string | null;
+  connected: boolean;
+  items: WatchlistMedia[];
+  /** @nullable */
+  nextCursor?: string | null;
 }
 
 export type ListMediaParams = {
@@ -337,4 +386,31 @@ export const ListSyncsStatus = {
   CANCELED: "CANCELED",
   TERMINATED: "TERMINATED",
   TIMED_OUT: "TIMED_OUT",
+} as const;
+
+export type ListWatchlistParams = {
+  sort?: ListWatchlistSort;
+  /**
+   * @minLength 0
+   * @maxLength 150
+   */
+  search?: string;
+  /**
+   * @minLength 0
+   * @maxLength 64
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 36
+   */
+  limit?: number;
+};
+
+export type ListWatchlistSort = (typeof ListWatchlistSort)[keyof typeof ListWatchlistSort];
+
+export const ListWatchlistSort = {
+  RECENT: "RECENT",
+  RELEASED: "RELEASED",
+  TITLE: "TITLE",
 } as const;

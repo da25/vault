@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
+import { warmFeedback } from "@/features/vault/lib/feedback";
 
 const DEFAULT_STALE_TIME_MS = 30_000;
 
@@ -20,9 +22,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }),
   );
 
+  // Pre-decode soundcn buffers once on first user interaction.
+  useEffect(() => {
+    const warm = () => warmFeedback();
+    window.addEventListener("pointerdown", warm, { once: true, passive: true });
+    return () => window.removeEventListener("pointerdown", warm);
+  }, []);
+
   return (
     <NuqsAdapter>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <MotionConfig reducedMotion="user">{children}</MotionConfig>
+      </QueryClientProvider>
     </NuqsAdapter>
   );
 }

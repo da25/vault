@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { GoogleLogo } from "./BrandLogos";
+import { GoogleLogo } from "../ui/BrandLogos";
 
 export function SignInGate({
   href = "/oauth2/authorization/google",

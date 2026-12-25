@@ -87,10 +87,159 @@
   scale: 0.95;
 }
 
-.dock-icon-btn[aria-pressed="true"] {
+.dock-icon-btn[aria-pressed="true"],
+.dock-icon-btn[data-popup-open] {
   color: #fff;
   background: var(--surface-glass-active);
   border-color: var(--border-strong);
+}
+
+/* Segmented Library / Watchlist switcher in the top dock */
+.vault-tab-group {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 2px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-glass);
+  gap: 2px;
+}
+
+.vault-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+.vault-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.vault-tab-btn[aria-selected="true"],
+.vault-tab-btn[data-active="true"] {
+  background: var(--surface-glass-active);
+  color: #fff;
+}
+
+/* Subtle bottom scrim + transparent title logo overlay for textless Simkl fanart */
+.cinema-card-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.72) 100%);
+}
+
+.cinema-card-logo-wrap {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.cinema-card-logo {
+  max-width: 72%;
+  max-height: 62px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 2px 10px rgb(0 0 0 / 0.85));
+}
+
+.cinema-card-title-fallback {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgb(255 255 255 / 0.92);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Split authorize + copy-link button (micro-gap + soft inner corners) */
+.vault-split {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 38px;
+  gap: 3px;
+}
+
+.vault-split-main {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px 0 18px;
+  border-radius: 999px 4px 4px 999px;
+  background: #fff;
+  color: #09090b;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    scale 100ms ease-out;
+}
+
+.vault-split-main:hover {
+  background: #e4e4e7;
+}
+
+.vault-split-main:active {
+  scale: 0.985;
+}
+
+.vault-split-cap {
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 4px 999px 999px 4px;
+  background: rgb(255 255 255 / 0.07);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out,
+    scale 100ms ease-out;
+}
+
+.vault-split-cap:hover {
+  background: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.22);
+  color: #fff;
+}
+
+.vault-split-cap:active {
+  scale: 0.96;
+}
+
+.vault-split-cap[data-copied="true"] {
+  border-color: rgb(134 239 172 / 0.28);
+  background: rgb(134 239 172 / 0.08);
+  color: rgb(134 239 172 / 0.9);
 }
 
 /* Collapsed 30px search icon that smoothly expands leftward to 240px on click or '/' */
@@ -360,9 +509,16 @@
 }
 
 /* Cinema background blur while a trailer is open; hovering any neighbor clears it completely */
+.cinema-card-scrim,
+.cinema-card-logo-wrap {
+  transition:
+    filter 220ms ease-out,
+    opacity 220ms ease-out;
+}
+
 .cinema-shelf[data-has-open="true"]
   .cinema-card[aria-expanded="false"]:not(:focus-visible):not(:hover)
-  .cinema-card-art {
+  :is(.cinema-card-art, .cinema-card-scrim, .cinema-card-logo-wrap) {
   filter: blur(4px) brightness(0.55);
 }
 
@@ -1083,6 +1239,55 @@
   padding: 0 18px;
 }
 /* Fixed-frame Connect card (zero layout jump between provider list and device code) */
+@keyframes vault-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  50% {
+    opacity: 0.82;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+
+.vault-connect-frame {
+  position: relative;
+  z-index: 1;
+}
+
+.vault-connect-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.vault-connect-aura::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 440px;
+  height: 320px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(255 255 255 / 0.44) 0%,
+    rgb(255 255 255 / 0.18) 45%,
+    transparent 74%
+  );
+  filter: blur(36px);
+  animation: vault-glow-breathe 8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-connect-aura::before {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
 .vault-connect-surface {
   position: relative;
   z-index: 1;
@@ -1228,8 +1433,9 @@
   letter-spacing: 0.18em;
   cursor: pointer;
   transition:
-    background-color 140ms ease-out,
-    border-color 140ms ease-out,
+    background-color 220ms ease-out,
+    border-color 220ms ease-out,
+    color 220ms ease-out,
     scale 100ms ease-out;
 }
 .vault-connect-code:hover {
@@ -1239,10 +1445,19 @@
 .vault-connect-code:active {
   scale: 0.985;
 }
+.vault-connect-code[data-copied="true"] {
+  border-color: rgb(134 239 172 / 0.26);
+  background: rgb(134 239 172 / 0.06);
+  color: rgb(134 239 172 / 0.88);
+}
 .vault-connect-copy-icon {
   position: absolute;
   right: 12px;
   color: #71717a;
+  transition: color 220ms ease-out;
+}
+.vault-connect-code[data-copied="true"] .vault-connect-copy-icon {
+  color: rgb(134 239 172 / 0.88);
 }
 
 .vault-connect-primary {
@@ -1276,6 +1491,20 @@
   100% {
     background-position: -200% 0;
   }
+}
+
+.vault-shelf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 0 40px;
+}
+
+.vault-shelf-end-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
 }
 
 .vault-empty-state {
