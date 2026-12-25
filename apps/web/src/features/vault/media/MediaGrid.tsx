@@ -8,10 +8,10 @@ import type { Media } from "../lib/queries";
 import { MediaCard } from "./MediaCard";
 import { TrailerStage } from "./TrailerStage";
 
-const EAGER_CARD_COUNT = 8;
-const HIGH_PRIORITY_CARD_COUNT = 4;
+const EAGER_CARD_COUNT = 9;
+const HIGH_PRIORITY_CARD_COUNT = 3;
 const LOAD_MORE_ROOT_MARGIN = "600px";
-const SKELETON_COUNT = 8;
+const SKELETON_COUNT = 9;
 const NEXT_PAGE_SKELETON_COUNT = 3;
 const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
 const PREVIEW_INTERACTIVE_SELECTOR =
