@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { listWatchlist } from "@/lib/api/vault";
-import type { ListWatchlistSort, WatchlistMedia } from "@/lib/api/vault.schemas";
-import type { Media } from "./queries";
+import { listWatchlist } from "../../../lib/api/vault.ts";
+import type { ListWatchlistSort, WatchlistMedia } from "../../../lib/api/vault.schemas.ts";
+import type { Media } from "./queries.ts";
 
 export const WATCHLIST_PAGE_SIZE = 18;
 const WATCHLIST_STALE_TIME_MS = 60_000;
