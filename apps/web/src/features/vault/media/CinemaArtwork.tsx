@@ -1,39 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { resolveArtworkSources } from "../lib/artwork";
 import type { Media } from "../lib/queries";
 
 const ARTWORK_WIDTH = 1280;
 const ARTWORK_HEIGHT = 720;
-const WSRV_PROXIED_HOSTS = new Set(["assets.fanart.tv", "image.tmdb.org"]);
 const FALLBACK_ARTWORK_STYLE = {
   background: "linear-gradient(145deg, #232328 0%, #111114 75%, #070709 100%)",
 } as const;
-
-function resolveArtworkSources(rawUrl: string): { primary: string; fallback: string | null } {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === "https:" && parsed.hostname === "wsrv.nl") {
-      const origin = parsed.searchParams.get("url");
-      if (origin) {
-        const originParsed = new URL(origin);
-        if (originParsed.protocol === "https:") {
-          return { primary: rawUrl, fallback: origin };
-        }
-      }
-      return { primary: rawUrl, fallback: null };
-    }
-    if (parsed.protocol === "https:" && WSRV_PROXIED_HOSTS.has(parsed.hostname)) {
-      return {
-        primary: `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=960&we&output=webp&q=85`,
-        fallback: rawUrl,
-      };
-    }
-    return { primary: rawUrl, fallback: null };
-  } catch {
-    return { primary: rawUrl, fallback: null };
-  }
-}
 
 /** Pure 16:9 artwork with wsrv.nl WebP optimization, automatic origin fallback, and gradient fallback. */
 export function CinemaArtwork({
