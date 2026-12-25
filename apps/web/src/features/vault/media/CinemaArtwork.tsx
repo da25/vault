@@ -6,6 +6,8 @@ import type { Media } from "../lib/queries";
 
 const ARTWORK_WIDTH = 1280;
 const ARTWORK_HEIGHT = 720;
+const LOGO_WIDTH = 320;
+const LOGO_HEIGHT = 124;
 const FALLBACK_ARTWORK_STYLE = {
   background: "linear-gradient(145deg, #232328 0%, #111114 75%, #070709 100%)",
 } as const;
@@ -71,6 +73,8 @@ export function CinemaArtwork({
                 <img
                   src={logoUrl}
                   alt=""
+                  width={LOGO_WIDTH}
+                  height={LOGO_HEIGHT}
                   loading={eager ? "eager" : "lazy"}
                   decoding="async"
                   className="cinema-card-logo"
