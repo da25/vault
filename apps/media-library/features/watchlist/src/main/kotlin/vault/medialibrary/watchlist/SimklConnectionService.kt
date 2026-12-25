@@ -1,7 +1,7 @@
 package vault.medialibrary.watchlist
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import org.slf4j.LoggerFactory
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import vault.medialibrary.CredentialCodec
 import vault.medialibrary.connection.ConnectionBusy
@@ -19,6 +19,8 @@ import vault.medialibrary.withLeaseCleanup
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+
+private val logger = KotlinLogging.logger {}
 
 /** Plain class (not `data class`) so encrypted/decrypted tokens never leak in `toString()`. */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -50,8 +52,6 @@ class SimklConnectionService(
     private val settings: SimklSettings,
     private val clock: Clock = Clock.systemUTC(),
 ) : ProviderConnectionRevoker {
-    private val log = LoggerFactory.getLogger(javaClass)
-
     override val provider: ServiceProvider = ServiceProvider.simkl
 
     fun saveConnection(userId: UUID, profile: SimklUserProfile, tokens: SimklTokenResponse): UUID {
@@ -129,7 +129,10 @@ class SimklConnectionService(
                 try {
                     oauth.refreshToken(old.refreshToken)
                 } catch (_: SimklOAuthRejectedException) {
-                    log.warn("Simkl refresh rejected for user {}; marking reauthorization required", userId)
+                    logger.atWarn {
+                        message = "Simkl refresh rejected; marking reauthorization required"
+                        payload = mapOf("userId" to userId)
+                    }
                     connections.markReauthorizationRequired(
                         userId,
                         requireNotNull(claim.id),
@@ -155,7 +158,10 @@ class SimklConnectionService(
     private fun decode(userId: UUID, row: ServiceConnectionRecord): SimklStoredToken? = try {
         codec.decode(requireNotNull(row.credentials), SimklStoredToken::class.java, associatedData(userId))
     } catch (ex: Exception) {
-        log.warn("Could not decrypt Simkl credentials for user {}: {}", userId, ex.javaClass.simpleName)
+        logger.atWarn {
+            message = "Could not decrypt Simkl credentials"
+            payload = mapOf("userId" to userId, "errorType" to ex.javaClass.simpleName)
+        }
         null
     }
 

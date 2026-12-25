@@ -13,6 +13,7 @@ import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklCredentials
 import vault.medialibrary.simkl.SimklMovieDetail
 import vault.medialibrary.simkl.SimklSettings
+import vault.medialibrary.simkl.SimklUnauthorizedException
 import vault.medialibrary.simkl.SimklWatchlistItem
 import java.time.Clock
 import java.time.Instant
@@ -106,5 +107,68 @@ internal class SimklWatchlistServiceTests {
                 .simklUrl
                 .toString(),
         ).isEqualTo("https://simkl.com/movies/42/")
+    }
+
+    @Test
+    fun `incremental sync uses date_from, reconciles removals, and hydrates missing details resiliently`() {
+        val item1 = SimklWatchlistItem(1L, "one", "tt1", "Movie One", 2024, null, null)
+        val item2 = SimklWatchlistItem(2L, "two", "tt2", "Movie Two", 2025, null, null)
+        val detail1 =
+            SimklMovieDetail(1L, "one", "tt1", "fanart1", "logo1", null, "yt1", 7.8, 120, listOf("Drama"), "Dir")
+
+        every { connections.getValidConnection(userId) } returns active
+        every { repository.getSyncState("9343479") } returns
+            SimklAccountSyncState(
+                lastActivitiesAll = "2026-12-24T00:00:00Z",
+                lastMoviesPlanToWatch = "2026-12-24T00:00:00Z",
+                lastCheckedAt = now.minusSeconds(120).atOffset(ZoneOffset.UTC),
+                lastReconciledAt = now.minusSeconds(120).atOffset(ZoneOffset.UTC),
+            )
+        every { client.fetchActivities(active.credentials) } returns
+            SimklActivities("2026-12-25T09:00:00Z", "2026-12-25T09:00:00Z")
+        every { client.fetchPlanToWatchMovies(active.credentials, dateFrom = "2026-12-24T00:00:00Z") } returns
+            listOf(item1)
+        every { client.fetchPlanToWatchSimklIds(active.credentials) } returns setOf(1L, 2L)
+        justRun { repository.upsertWatchlistItems("9343479", listOf(item1)) }
+        every { repository.retainOnlySimklIds("9343479", setOf(1L, 2L)) } returns 1
+        justRun { repository.saveSyncState("9343479", any(), any(), any(), any()) }
+        every { repository.queryPage("9343479", WatchlistSort.RELEASED, "", 0, 18) } returns
+            WatchlistQueryPage(
+                rows = listOf(WatchlistJoinedRow(item1, null), WatchlistJoinedRow(item2, null)),
+                hasMore = false,
+            )
+        every { client.fetchMovieDetail(1L) } returns detail1
+        every { client.fetchMovieDetail(2L) } throws RuntimeException("transient detail error")
+        justRun { repository.upsertMovieDetails(listOf(detail1)) }
+
+        val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
+
+        assertThat(page.connected).isTrue()
+        assertThat(page.items).hasSize(2)
+        assertThat(page.items[0].youtubeTrailerKey).isEqualTo("yt1")
+        assertThat(page.items[1].youtubeTrailerKey).isNull()
+        verify(exactly = 1) { repository.upsertMovieDetails(listOf(detail1)) }
+    }
+
+    @Test
+    fun `401 triggers force-refresh retry and marks reauth required if second attempt fails`() {
+        val refreshed =
+            ActiveSimklConnection(
+                connectionId = active.connectionId,
+                authorizationGeneration = active.authorizationGeneration,
+                credentials = SimklCredentials("access-2", "9343479"),
+                displayName = "Dost",
+            )
+        every { connections.getValidConnection(userId) } returns active
+        every { repository.getSyncState("9343479") } returns null
+        every { client.fetchActivities(active.credentials) } throws SimklUnauthorizedException()
+        every { connections.getValidConnection(userId, forceRefresh = true) } returns refreshed
+        every { client.fetchActivities(refreshed.credentials) } throws SimklUnauthorizedException()
+        justRun { connections.markReauthorizationRequired(userId, refreshed) }
+
+        val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
+
+        assertThat(page.connected).isFalse()
+        verify(exactly = 1) { connections.markReauthorizationRequired(userId, refreshed) }
     }
 }

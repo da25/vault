@@ -15,6 +15,7 @@ data class SimklAccountSyncState(
     val lastActivitiesAll: String?,
     val lastMoviesPlanToWatch: String?,
     val lastCheckedAt: OffsetDateTime?,
+    val lastReconciledAt: OffsetDateTime? = null,
 )
 
 data class WatchlistJoinedRow(
@@ -40,6 +41,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
             lastActivitiesAll = row.lastActivitiesAll,
             lastMoviesPlanToWatch = row.lastMoviesPlantowatch,
             lastCheckedAt = row.lastCheckedAt,
+            lastReconciledAt = row.lastReconciledAt,
         )
     }
 

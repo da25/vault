@@ -5,6 +5,7 @@ import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.impl.DSL.field
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.util.UriComponentsBuilder
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
 import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
@@ -29,7 +30,13 @@ data class Connection(
 
 private fun ServiceProvider.accountUrl(externalAccountId: String): URI = when (this) {
     ServiceProvider.real_debrid -> URI.create("https://real-debrid.com/account")
-    ServiceProvider.simkl -> URI.create("https://simkl.com/$externalAccountId/")
+
+    ServiceProvider.simkl ->
+        UriComponentsBuilder
+            .fromUriString("https://simkl.com/{id}/")
+            .buildAndExpand(externalAccountId)
+            .encode()
+            .toUri()
 }
 
 @Repository

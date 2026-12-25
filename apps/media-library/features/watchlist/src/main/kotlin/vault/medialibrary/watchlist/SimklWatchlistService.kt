@@ -1,6 +1,6 @@
 package vault.medialibrary.watchlist
 
-import org.slf4j.LoggerFactory
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import vault.medialibrary.simkl.SimklClient
@@ -23,6 +23,8 @@ import kotlin.concurrent.withLock
 private const val WSRV_SIMKL_BASE = "https://wsrv.nl/?url=https://simkl.in"
 private const val SIMKL_LOGO_BASE = "https://simkl.in/logos"
 private const val SIMKL_WEB_MOVIE_BASE = "https://simkl.com/movies"
+
+private val logger = KotlinLogging.logger {}
 
 enum class WatchlistSort { RECENT, RELEASED, TITLE }
 
@@ -67,7 +69,6 @@ class SimklWatchlistService(
     private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
     private val accountLocks = ConcurrentHashMap<String, ReentrantLock>()
     private val detailSemaphore = Semaphore(settings.detailConcurrency.coerceAtLeast(1))
 
@@ -159,7 +160,7 @@ class SimklWatchlistService(
                 return
             }
 
-            val isInitialSync = current?.lastActivitiesAll.isNullOrBlank()
+            val isInitialSync = current?.lastReconciledAt == null
             val unchanged =
                 !isInitialSync &&
                     activities.moviesPlanToWatch != null &&
@@ -183,7 +184,10 @@ class SimklWatchlistService(
                         reconciledAt = recheckNow,
                     )
                 }
-                log.info("Initial Simkl sync loaded {} movies for account {}", pulled.size, accountId)
+                logger.atInfo {
+                    message = "Initial Simkl sync completed"
+                    payload = mapOf("accountId" to accountId, "movies" to pulled.size)
+                }
             } else {
                 val delta = client.fetchPlanToWatchMovies(creds, dateFrom = current.lastActivitiesAll)
                 val activeIds = client.fetchPlanToWatchSimklIds(creds)
@@ -199,12 +203,10 @@ class SimklWatchlistService(
                         reconciledAt = recheckNow,
                     )
                 }
-                log.info(
-                    "Incremental Simkl sync for account {}: upserted {} delta, removed {}",
-                    accountId,
-                    delta.size,
-                    removed,
-                )
+                logger.atInfo {
+                    message = "Incremental Simkl sync completed"
+                    payload = mapOf("accountId" to accountId, "upserted" to delta.size, "removed" to removed)
+                }
             }
         }
     }
@@ -228,7 +230,10 @@ class SimklWatchlistService(
                         try {
                             client.fetchMovieDetail(item.simklId)
                         } catch (ex: Exception) {
-                            log.debug("Simkl detail fetch failed for {}: {}", item.simklId, ex.javaClass.simpleName)
+                            logger.atDebug {
+                                message = "Simkl movie detail fetch failed"
+                                payload = mapOf("simklId" to item.simklId, "errorType" to ex.javaClass.simpleName)
+                            }
                             null
                         } finally {
                             detailSemaphore.release()
