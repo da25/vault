@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Select } from "@base-ui/react/select";
@@ -140,6 +141,8 @@ export function SearchPill({
   onExpandedChange: (next: boolean) => void;
   onChange: (next: string) => void;
 }) {
+  const inputId = useId();
+
   return (
     <div
       className="vault-search-pill"
@@ -166,6 +169,8 @@ export function SearchPill({
       </button>
       <input
         ref={inputRef}
+        id={inputId}
+        name="q"
         type="search"
         value={value}
         tabIndex={expanded ? 0 : -1}
