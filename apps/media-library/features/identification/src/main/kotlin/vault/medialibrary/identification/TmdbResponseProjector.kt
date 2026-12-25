@@ -4,7 +4,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import kotlin.math.roundToInt
 
-private const val MAX_SEARCH_RESULTS = 10
 private const val MAX_SEARCH_OVERVIEW_CHARS = 180
 private const val MAX_DETAIL_OVERVIEW_CHARS = 300
 private const val MAX_TOP_CAST = 6
@@ -36,7 +35,6 @@ internal object TmdbResponseProjector {
             raw
                 .path("results")
                 .toList()
-                .take(MAX_SEARCH_RESULTS)
                 .map { item ->
                     projectSearchItem(item)
                 }

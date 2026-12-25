@@ -150,6 +150,38 @@ class IdentificationConfigurationValidatorTests {
     }
 
     @Test
+    fun `GeminiConfiguration wires Flex PayGo header onto HttpOptions only for Vertex AI FLEX`() {
+        val configuration = GeminiConfiguration()
+        val vertex =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = true
+                projectId = "vault-prod"
+                location = "global"
+            }
+        val direct =
+            GoogleGenAiConnectionProperties().apply {
+                isVertexAi = false
+                apiKey = "test-key"
+            }
+
+        val flexOptions = configuration.buildHttpOptions(vertex, geminiSettings(serviceTier = GeminiServiceTier.FLEX))
+        assertThat(flexOptions.headers().orElse(emptyMap()))
+            .containsEntry(GeminiConfiguration.VERTEX_SHARED_REQUEST_TYPE_HEADER, "flex")
+        assertThat(flexOptions.timeout().orElse(null)).isEqualTo(60_000)
+
+        val standardOptions =
+            configuration.buildHttpOptions(vertex, geminiSettings(serviceTier = GeminiServiceTier.STANDARD))
+        assertThat(standardOptions.headers().orElse(emptyMap()))
+            .doesNotContainKey(GeminiConfiguration.VERTEX_SHARED_REQUEST_TYPE_HEADER)
+
+        val directOptions =
+            configuration.buildHttpOptions(direct, geminiSettings(serviceTier = GeminiServiceTier.STANDARD))
+        assertThat(directOptions.headers().orElse(emptyMap()))
+            .doesNotContainKey(GeminiConfiguration.VERTEX_SHARED_REQUEST_TYPE_HEADER)
+        assertThat(directOptions.baseUrl().orElse(null)).isEqualTo("https://generativelanguage.googleapis.com")
+    }
+
+    @Test
     fun `GeminiFailureClassifier categorizes rate limits, auth failures, 5xx, and network errors`() {
         val classifier = GeminiFailureClassifier()
         val clock = Clock.systemUTC()

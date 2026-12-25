@@ -198,7 +198,7 @@ internal class IdentificationToolsTests {
             ).andRespond(withSuccess(detailJson, MediaType.APPLICATION_JSON))
 
         val projectedSearch = mapper.readTree(call("tmdb_search_movie", """{"query":"Film"}"""))
-        assertThat(projectedSearch.path("results").size()).isEqualTo(10)
+        assertThat(projectedSearch.path("results").size()).isEqualTo(15)
         assertThat(projectedSearch.path("results")[0].has("poster_path")).isFalse()
         assertThat(
             projectedSearch
