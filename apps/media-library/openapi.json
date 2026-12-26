@@ -463,6 +463,10 @@
           "imdbId" : {
             "type" : [ "string", "null" ]
           },
+          "libraryMediaId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "logoUrl" : {
             "format" : "uri",
             "type" : [ "string", "null" ]
