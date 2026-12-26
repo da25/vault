@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import tools.jackson.databind.json.JsonMapper
 import vault.medialibrary.CatalogEnricher
+import vault.medialibrary.CatalogEnrichmentResult
 import vault.medialibrary.MediaCatalog
 import vault.medialibrary.connection.SourceDetailsReader
 import java.time.Instant
@@ -101,7 +102,8 @@ class EntryIdentifier internal constructor(
 
             is Identification.Identified -> {
                 val canonical = catalog.canonicalMovie(decision.tmdbId)
-                val enrichment = enricher?.enrichMovieByTmdbId(decision.tmdbId)
+                val enrichment =
+                    (enricher?.enrichMovieByTmdbId(decision.tmdbId) as? CatalogEnrichmentResult.Enriched)?.upsert
                 checkpoint()
                 repository.accept(entry, decision, canonical, enrichment)
             }
