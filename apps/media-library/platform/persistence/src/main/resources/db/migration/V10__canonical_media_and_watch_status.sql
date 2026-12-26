@@ -52,6 +52,13 @@ FROM media
 WHERE tmdb_id IS NOT NULL
 ON CONFLICT DO NOTHING;
 
+-- Drop legacy provider-specific columns before inserting new Simkl-only media rows
+-- (media.tmdb_id is NOT NULL prior to this drop).
+ALTER TABLE media
+    DROP COLUMN tmdb_id,
+    DROP COLUMN imdb_id,
+    DROP COLUMN metadata_version;
+
 -- 2. Backfill simkl_watchlist_item + simkl_movie_cache into canonical media.
 -- First, link any Simkl movies that match an existing media row via tmdb_id or imdb_id.
 WITH simkl_union AS (
@@ -197,12 +204,7 @@ FROM media_external_id e
 JOIN simkl_movie_cache c ON e.source = 'simkl' AND e.external_id = c.simkl_id::TEXT
 ON CONFLICT DO NOTHING;
 
--- 3. Drop legacy provider-specific columns from media & drop simkl_movie_cache.
-ALTER TABLE media
-    DROP COLUMN tmdb_id,
-    DROP COLUMN imdb_id,
-    DROP COLUMN metadata_version;
-
+-- 3. Drop legacy simkl_movie_cache table.
 DROP TABLE simkl_movie_cache;
 
 -- 4. Create provider-agnostic watch_status_sync and watch_status tables.
