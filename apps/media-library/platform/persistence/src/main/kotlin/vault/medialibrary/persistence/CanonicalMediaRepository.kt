@@ -426,7 +426,7 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
                     mediaId = requireNotNull(row[MEDIA.ID]),
                     tmdbId = tmdbId,
                     hasLegacyFanartBackdrop =
-                    row[MEDIA.BACKDROP_URL]?.contains("assets.fanart.tv", ignoreCase = true) == true,
+                    row[MEDIA.BACKDROP_URL]?.let { !it.contains("simkl.in/", ignoreCase = true) } == true,
                 )
             }
     }
@@ -437,7 +437,11 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
         dsl
             .update(MEDIA)
             .set(MEDIA.BACKDROP_URL, fallbackBackdropUrl)
-            .where(MEDIA.ID.eq(mediaId).and(MEDIA.BACKDROP_URL.containsIgnoreCase("assets.fanart.tv")))
-            .execute()
+            .where(
+                MEDIA.ID
+                    .eq(mediaId)
+                    .and(MEDIA.BACKDROP_URL.isNotNull)
+                    .and(MEDIA.BACKDROP_URL.notContainsIgnoreCase("simkl.in/")),
+            ).execute()
     }
 }
