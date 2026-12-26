@@ -33,7 +33,7 @@ private const val SIMKL_FANART_BASE = "https://simkl.in/fanart"
 private const val SIMKL_POSTER_BASE = "https://simkl.in/posters"
 private const val SIMKL_LOGO_BASE = "https://simkl.in/logos"
 private const val SIMKL_WEB_MOVIE_BASE = "https://simkl.com/movies"
-private const val SIMKL_METADATA_SCHEMA_VERSION = 1
+internal const val SIMKL_METADATA_SCHEMA_VERSION = 1
 
 private val logger = KotlinLogging.logger {}
 
@@ -344,13 +344,13 @@ class SimklWatchlistService(
             simklId = row.simklId,
             title = row.title,
             year = row.year,
-            releasedDate = detail?.releasedDate ?: row.releasedDate,
             backdropUrl = backdropRaw?.let(::parseUriOrNull),
             logoUrl = logoRaw?.let(::parseUriOrNull),
             youtubeTrailerKey = row.youtubeTrailerKey ?: detail?.youtubeTrailerKey,
             simklUrl = simklUrl,
             imdbId = detail?.imdbId ?: row.imdbId,
             tmdbId = detail?.tmdbId ?: row.tmdbId,
+            rating = null,
             runtimeMinutes = detail?.runtimeMinutes ?: row.runtimeMinutes,
             genres = detail?.genres?.takeIf { it.isNotEmpty() } ?: row.genres,
             libraryMediaId = libraryMediaId,
