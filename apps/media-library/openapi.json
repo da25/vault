@@ -276,9 +276,23 @@
             "type" : "array",
             "uniqueItems" : true
           },
+          "genres" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "releasedDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "runtimeMinutes" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "title" : {
             "type" : "string"
@@ -287,11 +301,18 @@
             "enum" : [ "movie" ],
             "type" : "string"
           },
+          "watched" : {
+            "type" : "boolean"
+          },
+          "watchedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "youtubeTrailerKey" : {
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "connectionIds", "id", "title", "type" ],
+        "required" : [ "connectionIds", "genres", "id", "title", "type", "watched" ],
         "type" : "object"
       },
       "MediaEntry" : {
@@ -471,9 +492,9 @@
             "format" : "uri",
             "type" : [ "string", "null" ]
           },
-          "rating" : {
-            "format" : "double",
-            "type" : [ "number", "null" ]
+          "releasedDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
           },
           "runtimeMinutes" : {
             "format" : "int32",
@@ -770,6 +791,15 @@
           "schema" : {
             "default" : "RECENT",
             "enum" : [ "RECENT", "TITLE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "watched",
+          "required" : false,
+          "schema" : {
+            "default" : "ALL",
+            "enum" : [ "ALL", "UNWATCHED", "WATCHED" ],
             "type" : "string"
           }
         }, {

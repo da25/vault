@@ -69,14 +69,17 @@ export function SortSelect<T extends string>({
   options,
   sound,
   onChange,
+  labelPrefix = "Sort",
 }: {
   value: T;
   options: readonly SortOption<T>[];
   sound: boolean;
   onChange: (next: T) => void;
+  labelPrefix?: string;
 }) {
   const current = options.find((o) => o.value === value) ?? options[0];
   const ActiveIcon = current?.icon;
+  const triggerLabel = current ? `${labelPrefix}: ${current.label}` : labelPrefix;
 
   return (
     <Select.Root
@@ -87,11 +90,7 @@ export function SortSelect<T extends string>({
         onChange(next as T);
       }}
     >
-      <Select.Trigger
-        className="dock-icon-btn"
-        aria-label={current ? `Sort: ${current.label}` : "Sort media"}
-        title={current ? `Sort: ${current.label}` : "Sort media"}
-      >
+      <Select.Trigger className="dock-icon-btn" aria-label={triggerLabel} title={triggerLabel}>
         {ActiveIcon && <ActiveIcon size={14} aria-hidden="true" />}
       </Select.Trigger>
       <Select.Portal>
