@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary.watchlist.simkl
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
@@ -10,6 +10,10 @@ import vault.medialibrary.simkl.SimklMovieDetail
 import vault.medialibrary.simkl.SimklSettings
 import vault.medialibrary.simkl.SimklUnauthorizedException
 import vault.medialibrary.simkl.SimklWatchlistItem
+import vault.medialibrary.watchlist.WatchlistMedia
+import vault.medialibrary.watchlist.WatchlistPage
+import vault.medialibrary.watchlist.WatchlistProvider
+import vault.medialibrary.watchlist.WatchlistSort
 import java.net.URI
 import java.time.Clock
 import java.time.OffsetDateTime
@@ -26,32 +30,6 @@ private const val SIMKL_LOGO_BASE = "https://simkl.in/logos"
 private const val SIMKL_WEB_MOVIE_BASE = "https://simkl.com/movies"
 
 private val logger = KotlinLogging.logger {}
-
-enum class WatchlistSort { RECENT, RELEASED, TITLE }
-
-data class WatchlistMedia(
-    val id: String,
-    val simklId: Long,
-    val title: String,
-    val year: Int?,
-    val backdropUrl: URI?,
-    val logoUrl: URI?,
-    val youtubeTrailerKey: String?,
-    val simklUrl: URI,
-    val imdbId: String?,
-    val tmdbId: Long?,
-    val rating: Double?,
-    val runtimeMinutes: Int?,
-    val genres: List<String>,
-    val libraryMediaId: UUID? = null,
-)
-
-data class WatchlistPage(
-    val connected: Boolean,
-    val accountName: String?,
-    val items: List<WatchlistMedia>,
-    val nextCursor: String?,
-)
 
 /**
  * Postgres-backed Simkl Plan to Watch service implementing Simkl's two-phase sync:
@@ -72,11 +50,11 @@ class SimklWatchlistService(
     private val libraryLookup: UserLibraryLookup,
     private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
-) {
+) : WatchlistProvider {
     private val accountLocks = ConcurrentHashMap<String, ReentrantLock>()
     private val detailSemaphore = Semaphore(settings.detailConcurrency.coerceAtLeast(1))
 
-    fun list(userId: UUID, sort: WatchlistSort, search: String, cursor: String?, limit: Int): WatchlistPage {
+    override fun list(userId: UUID, sort: WatchlistSort, search: String, cursor: String?, limit: Int): WatchlistPage {
         val active = connections.getValidConnection(userId)
             ?: return WatchlistPage(
                 connected = false,

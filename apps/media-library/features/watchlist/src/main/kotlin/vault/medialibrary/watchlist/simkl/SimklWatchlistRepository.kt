@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary.watchlist.simkl
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -8,6 +8,7 @@ import vault.medialibrary.jooq.tables.references.SIMKL_MOVIE_CACHE
 import vault.medialibrary.jooq.tables.references.SIMKL_WATCHLIST_ITEM
 import vault.medialibrary.simkl.SimklMovieDetail
 import vault.medialibrary.simkl.SimklWatchlistItem
+import vault.medialibrary.watchlist.WatchlistSort
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 

@@ -19,7 +19,7 @@ private const val MAX_WATCHLIST_LIMIT = 36L
 
 @RestController
 @RequestMapping(WATCHLIST_PATH, produces = [HttpMediaType.APPLICATION_JSON_VALUE])
-internal class WatchlistController(private val watchlist: SimklWatchlistService) {
+internal class WatchlistController(private val watchlist: WatchlistProvider) {
     @GetMapping
     fun listWatchlist(
         @AuthenticationPrincipal

@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary.watchlist.simkl
 
 import io.mockk.every
 import io.mockk.justRun
@@ -17,6 +17,7 @@ import vault.medialibrary.simkl.SimklMovieDetail
 import vault.medialibrary.simkl.SimklSettings
 import vault.medialibrary.simkl.SimklUnauthorizedException
 import vault.medialibrary.simkl.SimklWatchlistItem
+import vault.medialibrary.watchlist.WatchlistSort
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
