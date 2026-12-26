@@ -8,7 +8,7 @@ import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import vault.medialibrary.withLeaseCleanup
 import java.time.Clock
 import java.util.UUID
@@ -37,7 +37,7 @@ class RealDebridAccess(
         return authorized(connection, operation)
     }
 
-    fun <T> authorized(connection: ServiceConnectionRecord, operation: (String) -> T): T {
+    fun <T> authorized(connection: LinkedAccountRecord, operation: (String) -> T): T {
         if (connection.provider != ServiceProvider.real_debrid) {
             throw ConnectionNotFound()
         }
@@ -52,7 +52,7 @@ class RealDebridAccess(
         }
     }
 
-    private fun <T> fetch(connection: ServiceConnectionRecord, token: String, operation: (String) -> T): T = try {
+    private fun <T> fetch(connection: LinkedAccountRecord, token: String, operation: (String) -> T): T = try {
         operation(token)
     } catch (_: RealDebridAuthorizationRejected) {
         connections.markReauthorizationRequired(
@@ -63,7 +63,7 @@ class RealDebridAccess(
         throw ConnectionReauthorizationRequired()
     }
 
-    private fun refresh(connection: ServiceConnectionRecord): RealDebridCredentials {
+    private fun refresh(connection: LinkedAccountRecord): RealDebridCredentials {
         val claim =
             connections.claimRefresh(connection) ?: run {
                 // A concurrent request may already have rotated the token. Reuse only the same authorization.

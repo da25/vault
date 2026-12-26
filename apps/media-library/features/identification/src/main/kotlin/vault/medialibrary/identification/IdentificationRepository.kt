@@ -10,14 +10,14 @@ import org.springframework.transaction.annotation.Transactional
 import vault.medialibrary.IdentificationStatus
 import vault.medialibrary.MovieMetadata
 import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.jooq.tables.records.DebridEntryRecord
-import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
-import vault.medialibrary.jooq.tables.references.DEBRID_ENTRY
+import vault.medialibrary.jooq.tables.records.InventoryEntryRecord
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.IDENTIFICATION_LEASE
 import vault.medialibrary.jooq.tables.references.IDENTIFICATION_OBSERVATION
+import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
+import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
+import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
-import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
 import vault.medialibrary.persistence.databaseNow
 import java.time.Instant
 import java.time.ZoneOffset.UTC
@@ -38,22 +38,22 @@ private val DEGENERATE_HASHES =
 @Repository
 class IdentificationRepository(private val dsl: DSLContext) {
     fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int = 1): List<UUID> = dsl
-        .select(DEBRID_ENTRY.ID)
-        .from(DEBRID_ENTRY)
-        .join(DEBRID_CONNECTION)
-        .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
-        .join(SERVICE_CONNECTION)
-        .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+        .select(INVENTORY_ENTRY.ID)
+        .from(INVENTORY_ENTRY)
+        .join(INVENTORY_SYNC)
+        .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+        .join(LINKED_ACCOUNT)
+        .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
         .where(
-            SERVICE_CONNECTION.USER_ID
+            LINKED_ACCOUNT.USER_ID
                 .eq(scope.request.userId)
-                .and(DEBRID_ENTRY.CONNECTION_ID.eq(scope.request.connectionId))
-                .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                .and(INVENTORY_ENTRY.ACCOUNT_ID.eq(scope.request.connectionId))
+                .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH))
                 .and(
                     if (after == null) {
                         trueCondition()
                     } else {
-                        DEBRID_ENTRY.ID.gt(after)
+                        INVENTORY_ENTRY.ID.gt(after)
                     },
                 ).andNotExists(
                     dsl
@@ -61,13 +61,13 @@ class IdentificationRepository(private val dsl: DSLContext) {
                         .from(ENTRY_IDENTIFICATION)
                         .where(
                             ENTRY_IDENTIFICATION.ENTRY_ID
-                                .eq(DEBRID_ENTRY.ID)
+                                .eq(INVENTORY_ENTRY.ID)
                                 .and(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.ge(identificationVersion)),
                         ),
                 ),
-        ).orderBy(DEBRID_ENTRY.ID)
+        ).orderBy(INVENTORY_ENTRY.ID)
         .limit(limit)
-        .fetch(DEBRID_ENTRY.ID)
+        .fetch(INVENTORY_ENTRY.ID)
         .filterNotNull()
 
     @Transactional
@@ -197,10 +197,10 @@ class IdentificationRepository(private val dsl: DSLContext) {
                 ENTRY_IDENTIFICATION.MEDIA_ID,
                 ENTRY_IDENTIFICATION.VIDEO_RESOLUTION,
             ).from(ENTRY_IDENTIFICATION)
-            .join(DEBRID_ENTRY)
-            .on(DEBRID_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+            .join(INVENTORY_ENTRY)
+            .on(INVENTORY_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
             .where(
-                lower(DEBRID_ENTRY.HASH)
+                lower(INVENTORY_ENTRY.HASH)
                     .eq(normalized)
                     .and(ENTRY_IDENTIFICATION.IDENTIFICATION_VERSION.ge(minIdentificationVersion)),
             ).orderBy(ENTRY_IDENTIFICATION.ACCEPTED_AT.desc())
@@ -344,7 +344,7 @@ class IdentificationRepository(private val dsl: DSLContext) {
         }
     }
 
-    private fun verifyLease(snapshot: EntrySnapshot, entry: DebridEntryRecord) {
+    private fun verifyLease(snapshot: EntrySnapshot, entry: InventoryEntryRecord) {
         val lease =
             dsl
                 .selectFrom(IDENTIFICATION_LEASE)
@@ -394,15 +394,15 @@ class IdentificationRepository(private val dsl: DSLContext) {
             .execute()
     }
 
-    private fun entry(command: IdentificationCommand): DebridEntryRecord? {
+    private fun entry(command: IdentificationCommand): InventoryEntryRecord? {
         val request = command.scope.request
         val parent =
             dsl
-                .selectFrom(SERVICE_CONNECTION)
+                .selectFrom(LINKED_ACCOUNT)
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .eq(request.connectionId)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(request.userId)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(request.userId)),
                 ).forUpdate()
                 .fetchOne() ?: throw IdentificationWriteRejected()
         if (parent.authorizationGeneration != request.authorizationGeneration) {
@@ -410,8 +410,8 @@ class IdentificationRepository(private val dsl: DSLContext) {
         }
         val scan =
             dsl
-                .selectFrom(DEBRID_CONNECTION)
-                .where(DEBRID_CONNECTION.ID.eq(parent.id))
+                .selectFrom(INVENTORY_SYNC)
+                .where(INVENTORY_SYNC.ACCOUNT_ID.eq(parent.id))
                 .forUpdate()
                 .fetchOne()
                 ?: throw IdentificationWriteRejected()
@@ -421,11 +421,11 @@ class IdentificationRepository(private val dsl: DSLContext) {
             throw IdentificationWriteRejected()
         }
         return dsl
-            .selectFrom(DEBRID_ENTRY)
+            .selectFrom(INVENTORY_ENTRY)
             .where(
-                DEBRID_ENTRY.ID
+                INVENTORY_ENTRY.ID
                     .eq(command.entryId)
-                    .and(DEBRID_ENTRY.CONNECTION_ID.eq(parent.id)),
+                    .and(INVENTORY_ENTRY.ACCOUNT_ID.eq(parent.id)),
             ).forUpdate()
             .fetchOne()
     }

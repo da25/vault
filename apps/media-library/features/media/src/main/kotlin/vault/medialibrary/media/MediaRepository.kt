@@ -9,11 +9,11 @@ import vault.medialibrary.CursorPage
 import vault.medialibrary.DomainException
 import vault.medialibrary.UserLibraryLookup
 import vault.medialibrary.UserLibraryMatches
-import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
-import vault.medialibrary.jooq.tables.references.DEBRID_ENTRY
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
+import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
+import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
+import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
-import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
 import java.net.URI
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -65,16 +65,16 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                 .from(MEDIA)
                 .join(ENTRY_IDENTIFICATION)
                 .on(ENTRY_IDENTIFICATION.MEDIA_ID.eq(MEDIA.ID))
-                .join(DEBRID_ENTRY)
-                .on(DEBRID_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
-                .join(SERVICE_CONNECTION)
-                .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                .join(INVENTORY_ENTRY)
+                .on(INVENTORY_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
                 .where(
-                    SERVICE_CONNECTION.USER_ID
+                    LINKED_ACCOUNT.USER_ID
                         .eq(userId)
-                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                        .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH))
                         .and(MEDIA.TYPE.eq(MediaType.movie.name))
                         .and(idMatch),
                 ).fetch()
@@ -99,22 +99,22 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
     ): CursorPage<Media> {
         val connectionFilter = connectionCondition(userId, connectionIds)
         val recentMediaId = ENTRY_IDENTIFICATION.MEDIA_ID.`as`("media_id")
-        val recentAddedAt = DSL.max(DEBRID_ENTRY.ADDED_AT).`as`("recent_added_at")
-        val mediaConnections = DSL.arrayAggDistinct(DEBRID_ENTRY.CONNECTION_ID).`as`("connection_ids")
+        val recentAddedAt = DSL.max(INVENTORY_ENTRY.ADDED_AT).`as`("recent_added_at")
+        val mediaConnections = DSL.arrayAggDistinct(INVENTORY_ENTRY.ACCOUNT_ID).`as`("connection_ids")
         val recency =
             DSL
                 .select(recentMediaId, recentAddedAt, mediaConnections)
-                .from(DEBRID_ENTRY)
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
-                .join(SERVICE_CONNECTION)
-                .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                .from(INVENTORY_ENTRY)
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
                 .join(ENTRY_IDENTIFICATION)
-                .on(ENTRY_IDENTIFICATION.ENTRY_ID.eq(DEBRID_ENTRY.ID))
+                .on(ENTRY_IDENTIFICATION.ENTRY_ID.eq(INVENTORY_ENTRY.ID))
                 .where(
-                    SERVICE_CONNECTION.USER_ID
+                    LINKED_ACCOUNT.USER_ID
                         .eq(userId)
-                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                        .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH))
                         .and(connectionFilter),
                 ).groupBy(ENTRY_IDENTIFICATION.MEDIA_ID)
                 .asTable("recency")
@@ -193,7 +193,7 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
     }
 
     fun get(userId: UUID, mediaId: UUID): Media {
-        val mediaConnections = DSL.arrayAggDistinct(DEBRID_ENTRY.CONNECTION_ID).`as`("connection_ids")
+        val mediaConnections = DSL.arrayAggDistinct(INVENTORY_ENTRY.ACCOUNT_ID).`as`("connection_ids")
         val row =
             dsl
                 .select(
@@ -206,17 +206,17 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                 ).from(MEDIA)
                 .join(ENTRY_IDENTIFICATION)
                 .on(ENTRY_IDENTIFICATION.MEDIA_ID.eq(MEDIA.ID))
-                .join(DEBRID_ENTRY)
-                .on(DEBRID_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
-                .join(SERVICE_CONNECTION)
-                .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                .join(INVENTORY_ENTRY)
+                .on(INVENTORY_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
                 .where(
                     MEDIA.ID
                         .eq(mediaId)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(userId))
-                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(userId))
+                        .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH)),
                 ).groupBy(MEDIA.ID, MEDIA.TYPE, MEDIA.TITLE, MEDIA.BACKDROP_URL, MEDIA.YOUTUBE_TRAILER_KEY)
                 .fetchOne() ?: throw MediaNotFound()
         return Media(
@@ -242,33 +242,33 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         val rows =
             dsl
                 .select(
-                    DEBRID_ENTRY.ID,
-                    DEBRID_ENTRY.CONNECTION_ID,
-                    DEBRID_ENTRY.NAME,
-                    DEBRID_ENTRY.SIZE_BYTES,
+                    INVENTORY_ENTRY.ID,
+                    INVENTORY_ENTRY.ACCOUNT_ID,
+                    INVENTORY_ENTRY.NAME,
+                    INVENTORY_ENTRY.SIZE_BYTES,
                     ENTRY_IDENTIFICATION.VIDEO_RESOLUTION,
-                ).from(DEBRID_ENTRY)
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
-                .join(SERVICE_CONNECTION)
-                .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                ).from(INVENTORY_ENTRY)
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
                 .join(ENTRY_IDENTIFICATION)
-                .on(ENTRY_IDENTIFICATION.ENTRY_ID.eq(DEBRID_ENTRY.ID))
+                .on(ENTRY_IDENTIFICATION.ENTRY_ID.eq(INVENTORY_ENTRY.ID))
                 .where(
-                    SERVICE_CONNECTION.USER_ID
+                    LINKED_ACCOUNT.USER_ID
                         .eq(userId)
                         .and(ENTRY_IDENTIFICATION.MEDIA_ID.eq(mediaId))
-                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                        .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH))
                         .and(connectionFilter)
                         .and(seekCondition),
-                ).orderBy(DEBRID_ENTRY.SIZE_BYTES.desc(), DEBRID_ENTRY.ID.asc())
+                ).orderBy(INVENTORY_ENTRY.SIZE_BYTES.desc(), INVENTORY_ENTRY.ID.asc())
                 .limit(limit + 1)
                 .fetch { row ->
                     MediaEntry(
-                        id = requireNotNull(row[DEBRID_ENTRY.ID]),
-                        connectionId = requireNotNull(row[DEBRID_ENTRY.CONNECTION_ID]),
-                        name = requireNotNull(row[DEBRID_ENTRY.NAME]),
-                        sizeBytes = requireNotNull(row[DEBRID_ENTRY.SIZE_BYTES]),
+                        id = requireNotNull(row[INVENTORY_ENTRY.ID]),
+                        connectionId = requireNotNull(row[INVENTORY_ENTRY.ACCOUNT_ID]),
+                        name = requireNotNull(row[INVENTORY_ENTRY.NAME]),
+                        sizeBytes = requireNotNull(row[INVENTORY_ENTRY.SIZE_BYTES]),
                         videoResolution = row[ENTRY_IDENTIFICATION.VIDEO_RESOLUTION],
                     )
                 }
@@ -287,24 +287,24 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         val ownedCount =
             dsl
                 .selectCount()
-                .from(SERVICE_CONNECTION)
+                .from(LINKED_ACCOUNT)
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .`in`(connectionIds)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(userId)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(userId)),
                 ).fetchOne(0, Int::class.java) ?: 0
         if (ownedCount != connectionIds.size) {
             throw MediaConnectionNotFound()
         }
-        return DEBRID_ENTRY.CONNECTION_ID.`in`(connectionIds)
+        return INVENTORY_ENTRY.ACCOUNT_ID.`in`(connectionIds)
     }
 
     private fun entrySeekCondition(cursor: String?): Condition = if (cursor.isNullOrBlank()) {
         DSL.trueCondition()
     } else {
         val decoded = CursorCodec.decodeEntry(cursor)
-        DEBRID_ENTRY.SIZE_BYTES
+        INVENTORY_ENTRY.SIZE_BYTES
             .lt(decoded.sizeBytes)
-            .or(DEBRID_ENTRY.SIZE_BYTES.eq(decoded.sizeBytes).and(DEBRID_ENTRY.ID.gt(decoded.id)))
+            .or(INVENTORY_ENTRY.SIZE_BYTES.eq(decoded.sizeBytes).and(INVENTORY_ENTRY.ID.gt(decoded.id)))
     }
 }

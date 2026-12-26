@@ -27,7 +27,7 @@ internal class UserLibraryLookupTests : ApplicationIntegrationTest() {
         )
         jdbc.update(
             """
-            INSERT INTO service_connection (id, user_id, provider, external_account_id, credentials, authorization_generation)
+            INSERT INTO linked_account (id, user_id, provider, external_account_id, credentials, authorization_generation)
             VALUES (?, ?, 'real_debrid', '101', E'\\x00', ?),
                    (?, ?, 'real_debrid', '202', E'\\x00', ?)
             """.trimIndent(),
@@ -39,7 +39,7 @@ internal class UserLibraryLookupTests : ApplicationIntegrationTest() {
             UUID.randomUUID(),
         )
         jdbc.update(
-            "INSERT INTO debrid_connection (id, completed_epoch) VALUES (?, 5), (?, 5)",
+            "INSERT INTO inventory_sync (account_id, completed_epoch) VALUES (?, 5), (?, 5)",
             connA,
             connB,
         )
@@ -62,7 +62,7 @@ internal class UserLibraryLookupTests : ApplicationIntegrationTest() {
         val entryOtherUser = UUID.fromString("0194b8a0-0000-7000-8000-000000000204")
         jdbc.update(
             """
-            INSERT INTO debrid_entry (id, connection_id, source_id, name, hash, size_bytes, status, added_at, last_seen_epoch) VALUES
+            INSERT INTO inventory_entry (id, account_id, source_id, name, hash, size_bytes, status, added_at, last_seen_epoch) VALUES
                 (?, ?, 'src-1', 'Owned 4K',  '0123456789012345678901234567890123456701', 5000, 'downloaded', '2026-01-01T00:00:01Z', 5),
                 (?, ?, 'src-2', 'Imdb 4K',   '0123456789012345678901234567890123456702', 4000, 'downloaded', '2026-01-01T00:00:02Z', 6),
                 (?, ?, 'src-3', 'Stale 4K',  '0123456789012345678901234567890123456703', 3000, 'downloaded', '2026-01-01T00:00:03Z', 4),

@@ -1,12 +1,10 @@
 package vault.medialibrary.realdebrid
 
-import org.jooq.DSLContext
-import org.jooq.Record
-import org.jooq.impl.DSL.currentOffsetDateTime
 import org.springframework.stereotype.Repository
 import vault.medialibrary.CredentialCodec
-import vault.medialibrary.connection.ExpiredAuthorizationCleaner
-import vault.medialibrary.jooq.tables.references.REAL_DEBRID_DEVICE_AUTHORIZATION
+import vault.medialibrary.connection.AccountAuthorizationRepository
+import vault.medialibrary.jooq.enums.ServiceProvider
+import vault.medialibrary.jooq.tables.records.AccountAuthorizationRecord
 import vault.medialibrary.realdebrid.DeviceAuthorizationState.AwaitingApproval
 import java.time.Instant
 import java.util.UUID
@@ -43,152 +41,80 @@ class ClaimedDeviceAuthorizationAttempt(
     val leaseId: UUID,
 )
 
-/** Persistence for pending Real-Debrid device authorizations. Owns only its own table. */
+/** Real-Debrid facade over the shared [AccountAuthorizationRepository]. */
 @Repository
 class DeviceAuthorizationRepository(
-    private val dsl: DSLContext,
+    private val authorizations: AccountAuthorizationRepository,
     private val codec: CredentialCodec,
     private val settings: DeviceAuthorizationSettings,
-) : ExpiredAuthorizationCleaner {
-    fun find(id: UUID, userId: UUID): DeviceAuthorizationAttempt? = dsl
-        .selectFrom(REAL_DEBRID_DEVICE_AUTHORIZATION)
-        .where(
-            REAL_DEBRID_DEVICE_AUTHORIZATION.ID
-                .eq(id)
-                .and(REAL_DEBRID_DEVICE_AUTHORIZATION.USER_ID.eq(userId))
-                .and(REAL_DEBRID_DEVICE_AUTHORIZATION.EXPIRES_AT.gt(currentOffsetDateTime())),
-        ).fetchOne()
+) {
+    fun find(id: UUID, userId: UUID): DeviceAuthorizationAttempt? = authorizations
+        .find(ServiceProvider.real_debrid, userId, id)
         ?.let(::attempt)
 
     fun cancel(id: UUID, userId: UUID) {
-        dsl
-            .deleteFrom(REAL_DEBRID_DEVICE_AUTHORIZATION)
-            .where(
-                REAL_DEBRID_DEVICE_AUTHORIZATION.ID
-                    .eq(id)
-                    .and(REAL_DEBRID_DEVICE_AUTHORIZATION.USER_ID.eq(userId))
-                    .and(REAL_DEBRID_DEVICE_AUTHORIZATION.CONNECTION_ID.isNull),
-            ).execute()
+        authorizations.cancel(ServiceProvider.real_debrid, userId, id)
     }
 
-    override fun deleteExpired(): Int = dsl
-        .deleteFrom(REAL_DEBRID_DEVICE_AUTHORIZATION)
-        .where(REAL_DEBRID_DEVICE_AUTHORIZATION.EXPIRES_AT.le(currentOffsetDateTime()))
-        .execute()
-
     fun create(device: DeviceCode, userId: UUID): DeviceAuthorizationAttempt.Pending = pendingAttempt(
-        requireNotNull(
-            dsl.fetchOne(
-                """
-            INSERT INTO real_debrid_device_authorization (user_id, state, expires_at, poll_interval, next_poll_at)
-            VALUES (?, ?, CURRENT_TIMESTAMP + (? * INTERVAL '1 second'), ?,
-                CURRENT_TIMESTAMP + (? * INTERVAL '1 second'))
-            RETURNING *
-        """,
-                userId,
-                codec.encode(AwaitingApproval(device)),
-                device.expiresIn,
-                device.interval,
-                device.interval,
-            ),
+        authorizations.create(
+            provider = ServiceProvider.real_debrid,
+            userId = userId,
+            encryptedState = codec.encode(AwaitingApproval(device)),
+            expiresInSeconds = device.expiresIn,
+            pollIntervalSeconds = device.interval,
         ),
     )
 
-    // Admit one poll while its lease is valid; checkpoint/completion fence stale database writes.
-    // A lease cannot make remote redemption exactly once if it expires or the process crashes.
-    // No database transaction remains open during a provider request.
-    fun claim(id: UUID, userId: UUID): ClaimedDeviceAuthorizationAttempt? = dsl
-        .fetchOne(
-            """
-        UPDATE real_debrid_device_authorization SET lease_id = uuidv7(), lease_until = CURRENT_TIMESTAMP + (? * INTERVAL '1 millisecond'),
-            next_poll_at = CURRENT_TIMESTAMP + (poll_interval * INTERVAL '1 second')
-        WHERE id = ? AND user_id = ? AND connection_id IS NULL AND expires_at > CURRENT_TIMESTAMP
-            AND next_poll_at <= CURRENT_TIMESTAMP AND (lease_until IS NULL OR lease_until <= CURRENT_TIMESTAMP)
-        RETURNING *
-    """,
-            settings.authorizationLease.toMillis(),
-            id,
-            userId,
-        )?.let(::claimedAttempt)
+    fun claim(id: UUID, userId: UUID): ClaimedDeviceAuthorizationAttempt? = authorizations
+        .claim(ServiceProvider.real_debrid, userId, id, settings.authorizationLease)
+        ?.let(::claimedAttempt)
 
     fun checkpoint(attempt: ClaimedDeviceAuthorizationAttempt, state: DeviceAuthorizationState) {
-        val changed =
-            dsl
-                .update(REAL_DEBRID_DEVICE_AUTHORIZATION)
-                .set(REAL_DEBRID_DEVICE_AUTHORIZATION.STATE, codec.encode(state))
-                .where(
-                    REAL_DEBRID_DEVICE_AUTHORIZATION.ID
-                        .eq(attempt.id)
-                        .and(REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_ID.eq(attempt.leaseId))
-                        .and(REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_UNTIL.gt(currentOffsetDateTime())),
-                ).execute()
-        if (changed != 1) {
+        if (!authorizations.checkpoint(attempt.id, attempt.leaseId, codec.encode(state))) {
             throw DeviceAuthorizationConflict()
         }
     }
 
     fun release(attempt: ClaimedDeviceAuthorizationAttempt) {
-        dsl.execute(
-            """
-            UPDATE real_debrid_device_authorization SET lease_id = NULL, lease_until = NULL,
-                next_poll_at = GREATEST(next_poll_at, CURRENT_TIMESTAMP + (poll_interval * INTERVAL '1 second'))
-            WHERE id = ? AND lease_id = ?
-        """,
-            attempt.id,
-            attempt.leaseId,
-        )
+        authorizations.release(attempt.id, attempt.leaseId)
     }
 
-    /** Records the idempotent completion receipt and discards secret state; fenced by the active lease. */
     fun complete(attempt: ClaimedDeviceAuthorizationAttempt, connectionId: UUID) {
-        val changed =
-            dsl
-                .update(REAL_DEBRID_DEVICE_AUTHORIZATION)
-                .set(REAL_DEBRID_DEVICE_AUTHORIZATION.CONNECTION_ID, connectionId)
-                .setNull(REAL_DEBRID_DEVICE_AUTHORIZATION.STATE)
-                .setNull(REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_ID)
-                .setNull(REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_UNTIL)
-                .where(
-                    REAL_DEBRID_DEVICE_AUTHORIZATION.ID
-                        .eq(attempt.id)
-                        .and(REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_ID.eq(attempt.leaseId))
-                        .and(REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_UNTIL.gt(currentOffsetDateTime()))
-                        .and(REAL_DEBRID_DEVICE_AUTHORIZATION.EXPIRES_AT.gt(currentOffsetDateTime())),
-                ).execute()
-        if (changed != 1) {
+        if (!authorizations.complete(attempt.id, attempt.leaseId, connectionId)) {
             throw DeviceAuthorizationConflict()
         }
     }
 
-    private fun attempt(row: Record): DeviceAuthorizationAttempt {
-        val connectionId = row[REAL_DEBRID_DEVICE_AUTHORIZATION.CONNECTION_ID]
-        return if (connectionId != null) {
+    private fun attempt(row: AccountAuthorizationRecord): DeviceAuthorizationAttempt {
+        val accountId = row.accountId
+        return if (accountId != null) {
             DeviceAuthorizationAttempt.Completed(
-                id = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.ID]),
-                userId = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.USER_ID]),
-                expiresAt = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.EXPIRES_AT]).toInstant(),
-                interval = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.POLL_INTERVAL]),
-                connectionId = connectionId,
+                id = requireNotNull(row.id),
+                userId = requireNotNull(row.userId),
+                expiresAt = requireNotNull(row.expiresAt).toInstant(),
+                interval = requireNotNull(row.pollIntervalSeconds),
+                connectionId = accountId,
             )
         } else {
             pendingAttempt(row)
         }
     }
 
-    private fun pendingAttempt(row: Record) = DeviceAuthorizationAttempt.Pending(
-        id = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.ID]),
-        userId = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.USER_ID]),
-        state = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.STATE]),
-        expiresAt = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.EXPIRES_AT]).toInstant(),
-        interval = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.POLL_INTERVAL]),
+    private fun pendingAttempt(row: AccountAuthorizationRecord) = DeviceAuthorizationAttempt.Pending(
+        id = requireNotNull(row.id),
+        userId = requireNotNull(row.userId),
+        state = requireNotNull(row.state),
+        expiresAt = requireNotNull(row.expiresAt).toInstant(),
+        interval = requireNotNull(row.pollIntervalSeconds),
     )
 
-    private fun claimedAttempt(row: Record) = ClaimedDeviceAuthorizationAttempt(
-        id = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.ID]),
-        userId = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.USER_ID]),
-        state = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.STATE]),
-        expiresAt = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.EXPIRES_AT]).toInstant(),
-        interval = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.POLL_INTERVAL]),
-        leaseId = requireNotNull(row[REAL_DEBRID_DEVICE_AUTHORIZATION.LEASE_ID]),
+    private fun claimedAttempt(row: AccountAuthorizationRecord) = ClaimedDeviceAuthorizationAttempt(
+        id = requireNotNull(row.id),
+        userId = requireNotNull(row.userId),
+        state = requireNotNull(row.state),
+        expiresAt = requireNotNull(row.expiresAt).toInstant(),
+        interval = requireNotNull(row.pollIntervalSeconds),
+        leaseId = requireNotNull(row.leaseId),
     )
 }

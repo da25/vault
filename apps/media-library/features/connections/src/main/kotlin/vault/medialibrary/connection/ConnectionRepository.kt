@@ -7,9 +7,9 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.util.UriComponentsBuilder
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
-import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
-import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
+import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
+import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import java.net.URI
 import java.time.Instant
 import java.util.UUID
@@ -46,49 +46,49 @@ class ConnectionRepository(
 ) {
     fun findByUserId(userId: UUID): List<Connection> = dsl
         .select(
-            SERVICE_CONNECTION.ID,
-            SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID,
-            SERVICE_CONNECTION.PROVIDER,
-            SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED,
-            DEBRID_CONNECTION.LAST_SYNCED_AT,
-        ).from(SERVICE_CONNECTION)
-        .leftJoin(DEBRID_CONNECTION)
-        .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
-        .where(SERVICE_CONNECTION.USER_ID.eq(userId))
-        .orderBy(SERVICE_CONNECTION.ID)
+            LINKED_ACCOUNT.ID,
+            LINKED_ACCOUNT.EXTERNAL_ACCOUNT_ID,
+            LINKED_ACCOUNT.PROVIDER,
+            LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED,
+            INVENTORY_SYNC.LAST_SYNCED_AT,
+        ).from(LINKED_ACCOUNT)
+        .leftJoin(INVENTORY_SYNC)
+        .on(INVENTORY_SYNC.ACCOUNT_ID.eq(LINKED_ACCOUNT.ID))
+        .where(LINKED_ACCOUNT.USER_ID.eq(userId))
+        .orderBy(LINKED_ACCOUNT.ID)
         .fetch { row ->
-            val provider = requireNotNull(row[SERVICE_CONNECTION.PROVIDER])
-            val externalAccountId = requireNotNull(row[SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID])
+            val provider = requireNotNull(row[LINKED_ACCOUNT.PROVIDER])
+            val externalAccountId = requireNotNull(row[LINKED_ACCOUNT.EXTERNAL_ACCOUNT_ID])
             Connection(
-                id = requireNotNull(row[SERVICE_CONNECTION.ID]),
+                id = requireNotNull(row[LINKED_ACCOUNT.ID]),
                 externalAccountId = externalAccountId,
                 provider = provider,
                 status =
-                if (row[SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED] == true) {
+                if (row[LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED] == true) {
                     ConnectionStatus.REAUTHORIZATION_REQUIRED
                 } else {
                     ConnectionStatus.ACTIVE
                 },
-                lastSyncedAt = row[DEBRID_CONNECTION.LAST_SYNCED_AT]?.toInstant(),
+                lastSyncedAt = row[INVENTORY_SYNC.LAST_SYNCED_AT]?.toInstant(),
                 accountUrl = provider.accountUrl(externalAccountId),
             )
         }
 
-    fun findOwned(userId: UUID, id: UUID): ServiceConnectionRecord? = dsl
-        .selectFrom(SERVICE_CONNECTION)
+    fun findOwned(userId: UUID, id: UUID): LinkedAccountRecord? = dsl
+        .selectFrom(LINKED_ACCOUNT)
         .where(
-            SERVICE_CONNECTION.ID
+            LINKED_ACCOUNT.ID
                 .eq(id)
-                .and(SERVICE_CONNECTION.USER_ID.eq(userId)),
+                .and(LINKED_ACCOUNT.USER_ID.eq(userId)),
         ).fetchOne()
 
-    fun findByUserAndProvider(userId: UUID, provider: ServiceProvider): ServiceConnectionRecord? = dsl
-        .selectFrom(SERVICE_CONNECTION)
+    fun findByUserAndProvider(userId: UUID, provider: ServiceProvider): LinkedAccountRecord? = dsl
+        .selectFrom(LINKED_ACCOUNT)
         .where(
-            SERVICE_CONNECTION.USER_ID
+            LINKED_ACCOUNT.USER_ID
                 .eq(userId)
-                .and(SERVICE_CONNECTION.PROVIDER.eq(provider)),
-        ).orderBy(SERVICE_CONNECTION.ID)
+                .and(LINKED_ACCOUNT.PROVIDER.eq(provider)),
+        ).orderBy(LINKED_ACCOUNT.ID)
         .limit(1)
         .fetchOne()
 
@@ -99,80 +99,80 @@ class ConnectionRepository(
         credentials: ByteArray,
     ): UUID = requireNotNull(
         dsl
-            .insertInto(SERVICE_CONNECTION)
-            .set(SERVICE_CONNECTION.USER_ID, userId)
-            .set(SERVICE_CONNECTION.PROVIDER, provider)
-            .set(SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID, externalAccountId)
-            .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
-            .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, false)
+            .insertInto(LINKED_ACCOUNT)
+            .set(LINKED_ACCOUNT.USER_ID, userId)
+            .set(LINKED_ACCOUNT.PROVIDER, provider)
+            .set(LINKED_ACCOUNT.EXTERNAL_ACCOUNT_ID, externalAccountId)
+            .set(LINKED_ACCOUNT.CREDENTIALS, credentials)
+            .set(LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED, false)
             .onConflict(
-                SERVICE_CONNECTION.USER_ID,
-                SERVICE_CONNECTION.PROVIDER,
-                SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID,
+                LINKED_ACCOUNT.USER_ID,
+                LINKED_ACCOUNT.PROVIDER,
+                LINKED_ACCOUNT.EXTERNAL_ACCOUNT_ID,
             ).doUpdate()
-            .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
-            .set(SERVICE_CONNECTION.AUTHORIZATION_GENERATION, field("uuidv7()", UUID::class.java))
-            .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, false)
-            .setNull(SERVICE_CONNECTION.REFRESH_LEASE_ID)
-            .setNull(SERVICE_CONNECTION.REFRESH_LEASE_UNTIL)
-            .returningResult(SERVICE_CONNECTION.ID)
-            .fetchSingle(SERVICE_CONNECTION.ID),
+            .set(LINKED_ACCOUNT.CREDENTIALS, credentials)
+            .set(LINKED_ACCOUNT.AUTHORIZATION_GENERATION, field("uuidv7()", UUID::class.java))
+            .set(LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED, false)
+            .setNull(LINKED_ACCOUNT.REFRESH_LEASE_ID)
+            .setNull(LINKED_ACCOUNT.REFRESH_LEASE_UNTIL)
+            .returningResult(LINKED_ACCOUNT.ID)
+            .fetchSingle(LINKED_ACCOUNT.ID),
     )
 
     fun summary(userId: UUID, id: UUID): Connection {
         val row =
             dsl
                 .select(
-                    SERVICE_CONNECTION.ID,
-                    SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID,
-                    SERVICE_CONNECTION.PROVIDER,
-                    SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED,
-                    DEBRID_CONNECTION.LAST_SYNCED_AT,
-                ).from(SERVICE_CONNECTION)
-                .leftJoin(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
+                    LINKED_ACCOUNT.ID,
+                    LINKED_ACCOUNT.EXTERNAL_ACCOUNT_ID,
+                    LINKED_ACCOUNT.PROVIDER,
+                    LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED,
+                    INVENTORY_SYNC.LAST_SYNCED_AT,
+                ).from(LINKED_ACCOUNT)
+                .leftJoin(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(LINKED_ACCOUNT.ID))
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .eq(id)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(userId)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(userId)),
                 ).fetchOne() ?: throw ConnectionNotFound()
-        val provider = requireNotNull(row[SERVICE_CONNECTION.PROVIDER])
-        val externalAccountId = requireNotNull(row[SERVICE_CONNECTION.EXTERNAL_ACCOUNT_ID])
+        val provider = requireNotNull(row[LINKED_ACCOUNT.PROVIDER])
+        val externalAccountId = requireNotNull(row[LINKED_ACCOUNT.EXTERNAL_ACCOUNT_ID])
         return Connection(
-            id = requireNotNull(row[SERVICE_CONNECTION.ID]),
+            id = requireNotNull(row[LINKED_ACCOUNT.ID]),
             externalAccountId = externalAccountId,
             provider = provider,
             status =
-            if (row[SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED] == true) {
+            if (row[LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED] == true) {
                 ConnectionStatus.REAUTHORIZATION_REQUIRED
             } else {
                 ConnectionStatus.ACTIVE
             },
-            lastSyncedAt = row[DEBRID_CONNECTION.LAST_SYNCED_AT]?.toInstant(),
+            lastSyncedAt = row[INVENTORY_SYNC.LAST_SYNCED_AT]?.toInstant(),
             accountUrl = provider.accountUrl(externalAccountId),
         )
     }
 
     fun markReauthorizationRequired(userId: UUID, connectionId: UUID, authorizationGeneration: UUID) {
         dsl
-            .update(SERVICE_CONNECTION)
-            .set(SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED, true)
+            .update(LINKED_ACCOUNT)
+            .set(LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED, true)
             .where(
-                SERVICE_CONNECTION.ID
+                LINKED_ACCOUNT.ID
                     .eq(connectionId)
-                    .and(SERVICE_CONNECTION.USER_ID.eq(userId))
-                    .and(SERVICE_CONNECTION.AUTHORIZATION_GENERATION.eq(authorizationGeneration)),
+                    .and(LINKED_ACCOUNT.USER_ID.eq(userId))
+                    .and(LINKED_ACCOUNT.AUTHORIZATION_GENERATION.eq(authorizationGeneration)),
             ).execute()
     }
 
     fun deleteOwned(userId: UUID, id: UUID) {
         val deleted =
             dsl
-                .deleteFrom(SERVICE_CONNECTION)
+                .deleteFrom(LINKED_ACCOUNT)
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .eq(id)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(userId)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(userId)),
                 ).execute()
         if (deleted != 1) {
             throw ConnectionNotFound()
@@ -186,23 +186,23 @@ class ConnectionRepository(
         externalAccountId: String,
         credentials: ByteArray,
     ): UUID {
-        // Always lock the service parent before its debrid extension, including reauthorization.
+        // Always lock the parent account before its inventory sync extension, including reauthorization.
         val id = connectProvider(provider, userId, externalAccountId, credentials)
         dsl
-            .insertInto(DEBRID_CONNECTION)
-            .set(DEBRID_CONNECTION.ID, id)
-            .onConflict(DEBRID_CONNECTION.ID)
+            .insertInto(INVENTORY_SYNC)
+            .set(INVENTORY_SYNC.ACCOUNT_ID, id)
+            .onConflict(INVENTORY_SYNC.ACCOUNT_ID)
             .doUpdate()
-            .set(DEBRID_CONNECTION.SCAN_OPEN, false)
+            .set(INVENTORY_SYNC.SCAN_OPEN, false)
             .execute()
         return id
     }
 
     // The ciphertext comparison also fences a concurrent reauthorization of this connection.
-    fun claimRefresh(connection: ServiceConnectionRecord): ServiceConnectionRecord? = dsl
+    fun claimRefresh(connection: LinkedAccountRecord): LinkedAccountRecord? = dsl
         .fetchOne(
             """
-        UPDATE service_connection SET refresh_lease_id = uuidv7(),
+        UPDATE linked_account SET refresh_lease_id = uuidv7(),
             refresh_lease_until = CURRENT_TIMESTAMP + (? * INTERVAL '1 millisecond')
         WHERE id = ? AND user_id = ? AND credentials = ?
             AND (refresh_lease_until IS NULL OR refresh_lease_until <= CURRENT_TIMESTAMP)
@@ -212,36 +212,36 @@ class ConnectionRepository(
             connection.id,
             connection.userId,
             connection.credentials,
-        )?.into(SERVICE_CONNECTION)
+        )?.into(LINKED_ACCOUNT)
 
-    fun saveRefreshed(connection: ServiceConnectionRecord, credentials: ByteArray) {
+    fun saveRefreshed(connection: LinkedAccountRecord, credentials: ByteArray) {
         val changed =
             dsl
-                .update(SERVICE_CONNECTION)
-                .set(SERVICE_CONNECTION.CREDENTIALS, credentials)
-                .setNull(SERVICE_CONNECTION.REFRESH_LEASE_ID)
-                .setNull(SERVICE_CONNECTION.REFRESH_LEASE_UNTIL)
+                .update(LINKED_ACCOUNT)
+                .set(LINKED_ACCOUNT.CREDENTIALS, credentials)
+                .setNull(LINKED_ACCOUNT.REFRESH_LEASE_ID)
+                .setNull(LINKED_ACCOUNT.REFRESH_LEASE_UNTIL)
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .eq(connection.id)
-                        .and(SERVICE_CONNECTION.REFRESH_LEASE_ID.eq(connection.refreshLeaseId))
-                        .and(SERVICE_CONNECTION.REFRESH_LEASE_UNTIL.gt(currentOffsetDateTime()))
-                        .and(SERVICE_CONNECTION.CREDENTIALS.eq(connection.credentials)),
+                        .and(LINKED_ACCOUNT.REFRESH_LEASE_ID.eq(connection.refreshLeaseId))
+                        .and(LINKED_ACCOUNT.REFRESH_LEASE_UNTIL.gt(currentOffsetDateTime()))
+                        .and(LINKED_ACCOUNT.CREDENTIALS.eq(connection.credentials)),
                 ).execute()
         if (changed != 1) {
             throw ConnectionBusy()
         }
     }
 
-    fun releaseRefresh(connection: ServiceConnectionRecord) {
+    fun releaseRefresh(connection: LinkedAccountRecord) {
         dsl
-            .update(SERVICE_CONNECTION)
-            .setNull(SERVICE_CONNECTION.REFRESH_LEASE_ID)
-            .setNull(SERVICE_CONNECTION.REFRESH_LEASE_UNTIL)
+            .update(LINKED_ACCOUNT)
+            .setNull(LINKED_ACCOUNT.REFRESH_LEASE_ID)
+            .setNull(LINKED_ACCOUNT.REFRESH_LEASE_UNTIL)
             .where(
-                SERVICE_CONNECTION.ID
+                LINKED_ACCOUNT.ID
                     .eq(connection.id)
-                    .and(SERVICE_CONNECTION.REFRESH_LEASE_ID.eq(connection.refreshLeaseId)),
+                    .and(LINKED_ACCOUNT.REFRESH_LEASE_ID.eq(connection.refreshLeaseId)),
             ).execute()
     }
 }

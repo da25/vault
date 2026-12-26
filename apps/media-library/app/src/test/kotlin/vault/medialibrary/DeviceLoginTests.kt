@@ -76,7 +76,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertThat(me).hasStatus(200)
         assertThat(json.readTree(me.response.contentAsString)["id"].asString()).isEqualTo(signedIn.id.toString())
 
-        val cipher = jdbc.queryForObject<ByteArray>("SELECT credentials FROM service_connection WHERE id = ?", connId)!!
+        val cipher = jdbc.queryForObject<ByteArray>("SELECT credentials FROM linked_account WHERE id = ?", connId)!!
         assertThat(cipher.toString(Charsets.UTF_8).contains("access-")).isFalse()
         val credentials = codec.decode(cipher, RealDebridCredentials::class.java)
         assertThat(credentials.tokens.accessToken.startsWith("access-")).isTrue()
@@ -84,7 +84,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertNotNull(credentials.expiresAt)
         assertThat(
             jdbc.queryForObject<Int>(
-                "SELECT count(*) FROM real_debrid_device_authorization WHERE state IS NOT NULL",
+                "SELECT count(*) FROM account_authorization WHERE state IS NOT NULL",
             ),
         ).isEqualTo(0)
 
@@ -92,7 +92,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertThat(browser.request(post("/logout"))).hasStatus(204)
         assertThat(browser.request(get("/api/me"))).hasStatus(401)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM app_user")).isEqualTo(1)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isEqualTo(1)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(1)
     }
 
     @Test
@@ -107,7 +107,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertThat(provider.credentialsCalls.get()).isEqualTo(1)
         assertThat(browser.completeAuthorization(attemptId)).hasStatus(202)
         assertThat(provider.credentialsCalls.get()).isEqualTo(1)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isEqualTo(0)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(0)
     }
 
     @Test
@@ -119,7 +119,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         stranger.signIn("google-stranger")
         stranger.csrf()
         assertThat(stranger.completeAuthorization(attemptId)).hasStatus(410)
-        jdbc.execute("UPDATE real_debrid_device_authorization SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second'")
+        jdbc.execute("UPDATE account_authorization SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second'")
         assertThat(owner.completeAuthorization(attemptId)).hasStatus(410)
         assertThat(provider.credentialsCalls.get()).isEqualTo(0)
     }
@@ -136,7 +136,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         val failure = browser.completeAuthorization(attemptId)
         assertThat(failure).hasStatus(502)
         assertThat(failure.response.contentAsString.contains("PRIVATE_UPSTREAM_BODY")).isFalse()
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isEqualTo(0)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(0)
         provider.userFailure = false
         ready()
         assertThat(browser.completeAuthorization(attemptId)).hasStatus(200)
@@ -155,14 +155,14 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertThat(
             stranger.request(delete("/api/connection-authorizations/$attemptId")),
         ).hasStatus(204)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM real_debrid_device_authorization")).isEqualTo(1)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM account_authorization")).isEqualTo(1)
         assertThat(
             owner.request(delete("/api/connection-authorizations/$attemptId")),
         ).hasStatus(204)
         assertThat(
             owner.request(delete("/api/connection-authorizations/$attemptId")),
         ).hasStatus(204)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM real_debrid_device_authorization")).isEqualTo(0)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM account_authorization")).isEqualTo(0)
         assertThat(owner.completeAuthorization(attemptId)).hasStatus(410)
     }
 
@@ -172,7 +172,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         browser.signIn("google-42")
         provider.invalidVerificationUrl = true
         assertThat(browser.startAuthorization()).hasStatus(502)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM real_debrid_device_authorization")).isEqualTo(0)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM account_authorization")).isEqualTo(0)
     }
 
     @Test
@@ -181,7 +181,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         val user = browser.signIn("google-42")
         browser.startAuthorization()
         ready()
-        val id = jdbc.queryForObject<UUID>("SELECT id FROM real_debrid_device_authorization")!!
+        val id = jdbc.queryForObject<UUID>("SELECT id FROM account_authorization")!!
         val old =
             Executors.newFixedThreadPool(4).use { executor ->
                 val claims =
@@ -198,14 +198,14 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
             jdbc.queryForObject<Long>(
                 """
             SELECT (EXTRACT(EPOCH FROM lease_until - next_poll_at) * 1000)::bigint
-            FROM real_debrid_device_authorization WHERE id = ?
+            FROM account_authorization WHERE id = ?
             """,
                 id,
             ),
         ).isEqualTo(settings.authorizationLease.toMillis() - old.interval * 1000L)
         jdbc.execute(
             """
-            UPDATE real_debrid_device_authorization
+            UPDATE account_authorization
             SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second',
                 next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'
         """,
@@ -216,7 +216,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertFailsWith<DeviceAuthorizationConflict> { attempts.checkpoint(old, state) }
         attempts.release(old)
         assertThat(
-            jdbc.queryForObject<UUID>("SELECT lease_id FROM real_debrid_device_authorization WHERE id = ?", id),
+            jdbc.queryForObject<UUID>("SELECT lease_id FROM account_authorization WHERE id = ?", id),
         ).isEqualTo(current.leaseId)
     }
 
@@ -253,7 +253,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
             mapOf("stage" to "PRIVATE_UNSUPPORTED_STAGE", "device" to waiting.device),
         )) {
             jdbc.update(
-                "UPDATE real_debrid_device_authorization SET state = ? WHERE id = ?",
+                "UPDATE account_authorization SET state = ? WHERE id = ?",
                 codec.encode(unsupported),
                 id,
             )
@@ -276,7 +276,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         ready()
         val stale = attempts.claim(id, user.id)!!
         jdbc.update(
-            "UPDATE real_debrid_device_authorization SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?",
+            "UPDATE account_authorization SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?",
             id,
         )
         assertFailsWith<DeviceAuthorizationConflict> {

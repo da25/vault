@@ -9,7 +9,7 @@ import vault.medialibrary.CredentialCodec
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertFailsWith
@@ -20,7 +20,7 @@ internal class RealDebridAccessTests {
     private val provider = mockk<RealDebridClient>()
     private val access = RealDebridAccess(connections, codec, provider)
     private val original =
-        ServiceConnectionRecord().apply {
+        LinkedAccountRecord().apply {
             id = UUID.randomUUID()
             userId = UUID.randomUUID()
             authorizationGeneration = UUID.randomUUID()

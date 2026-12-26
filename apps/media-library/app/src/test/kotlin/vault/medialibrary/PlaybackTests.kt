@@ -100,7 +100,7 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         val entryId =
             jdbc.queryForObject<UUID>(
                 """
-                INSERT INTO debrid_entry (connection_id, source_id, name, hash, size_bytes, status, added_at)
+                INSERT INTO inventory_entry (account_id, source_id, name, hash, size_bytes, status, added_at)
                 VALUES (?, 'torrent-1', ?, '0123456789012345678901234567890123456789', 4200000000, 'downloaded', CURRENT_TIMESTAMP)
                 RETURNING id
                 """,
