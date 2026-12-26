@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional
 import vault.medialibrary.CanonicalMediaStore
 import vault.medialibrary.CanonicalMovieUpsert
 import vault.medialibrary.ExternalIdRef
-import vault.medialibrary.MediaBackfillCandidate
 import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.MovieMetadata
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
@@ -395,53 +394,5 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
             .set(MEDIA_METADATA_SYNC.SCHEMA_VERSION, schemaVersion)
             .set(MEDIA_METADATA_SYNC.SYNCED_AT, currentOffsetDateTime())
             .execute()
-    }
-
-    override fun findUnenrichedBySimkl(schemaVersion: Int, limit: Int): List<MediaBackfillCandidate> {
-        val simklSync = MEDIA_METADATA_SYNC.`as`("simkl_sync")
-        return dsl
-            .select(MEDIA.ID, MEDIA_EXTERNAL_ID.EXTERNAL_ID, MEDIA.BACKDROP_URL)
-            .from(MEDIA)
-            .join(MEDIA_EXTERNAL_ID)
-            .on(
-                MEDIA_EXTERNAL_ID.MEDIA_ID
-                    .eq(MEDIA.ID)
-                    .and(MEDIA_EXTERNAL_ID.SOURCE.eq(MediaMetadataSources.TMDB)),
-            ).leftJoin(simklSync)
-            .on(
-                simklSync.MEDIA_ID
-                    .eq(MEDIA.ID)
-                    .and(simklSync.SOURCE.eq(MediaMetadataSources.SIMKL)),
-            ).where(
-                simklSync.SCHEMA_VERSION
-                    .isNull
-                    .or(simklSync.SCHEMA_VERSION.lt(schemaVersion))
-                    .or(MEDIA.BACKDROP_URL.containsIgnoreCase("assets.fanart.tv")),
-            ).orderBy(MEDIA.ID.asc())
-            .limit(limit)
-            .fetch()
-            .mapNotNull { row ->
-                val tmdbId = row[MEDIA_EXTERNAL_ID.EXTERNAL_ID]?.toLongOrNull() ?: return@mapNotNull null
-                MediaBackfillCandidate(
-                    mediaId = requireNotNull(row[MEDIA.ID]),
-                    tmdbId = tmdbId,
-                    hasLegacyFanartBackdrop =
-                    row[MEDIA.BACKDROP_URL]?.let { !it.contains("simkl.in/", ignoreCase = true) } == true,
-                )
-            }
-    }
-
-    @Transactional
-    override fun markSimklSyncAttempted(mediaId: UUID, schemaVersion: Int, fallbackBackdropUrl: String?) {
-        upsertMetadataSync(mediaId, MediaMetadataSources.SIMKL, schemaVersion)
-        dsl
-            .update(MEDIA)
-            .set(MEDIA.BACKDROP_URL, fallbackBackdropUrl)
-            .where(
-                MEDIA.ID
-                    .eq(mediaId)
-                    .and(MEDIA.BACKDROP_URL.isNotNull)
-                    .and(MEDIA.BACKDROP_URL.notContainsIgnoreCase("simkl.in/")),
-            ).execute()
     }
 }

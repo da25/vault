@@ -59,10 +59,10 @@ const config: NextConfig = {
     ];
   },
   images: {
-    minimumCacheTTL: 2678400, // 31 days — TMDB/Fanart posters are immutable CDN assets
+    minimumCacheTTL: 2678400, // 31 days — TMDB/Simkl artwork are immutable CDN assets
     remotePatterns: [
       { protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" },
-      { protocol: "https", hostname: "assets.fanart.tv", pathname: "/fanart/**" },
+      { protocol: "https", hostname: "simkl.in", pathname: "/**" },
     ],
   },
 };

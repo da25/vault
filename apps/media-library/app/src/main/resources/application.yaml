@@ -16,7 +16,6 @@ spring:
           - vault.medialibrary.sync.ConnectionScanWorkflowImpl
           - vault.medialibrary.sync.MaintenanceWorkflowImpl
           - vault.medialibrary.sync.StaleEntryPurgeWorkflowImpl
-          - vault.medialibrary.sync.SimklMediaBackfillWorkflowImpl
         activity-beans:
           - inventoryActivities
           - maintenanceActivities

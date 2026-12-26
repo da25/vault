@@ -3,17 +3,11 @@ import test from "node:test";
 import { resolveArtworkSources } from "../src/features/vault/lib/artwork.ts";
 import { watchlistQueryKey, watchlistToMedia } from "../src/features/vault/lib/watchlist.ts";
 
-test("resolveArtworkSources wraps TMDB, Fanart, and Simkl HTTPS URLs through wsrv.nl with origin fallback", () => {
+test("resolveArtworkSources wraps TMDB and Simkl HTTPS URLs through wsrv.nl with origin fallback", () => {
   const tmdb = "https://image.tmdb.org/t/p/w1280/abc.jpg";
   assert.deepEqual(resolveArtworkSources(tmdb), {
     primary: `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=960&we&output=webp&q=85`,
     fallback: tmdb,
-  });
-
-  const fanart = "https://assets.fanart.tv/fanart/movies/123/moviebackground/bg.jpg";
-  assert.deepEqual(resolveArtworkSources(fanart), {
-    primary: `https://wsrv.nl/?url=${encodeURIComponent(fanart)}&w=960&we&output=webp&q=85`,
-    fallback: fanart,
   });
 
   const simkl = "https://simkl.in/fanart/abc_mobile.webp";

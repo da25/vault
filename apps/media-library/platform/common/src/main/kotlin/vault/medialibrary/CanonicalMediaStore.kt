@@ -46,12 +46,6 @@ data class CanonicalMovieUpsert(
     val schemaVersion: Int? = null,
 )
 
-data class MediaBackfillCandidate(
-    val mediaId: UUID,
-    val tmdbId: Long,
-    val hasLegacyFanartBackdrop: Boolean,
-)
-
 /** Single write port for Vault's canonical `media`, `media_external_id`, and `media_metadata_sync` tables. */
 interface CanonicalMediaStore {
     fun upsertMovie(upsert: CanonicalMovieUpsert): UUID
@@ -59,8 +53,4 @@ interface CanonicalMediaStore {
     fun findOutdatedExternalIds(source: String, schemaVersion: Int, limit: Int): List<String>
 
     fun refreshFromTmdb(media: MovieMetadata, schemaVersion: Int): Int
-
-    fun findUnenrichedBySimkl(schemaVersion: Int, limit: Int): List<MediaBackfillCandidate>
-
-    fun markSimklSyncAttempted(mediaId: UUID, schemaVersion: Int, fallbackBackdropUrl: String? = null)
 }
