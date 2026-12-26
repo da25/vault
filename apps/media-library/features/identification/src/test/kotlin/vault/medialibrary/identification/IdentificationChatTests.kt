@@ -23,8 +23,6 @@ import tools.jackson.databind.json.JsonMapper
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.tmdb.FanartClient
-import vault.medialibrary.tmdb.FanartSettings
 import vault.medialibrary.tmdb.TmdbClient
 import vault.medialibrary.tmdb.TmdbSettings
 import java.net.URI
@@ -40,7 +38,6 @@ internal class IdentificationChatTests {
         TmdbClient(
             RestClient.builder(),
             TmdbSettings(URI("https://unused.invalid/"), "synthetic"),
-            FanartClient(RestClient.builder(), FanartSettings(URI("https://unused.invalid/"), "synthetic")),
         )
 
     @Test

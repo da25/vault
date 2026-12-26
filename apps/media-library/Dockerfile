@@ -34,7 +34,6 @@ RUN set -eu; \
       --spring.security.oauth2.client.registration.google.client-secret=aot-train \
       "--app.credentials.encryption-key=${TINK_JSON}" \
       --app.tmdb.api-key=aot-train \
-      --app.fanart.api-key=aot-train \
       --app.schema-verification.enabled=false \
       --management.tracing.export.enabled=false \
       --management.opentelemetry.tracing.export.otlp.enabled=false

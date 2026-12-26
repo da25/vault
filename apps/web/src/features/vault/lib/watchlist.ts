@@ -52,6 +52,7 @@ export function watchlistToMedia(item: WatchlistMedia): Media {
     type: "movie",
     title: item.title,
     backdropUrl: item.backdropUrl ?? undefined,
+    logoUrl: item.logoUrl ?? undefined,
     youtubeTrailerKey: item.youtubeTrailerKey ?? undefined,
     connectionIds: [],
     watched: false,

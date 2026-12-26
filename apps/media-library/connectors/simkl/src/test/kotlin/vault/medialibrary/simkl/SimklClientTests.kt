@@ -15,9 +15,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.http.HttpHeaders
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.support.RestClientAdapter
 import org.springframework.web.service.invoker.HttpServiceProxyFactory
+import java.net.http.HttpClient
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import kotlin.test.assertEquals
@@ -55,12 +57,17 @@ class SimklClientTests {
                             .build(),
                     ),
                 ).build()
+        val noRedirectFactory =
+            JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),
+            )
         val publicFactory =
             HttpServiceProxyFactory
                 .builderFor(
                     RestClientAdapter.create(
                         RestClient
                             .builder()
+                            .requestFactory(noRedirectFactory)
                             .baseUrl(server.baseUrl())
                             .requestInterceptor(interceptor)
                             .build(),
@@ -128,6 +135,35 @@ class SimklClientTests {
             getRequestedFor(urlPathEqualTo("/movies/12345"))
                 .withoutHeader(HttpHeaders.AUTHORIZATION)
                 .withHeader(HttpHeaders.USER_AGENT, equalTo("vault-test/2.0")),
+        )
+    }
+
+    @Test
+    fun `resolveSimklIdByTmdb reads 301 Location header without following redirect and returns null on 404`() {
+        server.stubFor(
+            get(urlPathEqualTo("/redirect"))
+                .withQueryParam("to", equalTo("simkl"))
+                .withQueryParam("type", equalTo("movie"))
+                .withQueryParam("tmdb", equalTo("27205"))
+                .withQueryParam("client_id", equalTo("test-client-id"))
+                .willReturn(
+                    aResponse()
+                        .withStatus(301)
+                        .withHeader(HttpHeaders.LOCATION, "https://simkl.com/movies/472214/inception"),
+                ),
+        )
+        server.stubFor(
+            get(urlPathEqualTo("/redirect"))
+                .withQueryParam("tmdb", equalTo("999999"))
+                .willReturn(aResponse().withStatus(404)),
+        )
+
+        assertEquals(472214L, client.resolveSimklIdByTmdb(27205L))
+        assertNull(client.resolveSimklIdByTmdb(999999L))
+        server.verify(
+            getRequestedFor(urlPathEqualTo("/redirect"))
+                .withQueryParam("tmdb", equalTo("27205"))
+                .withoutHeader(HttpHeaders.AUTHORIZATION),
         )
     }
 

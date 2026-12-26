@@ -14,7 +14,7 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
     @Autowired lateinit var canonicalMedia: CanonicalMediaRepository
 
     @Test
-    fun `TMDB core fields take precedence while Simkl enriches non-core fields without clobbering Fanart backdrop`() {
+    fun `TMDB core fields take precedence while Simkl enriches fanart, logo, and rich metadata`() {
         val tmdbMediaId =
             canonicalMedia.upsertMovie(
                 CanonicalMovieUpsert(
@@ -26,7 +26,7 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
                     ),
                     title = "The Odyssey",
                     year = 2026,
-                    backdropUrl = "https://assets.fanart.tv/fanart/the-odyssey.jpg",
+                    backdropUrl = "https://image.tmdb.org/t/p/w1280/the-odyssey.jpg",
                     youtubeTrailerKey = "tmdb-trailer",
                     authoritativeCoreFields = true,
                     schemaVersion = 1,
@@ -64,7 +64,7 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
         val row = jdbc.queryForMap("SELECT * FROM media WHERE id = ?", tmdbMediaId)
         assertThat(row["title"]).isEqualTo("The Odyssey")
         assertThat(row["year"]).isEqualTo(2026)
-        assertThat(row["backdrop_url"]).isEqualTo("https://assets.fanart.tv/fanart/the-odyssey.jpg")
+        assertThat(row["backdrop_url"]).isEqualTo("https://simkl.in/fanart/21/2152810_mobile.webp")
         assertThat(row["youtube_trailer_key"]).isEqualTo("tmdb-trailer")
         assertThat(row["logo_url"]).isEqualTo("https://simkl.in/logos/21/2152810_w.avif")
         assertThat(row["director"]).isEqualTo("Christopher Nolan")
@@ -94,7 +94,7 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
                     externalIds = listOf(ExternalIdRef(MediaMetadataSources.TMDB, "777")),
                     title = "Canonical Title",
                     year = 2025,
-                    backdropUrl = "https://assets.fanart.tv/fanart/777.jpg",
+                    backdropUrl = "https://image.tmdb.org/t/p/w1280/777.jpg",
                     authoritativeCoreFields = true,
                     schemaVersion = 1,
                 ),
@@ -144,7 +144,7 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
             "SELECT backdrop_url, logo_url, runtime_minutes FROM media WHERE id = ?",
             tmdbMediaId,
         )
-        assertThat(row["backdrop_url"]).isEqualTo("https://assets.fanart.tv/fanart/777.jpg")
+        assertThat(row["backdrop_url"]).isEqualTo("https://image.tmdb.org/t/p/w1280/777.jpg")
         assertThat(row["logo_url"]).isEqualTo("https://simkl.in/logos/888_w.avif")
         assertThat(row["runtime_minutes"]).isEqualTo(112)
     }

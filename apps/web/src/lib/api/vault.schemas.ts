@@ -166,6 +166,8 @@ export interface Media {
   genres: string[];
   id: string;
   /** @nullable */
+  logoUrl?: string | null;
+  /** @nullable */
   releasedDate?: string | null;
   /** @nullable */
   runtimeMinutes?: number | null;

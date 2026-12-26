@@ -279,6 +279,10 @@ export function LibraryView() {
             searchRef.current?.focus();
           }}
           sound={sound}
+          getCardArtworkProps={(media) => ({
+            logoUrl: media.logoUrl,
+            showTitleOverlay: true,
+          })}
           renderStageFooter={(media) => (
             <LibraryPlaybackBar mediaId={media.id} connectionIds={effectiveConnectionIds} />
           )}

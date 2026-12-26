@@ -14,8 +14,6 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.tmdb.FanartClient
-import vault.medialibrary.tmdb.FanartSettings
 import vault.medialibrary.tmdb.TmdbClient
 import vault.medialibrary.tmdb.TmdbSettings
 import java.net.URI
@@ -29,7 +27,6 @@ internal class IdentificationToolsTests {
         TmdbClient(
             builder,
             TmdbSettings(URI("https://tmdb.invalid/3/"), "test-only"),
-            FanartClient(builder, FanartSettings(URI("https://fanart.invalid/v3/"), "test-only")),
         )
     private val evidence = IdentificationTools(mapper, tmdb, { mapper.readTree("{}") }, {})
     private val tools = evidence.callbacks().associateBy { it.toolDefinition.name() }

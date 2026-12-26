@@ -7,6 +7,8 @@ import org.springframework.web.client.HttpClientErrorException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
+private val SIMKL_MOVIE_PATH_REGEX = Regex("/movies/(\\d+)")
+
 /**
  * Typed Simkl API facade backed by Spring Boot 4.2 declarative HTTP Service Clients:
  * - `SimklUsersApi` & `SimklSyncApi` on the rate-limited `simkl-authed` group
@@ -18,6 +20,36 @@ class SimklClient(
     private val syncApi: SimklSyncApi,
     private val catalogApi: SimklCatalogApi,
 ) {
+    /**
+     * Resolves a TMDB movie ID to a Simkl movie ID using Simkl's unauthenticated, Cloudflare-cached
+     * `GET /redirect?to=simkl&type=movie&tmdb={id}` endpoint (`301` `Location` header, no JSON body).
+     * Relies on `spring.http.clients.redirects: dont-follow` so the redirect is never followed.
+     */
+    fun resolveSimklIdByTmdb(tmdbId: Long): Long? {
+        val response =
+            try {
+                catalogApi.redirectByTmdb(tmdbId)
+            } catch (ex: HttpClientErrorException) {
+                when (ex.statusCode) {
+                    HttpStatus.NOT_FOUND -> return null
+
+                    HttpStatus.TOO_MANY_REQUESTS -> {
+                        val retryAfter = ex.responseHeaders?.getFirst(HttpHeaders.RETRY_AFTER)?.toLongOrNull()
+                        throw SimklRateLimitException("Simkl rate limit reached; retry shortly", retryAfter)
+                    }
+
+                    else -> throw ex
+                }
+            }
+        val path = response.headers.location?.path ?: return null
+        return SIMKL_MOVIE_PATH_REGEX
+            .find(path)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
+    }
+
     /** Fetches the authenticated Simkl user's canonical account ID and display name. */
     fun fetchUserProfile(accessToken: String): SimklUserProfile {
         val dto =

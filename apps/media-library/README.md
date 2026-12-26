@@ -60,17 +60,15 @@ app:
       <entire Tink AEAD JSON keyset from .local/credential-keyset.json>
   tmdb:
     api-key: "<your TMDB API key>"
-  fanart:
-    api-key: "<your Fanart.tv API key>"
 ```
 
 Use `chmod 600 .local/application-secrets.yaml .local/credential-keyset.json`.
 Both files contain plaintext secret material; keep them private. Retain the keyset
 across restarts: discarding its keys makes saved credentials and pending approvals
 unreadable. For rotation, retain old decryption keys while adding a new primary key.
-Google, TMDB, Fanart and the selected AI provider must be configured. Environment
+Google, TMDB and the selected AI provider must be configured. Environment
 alternatives are `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TMDB_API_KEY`,
-`FANART_API_KEY`, `OPENAI_API_KEY` and `CONNECTION_ENCRYPTION_KEY` (the entire JSON
+`OPENAI_API_KEY` and `CONNECTION_ENCRYPTION_KEY` (the entire JSON
 keyset). There is no application-level account allowlist in the current code;
 Google users with verified email can sign in when permitted by the Google client.
 Never commit real credentials, account IDs, logs or source-library data.

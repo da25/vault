@@ -3,6 +3,7 @@ package vault.medialibrary.simkl
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestParam
@@ -38,6 +39,9 @@ interface SimklSyncApi {
 interface SimklCatalogApi {
     @GetExchange("/movies/{id}")
     fun movie(@PathVariable id: Long): SimklMovieDetailDto?
+
+    @GetExchange("/redirect?to=simkl&type=movie")
+    fun redirectByTmdb(@RequestParam tmdb: Long): ResponseEntity<Void>
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
