@@ -8,6 +8,7 @@ import vault.medialibrary.CredentialCodec
 import vault.medialibrary.DomainException
 import vault.medialibrary.connection.AccountAuthorizationRepository
 import vault.medialibrary.connection.ConnectionAuthorization
+import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.connection.DeviceCodeFlow
@@ -156,7 +157,9 @@ class SimklDeviceAuthService(
                         requireNotNull(
                             transactions.execute {
                                 val savedId = simklConnections.saveConnection(userId, profile, result.tokens)
-                                authorizations.complete(attemptId, leaseId, savedId)
+                                if (!authorizations.complete(attemptId, leaseId, savedId)) {
+                                    throw ConnectionBusy()
+                                }
                                 savedId
                             },
                         )

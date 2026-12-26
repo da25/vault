@@ -15,6 +15,7 @@ import vault.medialibrary.CredentialCodec
 import vault.medialibrary.connection.AccountAuthorizationRepository
 import vault.medialibrary.connection.Connection
 import vault.medialibrary.connection.ConnectionAuthorization
+import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.jooq.enums.ServiceProvider
@@ -168,6 +169,11 @@ internal class SimklDeviceAuthServiceTests {
         every { authorizations.complete(attemptId, leaseId, savedId) } returns true
         val done = service.complete(userId, attemptId) as ConnectionAuthorization.Completed
         assertThat(done.connectionId).isEqualTo(savedId)
+
+        // Lost lease on complete throws ConnectionBusy so transaction rolls back cleanly
+        every { authorizations.complete(attemptId, leaseId, savedId) } returns false
+        assertThatThrownBy { service.complete(userId, attemptId) }
+            .isInstanceOf(ConnectionBusy::class.java)
     }
 
     @Test
