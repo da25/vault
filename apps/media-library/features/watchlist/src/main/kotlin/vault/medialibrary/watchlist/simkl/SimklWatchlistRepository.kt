@@ -224,7 +224,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     MEDIA.YOUTUBE_TRAILER_KEY,
                     MEDIA.RUNTIME_MINUTES,
                     MEDIA.GENRES,
-                    simklSync.SYNCED_AT,
+                    simklSync.SCHEMA_VERSION,
                 ).from(WATCH_STATUS)
                 .join(MEDIA)
                 .on(MEDIA.ID.eq(WATCH_STATUS.MEDIA_ID))
@@ -267,7 +267,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                     youtubeTrailerKey = record[MEDIA.YOUTUBE_TRAILER_KEY],
                     runtimeMinutes = record[MEDIA.RUNTIME_MINUTES],
                     genres = record[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
-                    simklHydrated = record[simklSync.SYNCED_AT] != null,
+                    simklHydrated = (record[simklSync.SCHEMA_VERSION] ?: 0) >= SIMKL_METADATA_SCHEMA_VERSION,
                 )
             }
         return WatchlistQueryPage(rows = rows, hasMore = hasMore)

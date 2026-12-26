@@ -19,16 +19,16 @@ interface SimklSyncApi {
     @GetExchange("/sync/activities")
     fun activities(@RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String): SimklActivitiesDto?
 
-    @GetExchange("/sync/all-items/movies/plantowatch")
-    fun planToWatchMovies(
+    @GetExchange("/sync/all-items/movies")
+    fun allMovies(
         @RequestHeader(HttpHeaders.AUTHORIZATION)
         authorization: String,
         @RequestParam(name = "date_from", required = false)
         dateFrom: String? = null,
-    ): SimklPlanToWatchDto?
+    ): SimklAllMoviesDto?
 
-    @GetExchange("/sync/all-items/movies/plantowatch?extended=simkl_ids_only")
-    fun planToWatchMovieIds(@RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String): SimklPlanToWatchIdsDto?
+    @GetExchange("/sync/all-items/movies?extended=simkl_ids_only")
+    fun allMovieIds(@RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String): SimklMovieIdsDto?
 }
 
 /**
@@ -62,15 +62,19 @@ data class SimklActivitiesDto(
         val all: String? = null,
         @param:JsonProperty("plantowatch")
         val planToWatch: String? = null,
+        val completed: String? = null,
     )
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-data class SimklPlanToWatchDto(val movies: List<EntryDto>? = null) {
+data class SimklAllMoviesDto(val movies: List<EntryDto>? = null) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class EntryDto(
+        val status: String? = null,
         @param:JsonProperty("added_to_watchlist_at")
         val addedToWatchlistAt: String? = null,
+        @param:JsonProperty("last_watched_at")
+        val lastWatchedAt: String? = null,
         val movie: MovieDto,
     )
 
@@ -84,7 +88,7 @@ data class SimklPlanToWatchDto(val movies: List<EntryDto>? = null) {
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-data class SimklPlanToWatchIdsDto(val movies: List<EntryDto>? = null) {
+data class SimklMovieIdsDto(val movies: List<EntryDto>? = null) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class EntryDto(val movie: MovieIdHolder)
 
@@ -109,21 +113,17 @@ data class SimklMovieDetailDto(
     val fanart: String? = null,
     val logo: String? = null,
     val poster: String? = null,
+    val released: String? = null,
     val runtime: Int? = null,
-    val ratings: RatingsDto? = null,
+    val overview: String? = null,
+    @param:JsonProperty("original_language")
+    val originalLanguage: String? = null,
+    val country: String? = null,
+    val certification: String? = null,
     val trailers: List<TrailerDto>? = null,
     val genres: List<String>? = null,
     val director: String? = null,
 ) {
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    data class RatingsDto(
-        val imdb: ScoreDto? = null,
-        val simkl: ScoreDto? = null,
-    )
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    data class ScoreDto(val rating: Double? = null)
-
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class TrailerDto(
         val youtube: String? = null,

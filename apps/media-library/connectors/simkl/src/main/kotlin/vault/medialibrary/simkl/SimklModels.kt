@@ -2,6 +2,7 @@ package vault.medialibrary.simkl
 
 import org.springframework.http.HttpStatus
 import vault.medialibrary.DomainException
+import java.time.LocalDate
 import java.time.OffsetDateTime
 
 /** Secret-bearing types intentionally use plain classes so tokens never leak via generated `toString()`. */
@@ -32,17 +33,25 @@ data class SimklUserProfile(
 
 data class SimklActivities(
     val all: String?,
-    val moviesPlanToWatch: String?,
+    val moviesAll: String?,
 )
 
-data class SimklWatchlistItem(
+enum class SimklMovieStatus {
+    PLAN_TO_WATCH,
+    WATCHED,
+    DROPPED,
+}
+
+data class SimklMovieListItem(
     val simklId: Long,
+    val status: SimklMovieStatus,
     val slug: String?,
     val imdbId: String?,
     val title: String,
     val year: Int?,
     val posterPath: String?,
     val addedAt: OffsetDateTime?,
+    val watchedAt: OffsetDateTime? = null,
     val tmdbId: Long? = null,
 )
 
@@ -53,11 +62,15 @@ data class SimklMovieDetail(
     val fanartPath: String? = null,
     val logoPath: String? = null,
     val posterPath: String? = null,
+    val releasedDate: LocalDate? = null,
     val youtubeTrailerKey: String? = null,
-    val rating: Double? = null,
     val runtimeMinutes: Int? = null,
     val genres: List<String> = emptyList(),
     val director: String? = null,
+    val overview: String? = null,
+    val originalLanguage: String? = null,
+    val country: String? = null,
+    val certification: String? = null,
     val tmdbId: Long? = null,
 )
 

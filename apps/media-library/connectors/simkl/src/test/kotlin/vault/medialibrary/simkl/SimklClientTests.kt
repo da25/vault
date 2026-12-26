@@ -18,6 +18,8 @@ import org.springframework.http.HttpHeaders
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.support.RestClientAdapter
 import org.springframework.web.service.invoker.HttpServiceProxyFactory
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -79,7 +81,7 @@ class SimklClientTests {
     }
 
     @Test
-    fun `fetchMovieDetail omits Authorization and sends Simkl citizenship metadata`() {
+    fun `fetchMovieDetail omits Authorization and parses full canonical metadata`() {
         server.stubFor(
             get(urlPathEqualTo("/movies/12345"))
                 .withQueryParam("client_id", equalTo("test-client-id"))
@@ -93,8 +95,12 @@ class SimklClientTests {
                           "ids": { "simkl": 12345, "slug": "the-holdovers", "imdb": "tt14849194", "tmdb": "840430" },
                           "fanart": "abc/fan",
                           "logo": "abc/logo",
+                          "released": "2023-10-27",
                           "runtime": 133,
-                          "ratings": { "imdb": { "rating": 7.9 } },
+                          "overview": "A cranky history teacher remains on campus.",
+                          "original_language": "en",
+                          "country": "US",
+                          "certification": "R",
                           "trailers": [ { "youtube": "AhKLpJmHhIg", "type": "trailer" } ],
                           "genres": ["Comedy", "Drama"],
                           "director": "Alexander Payne"
@@ -109,10 +115,14 @@ class SimklClientTests {
         assertEquals("the-holdovers", detail.slug)
         assertEquals("tt14849194", detail.imdbId)
         assertEquals(840430L, detail.tmdbId)
+        assertEquals(LocalDate.of(2023, 10, 27), detail.releasedDate)
         assertEquals("AhKLpJmHhIg", detail.youtubeTrailerKey)
-        assertEquals(7.9, detail.rating)
         assertEquals(133, detail.runtimeMinutes)
         assertEquals("Alexander Payne", detail.director)
+        assertEquals("A cranky history teacher remains on campus.", detail.overview)
+        assertEquals("en", detail.originalLanguage)
+        assertEquals("US", detail.country)
+        assertEquals("R", detail.certification)
 
         server.verify(
             getRequestedFor(urlPathEqualTo("/movies/12345"))
@@ -122,9 +132,9 @@ class SimklClientTests {
     }
 
     @Test
-    fun `fetchPlanToWatchMovies forwards Bearer token and optional date_from`() {
+    fun `fetchAllMovies parses plantowatch, completed with last_watched_at, and dropped`() {
         server.stubFor(
-            get(urlPathEqualTo("/sync/all-items/movies/plantowatch"))
+            get(urlPathEqualTo("/sync/all-items/movies"))
                 .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer secret-token"))
                 .withQueryParam("client_id", equalTo("test-client-id"))
                 .withQueryParam("date_from", equalTo("2026-12-24T00:00:00Z"))
@@ -135,12 +145,22 @@ class SimklClientTests {
                         {
                           "movies": [
                             {
+                              "status": "plantowatch",
                               "added_to_watchlist_at": "2026-12-24T12:00:00Z",
                               "movie": {
                                 "title": "The Holdovers",
                                 "year": 2023,
                                 "poster": "p1",
                                 "ids": { "simkl": 12345, "slug": "the-holdovers", "imdb": "tt14849194", "tmdb": 840430 }
+                              }
+                            },
+                            {
+                              "status": "completed",
+                              "last_watched_at": "2026-12-20T21:30:00Z",
+                              "movie": {
+                                "title": "Ex Machina",
+                                "year": 2015,
+                                "ids": { "simkl": 67890, "tmdb": 264660 }
                               }
                             }
                           ]
@@ -151,24 +171,25 @@ class SimklClientTests {
         )
 
         val items =
-            client.fetchPlanToWatchMovies(
+            client.fetchAllMovies(
                 SimklCredentials("secret-token", "9343479"),
                 dateFrom = "2026-12-24T00:00:00Z",
             )
-        assertEquals(1, items.size)
-        assertEquals(12345L, items.first().simklId)
-        assertEquals("The Holdovers", items.first().title)
-        assertEquals(840430L, items.first().tmdbId)
+        assertEquals(2, items.size)
+        assertEquals(SimklMovieStatus.PLAN_TO_WATCH, items[0].status)
+        assertEquals(840430L, items[0].tmdbId)
+        assertEquals(SimklMovieStatus.WATCHED, items[1].status)
+        assertEquals(OffsetDateTime.parse("2026-12-20T21:30:00Z"), items[1].watchedAt)
     }
 
     @Test
-    fun `fetchPlanToWatchMovies handles explicit null movies array`() {
+    fun `fetchAllMovies handles explicit null movies array`() {
         server.stubFor(
-            get(urlPathEqualTo("/sync/all-items/movies/plantowatch"))
+            get(urlPathEqualTo("/sync/all-items/movies"))
                 .willReturn(okJson("""{"movies": null}""")),
         )
 
-        val items = client.fetchPlanToWatchMovies(SimklCredentials("secret-token", "9343479"))
+        val items = client.fetchAllMovies(SimklCredentials("secret-token", "9343479"))
         assertTrue(items.isEmpty())
     }
 

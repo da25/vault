@@ -10,9 +10,10 @@ import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.UserLibraryLookup
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklMovieDetail
+import vault.medialibrary.simkl.SimklMovieListItem
+import vault.medialibrary.simkl.SimklMovieStatus
 import vault.medialibrary.simkl.SimklSettings
 import vault.medialibrary.simkl.SimklUnauthorizedException
-import vault.medialibrary.simkl.SimklWatchlistItem
 import vault.medialibrary.watchlist.WatchlistMedia
 import vault.medialibrary.watchlist.WatchlistPage
 import vault.medialibrary.watchlist.WatchlistProvider
@@ -32,12 +33,13 @@ private const val SIMKL_FANART_BASE = "https://simkl.in/fanart"
 private const val SIMKL_POSTER_BASE = "https://simkl.in/posters"
 private const val SIMKL_LOGO_BASE = "https://simkl.in/logos"
 private const val SIMKL_WEB_MOVIE_BASE = "https://simkl.com/movies"
-private const val SIMKL_METADATA_SCHEMA_VERSION = 1
+internal const val SIMKL_METADATA_SCHEMA_VERSION = 1
 
 private val logger = KotlinLogging.logger {}
 
 /**
- * Postgres-backed Simkl watchlist service writing into Vault's canonical `media` catalog
+ * Postgres-backed Simkl watch-status service implementing two-phase incremental sync across all
+ * movie statuses (`plan_to_watch`, `watched`, `dropped`) into Vault's canonical `media` catalog
  * and provider-agnostic `watch_status` / `watch_status_sync` tables.
  */
 @Service
@@ -159,8 +161,8 @@ class SimklWatchlistService(
             val isInitialSync = current?.lastReconciledAt == null
             val unchanged =
                 !isInitialSync &&
-                    activities.moviesPlanToWatch != null &&
-                    activities.moviesPlanToWatch == current.moviesCursor
+                    activities.moviesAll != null &&
+                    activities.moviesAll == current.moviesCursor
 
             if (unchanged) {
                 repository.touchCheckedAt(accountId, recheckNow)
@@ -168,48 +170,48 @@ class SimklWatchlistService(
             }
 
             if (isInitialSync) {
-                val pulled = client.fetchPlanToWatchMovies(creds)
+                val pulled = client.fetchAllMovies(creds)
                 transactions.executeWithoutResult {
                     val statuses = pulled.map { item -> upsertCanonicalAndStatus(item) }
                     repository.upsertWatchStatuses(accountId, statuses)
-                    repository.retainOnlySimklIds(accountId, pulled.map { it.simklId }.toSet(), STATUS_PLAN_TO_WATCH)
+                    repository.retainOnlySimklIds(accountId, pulled.map { it.simklId }.toSet())
                     repository.saveSyncState(
                         accountId = accountId,
                         remoteCursor = activities.all,
-                        moviesCursor = activities.moviesPlanToWatch,
+                        moviesCursor = activities.moviesAll,
                         checkedAt = recheckNow,
                         reconciledAt = recheckNow,
                     )
                 }
                 logger.atInfo {
-                    message = "Initial Simkl sync completed"
+                    message = "Initial Simkl multi-status sync completed"
                     payload = mapOf("accountId" to accountId, "movies" to pulled.size)
                 }
             } else {
-                val delta = client.fetchPlanToWatchMovies(creds, dateFrom = current.remoteCursor)
-                val activeIds = client.fetchPlanToWatchSimklIds(creds)
+                val delta = client.fetchAllMovies(creds, dateFrom = current.remoteCursor)
+                val activeIds = client.fetchAllMovieSimklIds(creds)
                 var removed = 0
                 transactions.executeWithoutResult {
                     val statuses = delta.map { item -> upsertCanonicalAndStatus(item) }
                     repository.upsertWatchStatuses(accountId, statuses)
-                    removed = repository.retainOnlySimklIds(accountId, activeIds, STATUS_PLAN_TO_WATCH)
+                    removed = repository.retainOnlySimklIds(accountId, activeIds)
                     repository.saveSyncState(
                         accountId = accountId,
                         remoteCursor = activities.all,
-                        moviesCursor = activities.moviesPlanToWatch,
+                        moviesCursor = activities.moviesAll,
                         checkedAt = recheckNow,
                         reconciledAt = recheckNow,
                     )
                 }
                 logger.atInfo {
-                    message = "Incremental Simkl sync completed"
+                    message = "Incremental Simkl multi-status sync completed"
                     payload = mapOf("accountId" to accountId, "upserted" to delta.size, "removed" to removed)
                 }
             }
         }
     }
 
-    private fun upsertCanonicalAndStatus(item: SimklWatchlistItem): WatchStatusUpsert {
+    private fun upsertCanonicalAndStatus(item: SimklMovieListItem): WatchStatusUpsert {
         val externalIds =
             buildList {
                 add(ExternalIdRef(MediaMetadataSources.SIMKL, item.simklId.toString(), item.slug))
@@ -227,11 +229,17 @@ class SimklWatchlistService(
                     authoritativeCoreFields = false,
                 ),
             )
+        val statusValue =
+            when (item.status) {
+                SimklMovieStatus.PLAN_TO_WATCH -> STATUS_PLAN_TO_WATCH
+                SimklMovieStatus.WATCHED -> STATUS_WATCHED
+                SimklMovieStatus.DROPPED -> STATUS_DROPPED
+            }
         return WatchStatusUpsert(
             mediaId = mediaId,
-            status = STATUS_PLAN_TO_WATCH,
+            status = statusValue,
             addedAt = item.addedAt,
-            watchedAt = null,
+            watchedAt = item.watchedAt,
         )
     }
 
@@ -281,9 +289,14 @@ class SimklWatchlistService(
                     CanonicalMovieUpsert(
                         source = MediaMetadataSources.SIMKL,
                         externalIds = externalIds,
+                        releasedDate = detail.releasedDate,
                         runtimeMinutes = detail.runtimeMinutes,
                         director = detail.director,
                         genres = detail.genres,
+                        overview = detail.overview,
+                        originalLanguage = detail.originalLanguage,
+                        country = detail.country,
+                        certification = detail.certification,
                         backdropUrl =
                         detail.fanartPath
                             ?.takeIf { it.isNotBlank() }
@@ -337,7 +350,7 @@ class SimklWatchlistService(
             simklUrl = simklUrl,
             imdbId = detail?.imdbId ?: row.imdbId,
             tmdbId = detail?.tmdbId ?: row.tmdbId,
-            rating = detail?.rating,
+            rating = null,
             runtimeMinutes = detail?.runtimeMinutes ?: row.runtimeMinutes,
             genres = detail?.genres?.takeIf { it.isNotEmpty() } ?: row.genres,
             libraryMediaId = libraryMediaId,
