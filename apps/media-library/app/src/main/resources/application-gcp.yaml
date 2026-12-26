@@ -46,6 +46,11 @@ logging:
       console: logstash
 
 app:
+  gemini:
+    service-tier: ${GEMINI_SERVICE_TIER:flex} # 50% off Vertex AI global PayGo (Gemini 3.x)
+    request-timeout: ${GEMINI_REQUEST_TIMEOUT:3m} # Absorb Flex queueing spikes (< heartbeat-timeout)
+  identification:
+    heartbeat-timeout: ${IDENTIFICATION_HEARTBEAT_TIMEOUT:4m} # Preserves request (3m) < heartbeat (4m) < attempt (10m)
   sync:
     stale-entry-cleanup-interval: ${SYNC_STALE_ENTRY_CLEANUP_INTERVAL:7d}
     deployment-name: ${TEMPORAL_DEPLOYMENT_NAME:}
