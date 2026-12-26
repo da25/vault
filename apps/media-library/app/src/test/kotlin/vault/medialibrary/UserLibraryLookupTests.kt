@@ -45,15 +45,32 @@ internal class UserLibraryLookupTests : ApplicationIntegrationTest() {
         )
         jdbc.update(
             """
-            INSERT INTO media (id, type, tmdb_id, imdb_id, title, year) VALUES
-                (?, 'movie', 1001, 'tt0001001', 'Owned Movie', 2025),
-                (?, 'movie', 1002, 'tt0001002', 'Imdb Fallback Movie', 2024),
-                (?, 'movie', 1003, 'tt0001003', 'Stale Movie', 2023),
-                (?, 'movie', 1004, 'tt0001004', 'Other User Movie', 2022)
+            INSERT INTO media (id, type, title, year) VALUES
+                (?, 'movie', 'Owned Movie', 2025),
+                (?, 'movie', 'Imdb Fallback Movie', 2024),
+                (?, 'movie', 'Stale Movie', 2023),
+                (?, 'movie', 'Other User Movie', 2022)
             """.trimIndent(),
             mediaOwned,
             mediaImdbOnly,
             mediaStale,
+            mediaOtherUser,
+        )
+        jdbc.update(
+            """
+            INSERT INTO media_external_id (media_id, source, external_id) VALUES
+                (?, 'tmdb', '1001'), (?, 'imdb', 'tt0001001'),
+                (?, 'tmdb', '1002'), (?, 'imdb', 'tt0001002'),
+                (?, 'tmdb', '1003'), (?, 'imdb', 'tt0001003'),
+                (?, 'tmdb', '1004'), (?, 'imdb', 'tt0001004')
+            """.trimIndent(),
+            mediaOwned,
+            mediaOwned,
+            mediaImdbOnly,
+            mediaImdbOnly,
+            mediaStale,
+            mediaStale,
+            mediaOtherUser,
             mediaOtherUser,
         )
         val entryOwned = UUID.fromString("0194b8a0-0000-7000-8000-000000000201")

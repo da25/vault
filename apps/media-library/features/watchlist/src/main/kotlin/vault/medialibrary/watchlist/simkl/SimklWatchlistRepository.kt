@@ -3,192 +3,239 @@ package vault.medialibrary.watchlist.simkl
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
-import vault.medialibrary.jooq.tables.references.SIMKL_ACCOUNT_SYNC
-import vault.medialibrary.jooq.tables.references.SIMKL_MOVIE_CACHE
-import vault.medialibrary.jooq.tables.references.SIMKL_WATCHLIST_ITEM
-import vault.medialibrary.simkl.SimklMovieDetail
-import vault.medialibrary.simkl.SimklWatchlistItem
+import vault.medialibrary.MediaMetadataSources
+import vault.medialibrary.jooq.tables.references.MEDIA
+import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
+import vault.medialibrary.jooq.tables.references.MEDIA_METADATA_SYNC
+import vault.medialibrary.jooq.tables.references.WATCH_STATUS
+import vault.medialibrary.jooq.tables.references.WATCH_STATUS_SYNC
 import vault.medialibrary.watchlist.WatchlistSort
+import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.ZoneOffset
+import java.util.UUID
 
-data class SimklAccountSyncState(
-    val lastActivitiesAll: String?,
-    val lastMoviesPlanToWatch: String?,
+const val STATUS_PLAN_TO_WATCH = "plan_to_watch"
+const val STATUS_WATCHED = "watched"
+const val STATUS_DROPPED = "dropped"
+
+data class WatchStatusSyncState(
+    val remoteCursor: String?,
+    val moviesCursor: String?,
     val lastCheckedAt: OffsetDateTime?,
     val lastReconciledAt: OffsetDateTime? = null,
 )
 
-data class WatchlistJoinedRow(
-    val item: SimklWatchlistItem,
-    val detail: SimklMovieDetail?,
+data class WatchStatusUpsert(
+    val mediaId: UUID,
+    val status: String,
+    val addedAt: OffsetDateTime?,
+    val watchedAt: OffsetDateTime?,
+)
+
+data class WatchlistCanonicalRow(
+    val mediaId: UUID,
+    val simklId: Long,
+    val simklSlug: String?,
+    val imdbId: String?,
+    val tmdbId: Long?,
+    val title: String,
+    val year: Int?,
+    val releasedDate: LocalDate?,
+    val backdropUrl: String?,
+    val posterUrl: String?,
+    val logoUrl: String?,
+    val youtubeTrailerKey: String?,
+    val runtimeMinutes: Int?,
+    val genres: List<String>,
+    val simklHydrated: Boolean,
 )
 
 data class WatchlistQueryPage(
-    val rows: List<WatchlistJoinedRow>,
+    val rows: List<WatchlistCanonicalRow>,
     val hasMore: Boolean,
 )
 
 @Repository
 class SimklWatchlistRepository(private val dsl: DSLContext) {
-    fun getSyncState(simklAccountId: String): SimklAccountSyncState? {
+    fun getSyncState(accountId: UUID): WatchStatusSyncState? {
         val row =
             dsl
-                .selectFrom(SIMKL_ACCOUNT_SYNC)
-                .where(SIMKL_ACCOUNT_SYNC.SIMKL_ACCOUNT_ID.eq(simklAccountId))
+                .selectFrom(WATCH_STATUS_SYNC)
+                .where(WATCH_STATUS_SYNC.ACCOUNT_ID.eq(accountId))
                 .fetchOne()
                 ?: return null
-        return SimklAccountSyncState(
-            lastActivitiesAll = row.lastActivitiesAll,
-            lastMoviesPlanToWatch = row.lastMoviesPlantowatch,
+        return WatchStatusSyncState(
+            remoteCursor = row.remoteCursor,
+            moviesCursor = row.moviesCursor,
             lastCheckedAt = row.lastCheckedAt,
             lastReconciledAt = row.lastReconciledAt,
         )
     }
 
-    fun touchCheckedAt(simklAccountId: String, checkedAt: OffsetDateTime) {
+    fun touchCheckedAt(accountId: UUID, checkedAt: OffsetDateTime) {
         dsl
-            .insertInto(SIMKL_ACCOUNT_SYNC)
-            .set(SIMKL_ACCOUNT_SYNC.SIMKL_ACCOUNT_ID, simklAccountId)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_CHECKED_AT, checkedAt)
-            .onConflict(SIMKL_ACCOUNT_SYNC.SIMKL_ACCOUNT_ID)
+            .insertInto(WATCH_STATUS_SYNC)
+            .set(WATCH_STATUS_SYNC.ACCOUNT_ID, accountId)
+            .set(WATCH_STATUS_SYNC.LAST_CHECKED_AT, checkedAt)
+            .onConflict(WATCH_STATUS_SYNC.ACCOUNT_ID)
             .doUpdate()
-            .set(SIMKL_ACCOUNT_SYNC.LAST_CHECKED_AT, checkedAt)
+            .set(WATCH_STATUS_SYNC.LAST_CHECKED_AT, checkedAt)
             .execute()
     }
 
     fun saveSyncState(
-        simklAccountId: String,
-        activitiesAll: String?,
-        moviesPlanToWatch: String?,
+        accountId: UUID,
+        remoteCursor: String?,
+        moviesCursor: String?,
         checkedAt: OffsetDateTime,
         reconciledAt: OffsetDateTime,
     ) {
         dsl
-            .insertInto(SIMKL_ACCOUNT_SYNC)
-            .set(SIMKL_ACCOUNT_SYNC.SIMKL_ACCOUNT_ID, simklAccountId)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_ACTIVITIES_ALL, activitiesAll)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_MOVIES_PLANTOWATCH, moviesPlanToWatch)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_CHECKED_AT, checkedAt)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_RECONCILED_AT, reconciledAt)
-            .onConflict(SIMKL_ACCOUNT_SYNC.SIMKL_ACCOUNT_ID)
+            .insertInto(WATCH_STATUS_SYNC)
+            .set(WATCH_STATUS_SYNC.ACCOUNT_ID, accountId)
+            .set(WATCH_STATUS_SYNC.REMOTE_CURSOR, remoteCursor)
+            .set(WATCH_STATUS_SYNC.MOVIES_CURSOR, moviesCursor)
+            .set(WATCH_STATUS_SYNC.LAST_CHECKED_AT, checkedAt)
+            .set(WATCH_STATUS_SYNC.LAST_RECONCILED_AT, reconciledAt)
+            .onConflict(WATCH_STATUS_SYNC.ACCOUNT_ID)
             .doUpdate()
-            .set(SIMKL_ACCOUNT_SYNC.LAST_ACTIVITIES_ALL, activitiesAll)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_MOVIES_PLANTOWATCH, moviesPlanToWatch)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_CHECKED_AT, checkedAt)
-            .set(SIMKL_ACCOUNT_SYNC.LAST_RECONCILED_AT, reconciledAt)
+            .set(WATCH_STATUS_SYNC.REMOTE_CURSOR, remoteCursor)
+            .set(WATCH_STATUS_SYNC.MOVIES_CURSOR, moviesCursor)
+            .set(WATCH_STATUS_SYNC.LAST_CHECKED_AT, checkedAt)
+            .set(WATCH_STATUS_SYNC.LAST_RECONCILED_AT, reconciledAt)
             .execute()
     }
 
-    fun upsertWatchlistItems(simklAccountId: String, items: List<SimklWatchlistItem>) {
+    fun upsertWatchStatuses(accountId: UUID, items: List<WatchStatusUpsert>) {
         if (items.isEmpty()) {
             return
         }
         val queries =
             items.map { item ->
                 dsl
-                    .insertInto(SIMKL_WATCHLIST_ITEM)
-                    .set(SIMKL_WATCHLIST_ITEM.SIMKL_ACCOUNT_ID, simklAccountId)
-                    .set(SIMKL_WATCHLIST_ITEM.SIMKL_ID, item.simklId)
-                    .set(SIMKL_WATCHLIST_ITEM.SLUG, item.slug)
-                    .set(SIMKL_WATCHLIST_ITEM.IMDB_ID, item.imdbId)
-                    .set(SIMKL_WATCHLIST_ITEM.TMDB_ID, item.tmdbId)
-                    .set(SIMKL_WATCHLIST_ITEM.TITLE, item.title)
-                    .set(SIMKL_WATCHLIST_ITEM.YEAR, item.year)
-                    .set(SIMKL_WATCHLIST_ITEM.POSTER_PATH, item.posterPath)
-                    .set(SIMKL_WATCHLIST_ITEM.ADDED_AT, item.addedAt)
-                    .onConflict(SIMKL_WATCHLIST_ITEM.SIMKL_ACCOUNT_ID, SIMKL_WATCHLIST_ITEM.SIMKL_ID)
+                    .insertInto(WATCH_STATUS)
+                    .set(WATCH_STATUS.ACCOUNT_ID, accountId)
+                    .set(WATCH_STATUS.MEDIA_ID, item.mediaId)
+                    .set(WATCH_STATUS.STATUS, item.status)
+                    .set(WATCH_STATUS.ADDED_AT, item.addedAt)
+                    .set(WATCH_STATUS.WATCHED_AT, item.watchedAt)
+                    .onConflict(WATCH_STATUS.ACCOUNT_ID, WATCH_STATUS.MEDIA_ID)
                     .doUpdate()
-                    .set(SIMKL_WATCHLIST_ITEM.SLUG, item.slug)
-                    .set(SIMKL_WATCHLIST_ITEM.IMDB_ID, item.imdbId)
-                    .set(SIMKL_WATCHLIST_ITEM.TMDB_ID, item.tmdbId)
-                    .set(SIMKL_WATCHLIST_ITEM.TITLE, item.title)
-                    .set(SIMKL_WATCHLIST_ITEM.YEAR, item.year)
-                    .set(SIMKL_WATCHLIST_ITEM.POSTER_PATH, item.posterPath)
-                    .set(SIMKL_WATCHLIST_ITEM.ADDED_AT, item.addedAt)
+                    .set(WATCH_STATUS.STATUS, item.status)
+                    .set(WATCH_STATUS.ADDED_AT, item.addedAt)
+                    .set(WATCH_STATUS.WATCHED_AT, item.watchedAt)
             }
         dsl.batch(queries).execute()
     }
 
-    fun retainOnlySimklIds(simklAccountId: String, activeIds: Set<Long>): Int = if (activeIds.isEmpty()) {
-        dsl
-            .deleteFrom(SIMKL_WATCHLIST_ITEM)
-            .where(SIMKL_WATCHLIST_ITEM.SIMKL_ACCOUNT_ID.eq(simklAccountId))
+    fun retainOnlySimklIds(accountId: UUID, activeSimklIds: Set<Long>, statusFilter: String? = null): Int {
+        val base = WATCH_STATUS.ACCOUNT_ID.eq(accountId)
+        val withStatus =
+            if (statusFilter != null) {
+                base.and(WATCH_STATUS.STATUS.eq(statusFilter))
+            } else {
+                base
+            }
+        if (activeSimklIds.isEmpty()) {
+            return dsl.deleteFrom(WATCH_STATUS).where(withStatus).execute()
+        }
+        val activeStrings = activeSimklIds.map(Long::toString)
+        val activeMediaIds =
+            dsl
+                .select(MEDIA_EXTERNAL_ID.MEDIA_ID)
+                .from(MEDIA_EXTERNAL_ID)
+                .where(
+                    MEDIA_EXTERNAL_ID.SOURCE
+                        .eq(MediaMetadataSources.SIMKL)
+                        .and(MEDIA_EXTERNAL_ID.EXTERNAL_ID.`in`(activeStrings)),
+                )
+        return dsl
+            .deleteFrom(WATCH_STATUS)
+            .where(withStatus.and(WATCH_STATUS.MEDIA_ID.notIn(activeMediaIds)))
             .execute()
-    } else {
-        dsl
-            .deleteFrom(SIMKL_WATCHLIST_ITEM)
-            .where(SIMKL_WATCHLIST_ITEM.SIMKL_ACCOUNT_ID.eq(simklAccountId))
-            .and(
-                DSL.condition(
-                    "{0} <> ALL({1})",
-                    SIMKL_WATCHLIST_ITEM.SIMKL_ID,
-                    DSL.value(activeIds.toTypedArray()),
-                ),
-            ).execute()
     }
 
-    fun queryPage(
-        simklAccountId: String,
+    fun queryPlanToWatchPage(
+        accountId: UUID,
         sort: WatchlistSort,
         search: String,
         offset: Int,
         limit: Int,
     ): WatchlistQueryPage {
+        val simklExt = MEDIA_EXTERNAL_ID.`as`("simkl_ext")
+        val imdbExt = MEDIA_EXTERNAL_ID.`as`("imdb_ext")
+        val tmdbExt = MEDIA_EXTERNAL_ID.`as`("tmdb_ext")
+        val simklSync = MEDIA_METADATA_SYNC.`as`("simkl_sync")
+
         val trimmed = search.trim()
+        val baseCondition =
+            WATCH_STATUS.ACCOUNT_ID
+                .eq(accountId)
+                .and(WATCH_STATUS.STATUS.eq(STATUS_PLAN_TO_WATCH))
         val condition =
             if (trimmed.isEmpty()) {
-                SIMKL_WATCHLIST_ITEM.SIMKL_ACCOUNT_ID.eq(simklAccountId)
+                baseCondition
             } else {
-                SIMKL_WATCHLIST_ITEM.SIMKL_ACCOUNT_ID
-                    .eq(simklAccountId)
-                    .and(SIMKL_WATCHLIST_ITEM.TITLE.containsIgnoreCase(trimmed))
+                baseCondition.and(MEDIA.TITLE.containsIgnoreCase(trimmed))
             }
+
+        val effectiveReleaseDate =
+            DSL.coalesce(
+                MEDIA.RELEASED_DATE,
+                DSL.field(
+                    "CASE WHEN {0} > 0 THEN make_date({0}, 1, 1) END",
+                    LocalDate::class.java,
+                    MEDIA.YEAR,
+                ),
+            )
         val orderBy =
             when (sort) {
                 WatchlistSort.RELEASED -> listOf(
-                    SIMKL_WATCHLIST_ITEM.YEAR.desc().nullsLast(),
-                    SIMKL_WATCHLIST_ITEM.ADDED_AT.desc().nullsLast(),
-                    SIMKL_WATCHLIST_ITEM.SIMKL_ID.asc(),
+                    effectiveReleaseDate.desc().nullsLast(),
+                    WATCH_STATUS.ADDED_AT.desc().nullsLast(),
+                    MEDIA.ID.asc(),
                 )
 
                 WatchlistSort.RECENT -> listOf(
-                    SIMKL_WATCHLIST_ITEM.ADDED_AT.desc().nullsLast(),
-                    SIMKL_WATCHLIST_ITEM.SIMKL_ID.asc(),
+                    WATCH_STATUS.ADDED_AT.desc().nullsLast(),
+                    MEDIA.ID.asc(),
                 )
 
                 WatchlistSort.TITLE -> listOf(
-                    DSL.lower(SIMKL_WATCHLIST_ITEM.TITLE).asc(),
-                    SIMKL_WATCHLIST_ITEM.SIMKL_ID.asc(),
+                    DSL.lower(MEDIA.TITLE).asc(),
+                    MEDIA.ID.asc(),
                 )
             }
 
         val fetched =
             dsl
                 .select(
-                    SIMKL_WATCHLIST_ITEM.SIMKL_ID,
-                    SIMKL_WATCHLIST_ITEM.SLUG,
-                    SIMKL_WATCHLIST_ITEM.IMDB_ID,
-                    SIMKL_WATCHLIST_ITEM.TMDB_ID,
-                    SIMKL_WATCHLIST_ITEM.TITLE,
-                    SIMKL_WATCHLIST_ITEM.YEAR,
-                    SIMKL_WATCHLIST_ITEM.POSTER_PATH,
-                    SIMKL_WATCHLIST_ITEM.ADDED_AT,
-                    SIMKL_MOVIE_CACHE.SIMKL_ID,
-                    SIMKL_MOVIE_CACHE.SLUG,
-                    SIMKL_MOVIE_CACHE.IMDB_ID,
-                    SIMKL_MOVIE_CACHE.TMDB_ID,
-                    SIMKL_MOVIE_CACHE.FANART_PATH,
-                    SIMKL_MOVIE_CACHE.LOGO_PATH,
-                    SIMKL_MOVIE_CACHE.POSTER_PATH,
-                    SIMKL_MOVIE_CACHE.YOUTUBE_TRAILER_KEY,
-                    SIMKL_MOVIE_CACHE.RATING,
-                    SIMKL_MOVIE_CACHE.RUNTIME_MINUTES,
-                    SIMKL_MOVIE_CACHE.GENRES,
-                    SIMKL_MOVIE_CACHE.DIRECTOR,
-                ).from(SIMKL_WATCHLIST_ITEM)
-                .leftJoin(SIMKL_MOVIE_CACHE)
-                .on(SIMKL_MOVIE_CACHE.SIMKL_ID.eq(SIMKL_WATCHLIST_ITEM.SIMKL_ID))
+                    MEDIA.ID,
+                    simklExt.EXTERNAL_ID,
+                    simklExt.SLUG,
+                    imdbExt.EXTERNAL_ID,
+                    tmdbExt.EXTERNAL_ID,
+                    MEDIA.TITLE,
+                    MEDIA.YEAR,
+                    MEDIA.RELEASED_DATE,
+                    MEDIA.BACKDROP_URL,
+                    MEDIA.POSTER_URL,
+                    MEDIA.LOGO_URL,
+                    MEDIA.YOUTUBE_TRAILER_KEY,
+                    MEDIA.RUNTIME_MINUTES,
+                    MEDIA.GENRES,
+                    simklSync.SYNCED_AT,
+                ).from(WATCH_STATUS)
+                .join(MEDIA)
+                .on(MEDIA.ID.eq(WATCH_STATUS.MEDIA_ID))
+                .join(simklExt)
+                .on(simklExt.MEDIA_ID.eq(MEDIA.ID).and(simklExt.SOURCE.eq(MediaMetadataSources.SIMKL)))
+                .leftJoin(imdbExt)
+                .on(imdbExt.MEDIA_ID.eq(MEDIA.ID).and(imdbExt.SOURCE.eq(MediaMetadataSources.IMDB)))
+                .leftJoin(tmdbExt)
+                .on(tmdbExt.MEDIA_ID.eq(MEDIA.ID).and(tmdbExt.SOURCE.eq(MediaMetadataSources.TMDB)))
+                .leftJoin(simklSync)
+                .on(simklSync.MEDIA_ID.eq(MEDIA.ID).and(simklSync.SOURCE.eq(MediaMetadataSources.SIMKL)))
                 .where(condition)
                 .orderBy(orderBy)
                 .limit(limit + 1)
@@ -203,82 +250,26 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                 fetched
             }
         val rows =
-            slice.map { record ->
-                val simklId = requireNotNull(record[SIMKL_WATCHLIST_ITEM.SIMKL_ID])
-                val item =
-                    SimklWatchlistItem(
-                        simklId = simklId,
-                        slug = record[SIMKL_WATCHLIST_ITEM.SLUG],
-                        imdbId = record[SIMKL_WATCHLIST_ITEM.IMDB_ID],
-                        title = requireNotNull(record[SIMKL_WATCHLIST_ITEM.TITLE]),
-                        year = record[SIMKL_WATCHLIST_ITEM.YEAR],
-                        posterPath = record[SIMKL_WATCHLIST_ITEM.POSTER_PATH],
-                        addedAt = record[SIMKL_WATCHLIST_ITEM.ADDED_AT],
-                        tmdbId = record[SIMKL_WATCHLIST_ITEM.TMDB_ID],
-                    )
-                val cachedId = record[SIMKL_MOVIE_CACHE.SIMKL_ID]
-                val detail =
-                    if (cachedId != null) {
-                        SimklMovieDetail(
-                            simklId = cachedId,
-                            slug = record[SIMKL_MOVIE_CACHE.SLUG],
-                            imdbId = record[SIMKL_MOVIE_CACHE.IMDB_ID],
-                            fanartPath = record[SIMKL_MOVIE_CACHE.FANART_PATH],
-                            logoPath = record[SIMKL_MOVIE_CACHE.LOGO_PATH],
-                            posterPath = record[SIMKL_MOVIE_CACHE.POSTER_PATH],
-                            youtubeTrailerKey = record[SIMKL_MOVIE_CACHE.YOUTUBE_TRAILER_KEY],
-                            rating = record[SIMKL_MOVIE_CACHE.RATING],
-                            runtimeMinutes = record[SIMKL_MOVIE_CACHE.RUNTIME_MINUTES],
-                            genres = record[SIMKL_MOVIE_CACHE.GENRES]?.filterNotNull() ?: emptyList(),
-                            director = record[SIMKL_MOVIE_CACHE.DIRECTOR],
-                            tmdbId = record[SIMKL_MOVIE_CACHE.TMDB_ID],
-                        )
-                    } else {
-                        null
-                    }
-                WatchlistJoinedRow(item = item, detail = detail)
+            slice.mapNotNull { record ->
+                val simklId = record[simklExt.EXTERNAL_ID]?.toLongOrNull() ?: return@mapNotNull null
+                WatchlistCanonicalRow(
+                    mediaId = requireNotNull(record[MEDIA.ID]),
+                    simklId = simklId,
+                    simklSlug = record[simklExt.SLUG],
+                    imdbId = record[imdbExt.EXTERNAL_ID],
+                    tmdbId = record[tmdbExt.EXTERNAL_ID]?.toLongOrNull(),
+                    title = requireNotNull(record[MEDIA.TITLE]),
+                    year = record[MEDIA.YEAR],
+                    releasedDate = record[MEDIA.RELEASED_DATE],
+                    backdropUrl = record[MEDIA.BACKDROP_URL],
+                    posterUrl = record[MEDIA.POSTER_URL],
+                    logoUrl = record[MEDIA.LOGO_URL],
+                    youtubeTrailerKey = record[MEDIA.YOUTUBE_TRAILER_KEY],
+                    runtimeMinutes = record[MEDIA.RUNTIME_MINUTES],
+                    genres = record[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
+                    simklHydrated = record[simklSync.SYNCED_AT] != null,
+                )
             }
         return WatchlistQueryPage(rows = rows, hasMore = hasMore)
-    }
-
-    fun upsertMovieDetails(details: List<SimklMovieDetail>) {
-        if (details.isEmpty()) {
-            return
-        }
-        val now = OffsetDateTime.now(ZoneOffset.UTC)
-        val queries =
-            details.map { detail ->
-                val genresArray: Array<String?> = detail.genres.toTypedArray()
-                dsl
-                    .insertInto(SIMKL_MOVIE_CACHE)
-                    .set(SIMKL_MOVIE_CACHE.SIMKL_ID, detail.simklId)
-                    .set(SIMKL_MOVIE_CACHE.SLUG, detail.slug)
-                    .set(SIMKL_MOVIE_CACHE.IMDB_ID, detail.imdbId)
-                    .set(SIMKL_MOVIE_CACHE.TMDB_ID, detail.tmdbId)
-                    .set(SIMKL_MOVIE_CACHE.FANART_PATH, detail.fanartPath)
-                    .set(SIMKL_MOVIE_CACHE.LOGO_PATH, detail.logoPath)
-                    .set(SIMKL_MOVIE_CACHE.POSTER_PATH, detail.posterPath)
-                    .set(SIMKL_MOVIE_CACHE.YOUTUBE_TRAILER_KEY, detail.youtubeTrailerKey)
-                    .set(SIMKL_MOVIE_CACHE.RATING, detail.rating)
-                    .set(SIMKL_MOVIE_CACHE.RUNTIME_MINUTES, detail.runtimeMinutes)
-                    .set(SIMKL_MOVIE_CACHE.GENRES, genresArray)
-                    .set(SIMKL_MOVIE_CACHE.DIRECTOR, detail.director)
-                    .set(SIMKL_MOVIE_CACHE.CACHED_AT, now)
-                    .onConflict(SIMKL_MOVIE_CACHE.SIMKL_ID)
-                    .doUpdate()
-                    .set(SIMKL_MOVIE_CACHE.SLUG, detail.slug)
-                    .set(SIMKL_MOVIE_CACHE.IMDB_ID, detail.imdbId)
-                    .set(SIMKL_MOVIE_CACHE.TMDB_ID, detail.tmdbId)
-                    .set(SIMKL_MOVIE_CACHE.FANART_PATH, detail.fanartPath)
-                    .set(SIMKL_MOVIE_CACHE.LOGO_PATH, detail.logoPath)
-                    .set(SIMKL_MOVIE_CACHE.POSTER_PATH, detail.posterPath)
-                    .set(SIMKL_MOVIE_CACHE.YOUTUBE_TRAILER_KEY, detail.youtubeTrailerKey)
-                    .set(SIMKL_MOVIE_CACHE.RATING, detail.rating)
-                    .set(SIMKL_MOVIE_CACHE.RUNTIME_MINUTES, detail.runtimeMinutes)
-                    .set(SIMKL_MOVIE_CACHE.GENRES, genresArray)
-                    .set(SIMKL_MOVIE_CACHE.DIRECTOR, detail.director)
-                    .set(SIMKL_MOVIE_CACHE.CACHED_AT, now)
-            }
-        dsl.batch(queries).execute()
     }
 }

@@ -3,9 +3,12 @@ package vault.medialibrary.watchlist.simkl
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
+import vault.medialibrary.CanonicalMediaStore
+import vault.medialibrary.CanonicalMovieUpsert
+import vault.medialibrary.ExternalIdRef
+import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.UserLibraryLookup
 import vault.medialibrary.simkl.SimklClient
-import vault.medialibrary.simkl.SimklCredentials
 import vault.medialibrary.simkl.SimklMovieDetail
 import vault.medialibrary.simkl.SimklSettings
 import vault.medialibrary.simkl.SimklUnauthorizedException
@@ -25,21 +28,17 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-private const val WSRV_SIMKL_BASE = "https://wsrv.nl/?url=https://simkl.in"
+private const val SIMKL_FANART_BASE = "https://simkl.in/fanart"
+private const val SIMKL_POSTER_BASE = "https://simkl.in/posters"
 private const val SIMKL_LOGO_BASE = "https://simkl.in/logos"
 private const val SIMKL_WEB_MOVIE_BASE = "https://simkl.com/movies"
+private const val SIMKL_METADATA_SCHEMA_VERSION = 1
 
 private val logger = KotlinLogging.logger {}
 
 /**
- * Postgres-backed Simkl Plan to Watch service implementing Simkl's two-phase sync:
- * - Phase 1 (initial): pulls `/sync/all-items/movies/plantowatch` once into `simkl_watchlist_item`.
- * - Phase 2 (incremental): gates on `/sync/activities` (at most once per `activitiesCheckInterval`),
- *   pulls only the `?date_from=<last_activities_all>` delta when `movies.plantowatch` moves, and
- *   reconciles removals via `extended=simkl_ids_only` inside a single DB transaction.
- * - Serves sorted, searched, paginated slices directly from indexed Postgres queries.
- * - Lazily hydrates only cache-missed movies on the current page via Cloudflare-cached `/movies/{id}`
- *   (no `Authorization`, bounded concurrency) into shared `simkl_movie_cache`.
+ * Postgres-backed Simkl watchlist service writing into Vault's canonical `media` catalog
+ * and provider-agnostic `watch_status` / `watch_status_sync` tables.
  */
 @Service
 class SimklWatchlistService(
@@ -47,11 +46,12 @@ class SimklWatchlistService(
     private val client: SimklClient,
     private val connections: SimklConnectionService,
     private val repository: SimklWatchlistRepository,
+    private val canonicalMedia: CanonicalMediaStore,
     private val libraryLookup: UserLibraryLookup,
     private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
 ) : WatchlistProvider {
-    private val accountLocks = ConcurrentHashMap<String, ReentrantLock>()
+    private val accountLocks = ConcurrentHashMap<UUID, ReentrantLock>()
     private val detailSemaphore = Semaphore(settings.detailConcurrency.coerceAtLeast(1))
 
     override fun list(userId: UUID, sort: WatchlistSort, search: String, cursor: String?, limit: Int): WatchlistPage {
@@ -73,9 +73,9 @@ class SimklWatchlistService(
             )
         }
 
-        val simklAccountId = active.credentials.simklAccountId
+        val accountId = active.connectionId
         val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        val page = repository.queryPage(simklAccountId, sort, search, offset, limit)
+        val page = repository.queryPlanToWatchPage(accountId, sort, search, offset, limit)
         if (page.rows.isEmpty()) {
             return WatchlistPage(
                 connected = true,
@@ -88,17 +88,21 @@ class SimklWatchlistService(
         val hydrated = hydrateMissingDetails(page.rows)
         val resolvedRows =
             page.rows.map { row ->
-                val detail = row.detail ?: hydrated[row.item.simklId]
-                row.item to detail
+                val pair = hydrated[row.simklId]
+                val effectiveMediaId = pair?.first ?: row.mediaId
+                Triple(row, effectiveMediaId, pair?.second)
             }
-        val tmdbIds = resolvedRows.mapNotNullTo(mutableSetOf()) { (item, detail) -> detail?.tmdbId ?: item.tmdbId }
-        val imdbIds = resolvedRows.mapNotNullTo(mutableSetOf()) { (item, detail) -> detail?.imdbId ?: item.imdbId }
-        val libraryMatches = libraryLookup.findMovies(userId, tmdbIds, imdbIds)
+        val mediaIds = resolvedRows.mapTo(mutableSetOf()) { it.second }
+        val ownedMediaIds = libraryLookup.findOwnedMediaIds(userId, mediaIds)
         val mediaItems =
-            resolvedRows.map { (item, detail) ->
-                val tmdbId = detail?.tmdbId ?: item.tmdbId
-                val imdbId = detail?.imdbId ?: item.imdbId
-                toWatchlistMedia(item, detail, libraryMatches.resolve(tmdbId, imdbId))
+            resolvedRows.map { (row, effectiveMediaId, detail) ->
+                val libraryMediaId =
+                    if (effectiveMediaId in ownedMediaIds) {
+                        effectiveMediaId
+                    } else {
+                        null
+                    }
+                toWatchlistMedia(row, detail, libraryMediaId)
             }
         val nextCursor =
             if (page.hasMore) {
@@ -116,12 +120,12 @@ class SimklWatchlistService(
     }
 
     private fun ensureSyncedWithRetry(userId: UUID, initial: ActiveSimklConnection): Boolean = try {
-        ensureSynced(initial.credentials)
+        ensureSynced(initial)
         true
     } catch (_: SimklUnauthorizedException) {
         val refreshed = connections.getValidConnection(userId, forceRefresh = true) ?: return false
         try {
-            ensureSynced(refreshed.credentials)
+            ensureSynced(refreshed)
             true
         } catch (_: SimklUnauthorizedException) {
             connections.markReauthorizationRequired(userId, refreshed)
@@ -129,8 +133,9 @@ class SimklWatchlistService(
         }
     }
 
-    private fun ensureSynced(creds: SimklCredentials) {
-        val accountId = creds.simklAccountId
+    private fun ensureSynced(active: ActiveSimklConnection) {
+        val accountId = active.connectionId
+        val creds = active.credentials
         val now = clock.instant().atOffset(ZoneOffset.UTC)
         val state = repository.getSyncState(accountId)
         if (isFresh(state, now)) {
@@ -155,7 +160,7 @@ class SimklWatchlistService(
             val unchanged =
                 !isInitialSync &&
                     activities.moviesPlanToWatch != null &&
-                    activities.moviesPlanToWatch == current.lastMoviesPlanToWatch
+                    activities.moviesPlanToWatch == current.moviesCursor
 
             if (unchanged) {
                 repository.touchCheckedAt(accountId, recheckNow)
@@ -165,12 +170,13 @@ class SimklWatchlistService(
             if (isInitialSync) {
                 val pulled = client.fetchPlanToWatchMovies(creds)
                 transactions.executeWithoutResult {
-                    repository.upsertWatchlistItems(accountId, pulled)
-                    repository.retainOnlySimklIds(accountId, pulled.map { it.simklId }.toSet())
+                    val statuses = pulled.map { item -> upsertCanonicalAndStatus(item) }
+                    repository.upsertWatchStatuses(accountId, statuses)
+                    repository.retainOnlySimklIds(accountId, pulled.map { it.simklId }.toSet(), STATUS_PLAN_TO_WATCH)
                     repository.saveSyncState(
-                        simklAccountId = accountId,
-                        activitiesAll = activities.all,
-                        moviesPlanToWatch = activities.moviesPlanToWatch,
+                        accountId = accountId,
+                        remoteCursor = activities.all,
+                        moviesCursor = activities.moviesPlanToWatch,
                         checkedAt = recheckNow,
                         reconciledAt = recheckNow,
                     )
@@ -180,16 +186,17 @@ class SimklWatchlistService(
                     payload = mapOf("accountId" to accountId, "movies" to pulled.size)
                 }
             } else {
-                val delta = client.fetchPlanToWatchMovies(creds, dateFrom = current.lastActivitiesAll)
+                val delta = client.fetchPlanToWatchMovies(creds, dateFrom = current.remoteCursor)
                 val activeIds = client.fetchPlanToWatchSimklIds(creds)
                 var removed = 0
                 transactions.executeWithoutResult {
-                    repository.upsertWatchlistItems(accountId, delta)
-                    removed = repository.retainOnlySimklIds(accountId, activeIds)
+                    val statuses = delta.map { item -> upsertCanonicalAndStatus(item) }
+                    repository.upsertWatchStatuses(accountId, statuses)
+                    removed = repository.retainOnlySimklIds(accountId, activeIds, STATUS_PLAN_TO_WATCH)
                     repository.saveSyncState(
-                        simklAccountId = accountId,
-                        activitiesAll = activities.all,
-                        moviesPlanToWatch = activities.moviesPlanToWatch,
+                        accountId = accountId,
+                        remoteCursor = activities.all,
+                        moviesCursor = activities.moviesPlanToWatch,
                         checkedAt = recheckNow,
                         reconciledAt = recheckNow,
                     )
@@ -202,28 +209,54 @@ class SimklWatchlistService(
         }
     }
 
-    private fun isFresh(state: SimklAccountSyncState?, now: OffsetDateTime): Boolean {
+    private fun upsertCanonicalAndStatus(item: SimklWatchlistItem): WatchStatusUpsert {
+        val externalIds =
+            buildList {
+                add(ExternalIdRef(MediaMetadataSources.SIMKL, item.simklId.toString(), item.slug))
+                item.tmdbId?.let { add(ExternalIdRef(MediaMetadataSources.TMDB, it.toString())) }
+                item.imdbId?.takeIf { it.isNotBlank() }?.let { add(ExternalIdRef(MediaMetadataSources.IMDB, it)) }
+            }
+        val mediaId =
+            canonicalMedia.upsertMovie(
+                CanonicalMovieUpsert(
+                    source = MediaMetadataSources.SIMKL,
+                    externalIds = externalIds,
+                    title = item.title,
+                    year = item.year,
+                    posterUrl = item.posterPath?.takeIf { it.isNotBlank() }?.let { "$SIMKL_POSTER_BASE/${it}_w.webp" },
+                    authoritativeCoreFields = false,
+                ),
+            )
+        return WatchStatusUpsert(
+            mediaId = mediaId,
+            status = STATUS_PLAN_TO_WATCH,
+            addedAt = item.addedAt,
+            watchedAt = null,
+        )
+    }
+
+    private fun isFresh(state: WatchStatusSyncState?, now: OffsetDateTime): Boolean {
         val checkedAt = state?.lastCheckedAt ?: return false
         return now.isBefore(checkedAt.plus(settings.activitiesCheckInterval))
     }
 
-    private fun hydrateMissingDetails(rows: List<WatchlistJoinedRow>): Map<Long, SimklMovieDetail> {
-        val missing = rows.filter { it.detail == null }.map { it.item }
+    private fun hydrateMissingDetails(rows: List<WatchlistCanonicalRow>): Map<Long, Pair<UUID, SimklMovieDetail>> {
+        val missing = rows.filter { !it.simklHydrated }
         if (missing.isEmpty()) {
             return emptyMap()
         }
         val fetched = mutableListOf<SimklMovieDetail>()
         Executors.newVirtualThreadPerTaskExecutor().use { executor ->
             val futures =
-                missing.map { item ->
+                missing.map { row ->
                     executor.submit<SimklMovieDetail?> {
                         detailSemaphore.acquire()
                         try {
-                            client.fetchMovieDetail(item.simklId)
+                            client.fetchMovieDetail(row.simklId)
                         } catch (ex: Exception) {
                             logger.atDebug {
                                 message = "Simkl movie detail fetch failed"
-                                payload = mapOf("simklId" to item.simklId, "errorType" to ex.javaClass.simpleName)
+                                payload = mapOf("simklId" to row.simklId, "errorType" to ex.javaClass.simpleName)
                             }
                             null
                         } finally {
@@ -235,50 +268,78 @@ class SimklWatchlistService(
                 future.get()?.let { fetched.add(it) }
             }
         }
-        if (fetched.isNotEmpty()) {
-            repository.upsertMovieDetails(fetched)
+        val result = linkedMapOf<Long, Pair<UUID, SimklMovieDetail>>()
+        for (detail in fetched) {
+            val externalIds =
+                buildList {
+                    add(ExternalIdRef(MediaMetadataSources.SIMKL, detail.simklId.toString(), detail.slug))
+                    detail.tmdbId?.let { add(ExternalIdRef(MediaMetadataSources.TMDB, it.toString())) }
+                    detail.imdbId?.takeIf { it.isNotBlank() }?.let { add(ExternalIdRef(MediaMetadataSources.IMDB, it)) }
+                }
+            val resolvedId =
+                canonicalMedia.upsertMovie(
+                    CanonicalMovieUpsert(
+                        source = MediaMetadataSources.SIMKL,
+                        externalIds = externalIds,
+                        runtimeMinutes = detail.runtimeMinutes,
+                        director = detail.director,
+                        genres = detail.genres,
+                        backdropUrl =
+                        detail.fanartPath
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { "$SIMKL_FANART_BASE/${it}_mobile.webp" },
+                        posterUrl =
+                        detail.posterPath
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { "$SIMKL_POSTER_BASE/${it}_w.webp" },
+                        logoUrl = detail.logoPath?.takeIf { it.isNotBlank() }?.let { "$SIMKL_LOGO_BASE/${it}_w.avif" },
+                        youtubeTrailerKey = detail.youtubeTrailerKey,
+                        authoritativeCoreFields = false,
+                        schemaVersion = SIMKL_METADATA_SCHEMA_VERSION,
+                    ),
+                )
+            result[detail.simklId] = resolvedId to detail
         }
-        return fetched.associateBy { it.simklId }
+        return result
     }
 
     private fun toWatchlistMedia(
-        item: SimklWatchlistItem,
+        row: WatchlistCanonicalRow,
         detail: SimklMovieDetail?,
         libraryMediaId: UUID?,
     ): WatchlistMedia {
-        val slug = detail?.slug ?: item.slug
+        val slug = detail?.slug ?: row.simklSlug
         val simklPath =
             if (slug.isNullOrBlank()) {
-                "${item.simklId}/"
+                "${row.simklId}/"
             } else {
-                "${item.simklId}/$slug"
+                "${row.simklId}/$slug"
             }
-        val fanart = detail?.fanartPath
-        val poster = detail?.posterPath ?: item.posterPath
-        val backdropUrl =
-            when {
-                !fanart.isNullOrBlank() -> parseUriOrNull("$WSRV_SIMKL_BASE/fanart/${fanart}_mobile.webp&q=90")
-                !poster.isNullOrBlank() -> parseUriOrNull("$WSRV_SIMKL_BASE/posters/${poster}_w.webp&q=90")
-                else -> null
-            }
-        val logoUrl = detail?.logoPath?.let { parseUriOrNull("$SIMKL_LOGO_BASE/${it}_w.avif") }
+        val backdropRaw =
+            row.backdropUrl
+                ?: detail?.fanartPath?.takeIf { it.isNotBlank() }?.let { "$SIMKL_FANART_BASE/${it}_mobile.webp" }
+                ?: row.posterUrl
+                ?: detail?.posterPath?.takeIf { it.isNotBlank() }?.let { "$SIMKL_POSTER_BASE/${it}_w.webp" }
+        val logoRaw =
+            row.logoUrl
+                ?: detail?.logoPath?.takeIf { it.isNotBlank() }?.let { "$SIMKL_LOGO_BASE/${it}_w.avif" }
         val simklUrl =
             parseUriOrNull("$SIMKL_WEB_MOVIE_BASE/$simklPath")
-                ?: URI.create("$SIMKL_WEB_MOVIE_BASE/${item.simklId}/")
+                ?: URI.create("$SIMKL_WEB_MOVIE_BASE/${row.simklId}/")
         return WatchlistMedia(
-            id = "simkl:${item.simklId}",
-            simklId = item.simklId,
-            title = item.title,
-            year = item.year,
-            backdropUrl = backdropUrl,
-            logoUrl = logoUrl,
-            youtubeTrailerKey = detail?.youtubeTrailerKey,
+            id = "simkl:${row.simklId}",
+            simklId = row.simklId,
+            title = row.title,
+            year = row.year,
+            backdropUrl = backdropRaw?.let(::parseUriOrNull),
+            logoUrl = logoRaw?.let(::parseUriOrNull),
+            youtubeTrailerKey = row.youtubeTrailerKey ?: detail?.youtubeTrailerKey,
             simklUrl = simklUrl,
-            imdbId = detail?.imdbId ?: item.imdbId,
-            tmdbId = detail?.tmdbId ?: item.tmdbId,
+            imdbId = detail?.imdbId ?: row.imdbId,
+            tmdbId = detail?.tmdbId ?: row.tmdbId,
             rating = detail?.rating,
-            runtimeMinutes = detail?.runtimeMinutes,
-            genres = detail?.genres ?: emptyList(),
+            runtimeMinutes = detail?.runtimeMinutes ?: row.runtimeMinutes,
+            genres = detail?.genres?.takeIf { it.isNotEmpty() } ?: row.genres,
             libraryMediaId = libraryMediaId,
         )
     }

@@ -7,7 +7,11 @@ import org.jooq.impl.DSL.lower
 import org.jooq.impl.DSL.trueCondition
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import vault.medialibrary.CanonicalMediaStore
+import vault.medialibrary.CanonicalMovieUpsert
+import vault.medialibrary.ExternalIdRef
 import vault.medialibrary.IdentificationStatus
+import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.MovieMetadata
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.jooq.tables.records.InventoryEntryRecord
@@ -17,7 +21,6 @@ import vault.medialibrary.jooq.tables.references.IDENTIFICATION_OBSERVATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
-import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.persistence.databaseNow
 import java.time.Instant
 import java.time.ZoneOffset.UTC
@@ -36,7 +39,10 @@ private val DEGENERATE_HASHES =
     )
 
 @Repository
-class IdentificationRepository(private val dsl: DSLContext) {
+class IdentificationRepository(
+    private val dsl: DSLContext,
+    private val canonicalMedia: CanonicalMediaStore,
+) {
     fun select(scope: ScanScope, after: UUID?, limit: Int, identificationVersion: Int = 1): List<UUID> = dsl
         .select(INVENTORY_ENTRY.ID)
         .from(INVENTORY_ENTRY)
@@ -133,27 +139,26 @@ class IdentificationRepository(private val dsl: DSLContext) {
         }
         verifyLease(snapshot, entry)
         require(result.tmdbId == media.tmdbId)
+        val externalIds =
+            buildList {
+                add(ExternalIdRef(MediaMetadataSources.TMDB, media.tmdbId.toString()))
+                media.imdbId?.takeIf { it.isNotBlank() }?.let {
+                    add(ExternalIdRef(MediaMetadataSources.IMDB, it))
+                }
+            }
         val mediaId =
-            dsl
-                .insertInto(MEDIA)
-                .set(MEDIA.TYPE, "movie")
-                .set(MEDIA.TMDB_ID, media.tmdbId)
-                .set(MEDIA.IMDB_ID, media.imdbId)
-                .set(MEDIA.TITLE, media.title)
-                .set(MEDIA.YEAR, media.year)
-                .set(MEDIA.BACKDROP_URL, media.backdropUrl)
-                .set(MEDIA.YOUTUBE_TRAILER_KEY, media.youtubeTrailerKey)
-                .set(MEDIA.METADATA_VERSION, snapshot.command.policy.metadataVersion)
-                .onConflict(MEDIA.TYPE, MEDIA.TMDB_ID)
-                .doUpdate()
-                .set(MEDIA.IMDB_ID, media.imdbId)
-                .set(MEDIA.TITLE, media.title)
-                .set(MEDIA.YEAR, media.year)
-                .set(MEDIA.BACKDROP_URL, media.backdropUrl)
-                .set(MEDIA.YOUTUBE_TRAILER_KEY, media.youtubeTrailerKey)
-                .set(MEDIA.METADATA_VERSION, snapshot.command.policy.metadataVersion)
-                .returningResult(MEDIA.ID)
-                .fetchSingle(MEDIA.ID)!!
+            canonicalMedia.upsertMovie(
+                CanonicalMovieUpsert(
+                    source = MediaMetadataSources.TMDB,
+                    externalIds = externalIds,
+                    title = media.title,
+                    year = media.year,
+                    backdropUrl = media.backdropUrl,
+                    youtubeTrailerKey = media.youtubeTrailerKey,
+                    authoritativeCoreFields = true,
+                    schemaVersion = snapshot.command.policy.metadataVersion,
+                ),
+            )
         dsl
             .insertInto(ENTRY_IDENTIFICATION)
             .set(ENTRY_IDENTIFICATION.ENTRY_ID, entry.id)
@@ -250,30 +255,13 @@ class IdentificationRepository(private val dsl: DSLContext) {
         return IdentificationOutcome.IDENTIFIED
     }
 
-    fun selectOutdatedMedia(metadataVersion: Int, limit: Int): List<Long> = dsl
-        .select(MEDIA.TMDB_ID)
-        .from(MEDIA)
-        .where(MEDIA.TYPE.eq("movie").and(MEDIA.METADATA_VERSION.lt(metadataVersion)))
-        .orderBy(MEDIA.ID)
-        .limit(limit)
-        .fetch(MEDIA.TMDB_ID)
-        .filterNotNull()
+    fun selectOutdatedMedia(metadataVersion: Int, limit: Int): List<Long> = canonicalMedia
+        .findOutdatedExternalIds(MediaMetadataSources.TMDB, metadataVersion, limit)
+        .mapNotNull(String::toLongOrNull)
 
     @Transactional
-    fun refreshMediaMetadata(media: MovieMetadata, metadataVersion: Int): Int = dsl
-        .update(MEDIA)
-        .set(MEDIA.IMDB_ID, media.imdbId)
-        .set(MEDIA.TITLE, media.title)
-        .set(MEDIA.YEAR, media.year)
-        .set(MEDIA.BACKDROP_URL, media.backdropUrl)
-        .set(MEDIA.YOUTUBE_TRAILER_KEY, media.youtubeTrailerKey)
-        .set(MEDIA.METADATA_VERSION, metadataVersion)
-        .where(
-            MEDIA.TYPE
-                .eq("movie")
-                .and(MEDIA.TMDB_ID.eq(media.tmdbId))
-                .and(MEDIA.METADATA_VERSION.lt(metadataVersion)),
-        ).execute()
+    fun refreshMediaMetadata(media: MovieMetadata, metadataVersion: Int): Int =
+        canonicalMedia.refreshFromTmdb(media, metadataVersion)
 
     @Transactional
     fun completedOutcome(command: IdentificationCommand): IdentificationOutcome {

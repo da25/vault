@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Repository
 import vault.medialibrary.CursorPage
 import vault.medialibrary.DomainException
+import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.UserLibraryLookup
 import vault.medialibrary.UserLibraryMatches
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
@@ -14,6 +15,7 @@ import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
+import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import java.net.URI
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -46,23 +48,65 @@ data class MediaEntry(
 
 @Repository
 class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
+    override fun findOwnedMediaIds(userId: UUID, mediaIds: Set<UUID>): Set<UUID> {
+        if (mediaIds.isEmpty()) {
+            return emptySet()
+        }
+        return dsl
+            .selectDistinct(ENTRY_IDENTIFICATION.MEDIA_ID)
+            .from(ENTRY_IDENTIFICATION)
+            .join(INVENTORY_ENTRY)
+            .on(INVENTORY_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+            .join(INVENTORY_SYNC)
+            .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+            .join(LINKED_ACCOUNT)
+            .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+            .where(
+                LINKED_ACCOUNT.USER_ID
+                    .eq(userId)
+                    .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH))
+                    .and(ENTRY_IDENTIFICATION.MEDIA_ID.`in`(mediaIds)),
+            ).fetchSet(ENTRY_IDENTIFICATION.MEDIA_ID)
+            .filterNotNull()
+            .toSet()
+    }
+
     override fun findMovies(userId: UUID, tmdbIds: Set<Long>, imdbIds: Set<String>): UserLibraryMatches {
         if (tmdbIds.isEmpty() && imdbIds.isEmpty()) {
             return UserLibraryMatches()
         }
+        val tmdbStrs = tmdbIds.map(Long::toString)
         val idMatch =
             when {
-                tmdbIds.isNotEmpty() && imdbIds.isNotEmpty() ->
-                    MEDIA.TMDB_ID.`in`(tmdbIds).or(MEDIA.IMDB_ID.`in`(imdbIds))
+                tmdbStrs.isNotEmpty() && imdbIds.isNotEmpty() ->
+                    MEDIA_EXTERNAL_ID.SOURCE
+                        .eq(MediaMetadataSources.TMDB)
+                        .and(MEDIA_EXTERNAL_ID.EXTERNAL_ID.`in`(tmdbStrs))
+                        .or(
+                            MEDIA_EXTERNAL_ID.SOURCE
+                                .eq(MediaMetadataSources.IMDB)
+                                .and(MEDIA_EXTERNAL_ID.EXTERNAL_ID.`in`(imdbIds)),
+                        )
 
-                tmdbIds.isNotEmpty() -> MEDIA.TMDB_ID.`in`(tmdbIds)
+                tmdbStrs.isNotEmpty() ->
+                    MEDIA_EXTERNAL_ID.SOURCE
+                        .eq(MediaMetadataSources.TMDB)
+                        .and(MEDIA_EXTERNAL_ID.EXTERNAL_ID.`in`(tmdbStrs))
 
-                else -> MEDIA.IMDB_ID.`in`(imdbIds)
+                else ->
+                    MEDIA_EXTERNAL_ID.SOURCE
+                        .eq(MediaMetadataSources.IMDB)
+                        .and(MEDIA_EXTERNAL_ID.EXTERNAL_ID.`in`(imdbIds))
             }
         val rows =
             dsl
-                .selectDistinct(MEDIA.ID, MEDIA.TMDB_ID, MEDIA.IMDB_ID)
-                .from(MEDIA)
+                .selectDistinct(
+                    MEDIA_EXTERNAL_ID.MEDIA_ID,
+                    MEDIA_EXTERNAL_ID.SOURCE,
+                    MEDIA_EXTERNAL_ID.EXTERNAL_ID,
+                ).from(MEDIA_EXTERNAL_ID)
+                .join(MEDIA)
+                .on(MEDIA.ID.eq(MEDIA_EXTERNAL_ID.MEDIA_ID))
                 .join(ENTRY_IDENTIFICATION)
                 .on(ENTRY_IDENTIFICATION.MEDIA_ID.eq(MEDIA.ID))
                 .join(INVENTORY_ENTRY)
@@ -81,9 +125,13 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         val byTmdbId = mutableMapOf<Long, UUID>()
         val byImdbId = mutableMapOf<String, UUID>()
         for (row in rows) {
-            val mediaId = requireNotNull(row[MEDIA.ID])
-            row[MEDIA.TMDB_ID]?.let { byTmdbId[it] = mediaId }
-            row[MEDIA.IMDB_ID]?.let { byImdbId[it] = mediaId }
+            val mediaId = requireNotNull(row[MEDIA_EXTERNAL_ID.MEDIA_ID])
+            val source = row[MEDIA_EXTERNAL_ID.SOURCE]
+            val extId = row[MEDIA_EXTERNAL_ID.EXTERNAL_ID] ?: continue
+            when (source) {
+                MediaMetadataSources.TMDB -> extId.toLongOrNull()?.let { byTmdbId[it] = mediaId }
+                MediaMetadataSources.IMDB -> byImdbId[extId] = mediaId
+            }
         }
         return UserLibraryMatches(byTmdbId = byTmdbId, byImdbId = byImdbId)
     }
