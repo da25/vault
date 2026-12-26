@@ -94,25 +94,25 @@ internal abstract class ApplicationIntegrationTest {
     protected fun localUserId(): UUID = jdbc.queryForObject<UUID>("SELECT id FROM app_user LIMIT 1")!!
 
     protected fun connectionId(accountId: Long = 42): UUID = jdbc.queryForObject<UUID>(
-        "SELECT id FROM service_connection WHERE external_account_id = ? LIMIT 1",
+        "SELECT id FROM linked_account WHERE external_account_id = ? LIMIT 1",
         accountId.toString(),
     )!!
 
     protected fun connectionIdForUser(userId: UUID, accountId: Long = 42): UUID = jdbc.queryForObject<UUID>(
-        "SELECT id FROM service_connection WHERE user_id = ? AND external_account_id = ?",
+        "SELECT id FROM linked_account WHERE user_id = ? AND external_account_id = ?",
         userId,
         accountId.toString(),
     )!!
 
     protected fun connectionCredentials(id: UUID): RealDebridCredentials = codec.decode(
-        jdbc.queryForObject<ByteArray>("SELECT credentials FROM service_connection WHERE id = ?", id)!!,
+        jdbc.queryForObject<ByteArray>("SELECT credentials FROM linked_account WHERE id = ?", id)!!,
         RealDebridCredentials::class.java,
     )
 
     protected fun expireConnection(id: UUID): RealDebridCredentials {
         val old = connectionCredentials(id)
         jdbc.update(
-            "UPDATE service_connection SET credentials = ? WHERE id = ?",
+            "UPDATE linked_account SET credentials = ? WHERE id = ?",
             codec.encode(
                 RealDebridCredentials(
                     old.client,
@@ -129,7 +129,7 @@ internal abstract class ApplicationIntegrationTest {
 
     protected fun ready() {
         jdbc.execute(
-            "UPDATE real_debrid_device_authorization SET next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'",
+            "UPDATE account_authorization SET next_poll_at = CURRENT_TIMESTAMP - INTERVAL '1 second'",
         )
     }
 

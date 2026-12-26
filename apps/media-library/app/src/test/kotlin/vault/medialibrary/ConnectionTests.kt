@@ -13,7 +13,7 @@ import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
 import vault.medialibrary.connection.ServiceProviderSchemaVerifier
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import vault.medialibrary.realdebrid.RealDebridCredentials
 import vault.medialibrary.realdebrid.RealDebridFailure
 import java.time.Instant
@@ -155,7 +155,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(torrents.torrents(userId, id, page = 1, limit = 100).entries).hasSize(3)
         val ciphertext =
             jdbc.queryForObject<ByteArray>(
-                "SELECT credentials FROM service_connection WHERE id = ?",
+                "SELECT credentials FROM linked_account WHERE id = ?",
                 id,
             )!!
         val refreshed = codec.decode(ciphertext, RealDebridCredentials::class.java)
@@ -242,7 +242,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
                 val claims =
                     (1..8)
                         .map {
-                            executor.submit<ServiceConnectionRecord?> {
+                            executor.submit<LinkedAccountRecord?> {
                                 connections.claimRefresh(row)
                             }
                         }.mapNotNull { it.get() }
@@ -253,7 +253,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(provider.refreshCalls.get()).isEqualTo(0)
         jdbc.update(
             """
-            UPDATE service_connection
+            UPDATE linked_account
             SET refresh_lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second'
             WHERE id = ?
             """,
@@ -266,7 +266,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(connections.findOwned(userId, id)!!.refreshLeaseId).isEqualTo(newer.refreshLeaseId)
         // A concurrent reauthorization changes the ciphertext without changing the connection ID.
         val replacement = codec.encode(connectionCredentials(id))
-        jdbc.update("UPDATE service_connection SET credentials = ? WHERE id = ?", replacement, id)
+        jdbc.update("UPDATE linked_account SET credentials = ? WHERE id = ?", replacement, id)
         assertFailsWith<ConnectionBusy> { connections.saveRefreshed(newer, row.credentials!!) }
         assertThat(connections.findOwned(userId, id)!!.credentials).isEqualTo(replacement)
         connections.releaseRefresh(newer)

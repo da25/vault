@@ -60,11 +60,11 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         assertThat(before[0]["status"]).isEqualTo("downloaded")
         val added =
             jdbc.queryForObject<OffsetDateTime>(
-                "SELECT added_at FROM debrid_entry WHERE id = ?",
+                "SELECT added_at FROM inventory_entry WHERE id = ?",
                 before[0]["id"],
             )!!
         assertThat(added.toInstant()).isEqualTo(Instant.parse("2025-01-01T00:00:00Z"))
-        jdbc.update("UPDATE debrid_entry SET name = ? WHERE id = ?", "Retain stored source data", before[0]["id"])
+        jdbc.update("UPDATE inventory_entry SET name = ? WHERE id = ?", "Retain stored source data", before[0]["id"])
         val retained = rows().map { it["id"] to it["name"] }
         scan(scope())
         assertThat(rows().map { it["id"] to it["name"] }).isEqualTo(retained)
@@ -146,7 +146,7 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         Browser().login()
         val first = scope()
         val attempt = begin(first)
-        jdbc.update("UPDATE debrid_connection SET scan_lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second'")
+        jdbc.update("UPDATE inventory_sync SET scan_lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second'")
         assertFailsWith<StaleInventoryScan> { inventory.savePage(attempt, listOf(source("A"))) }
         assertFailsWith<StaleInventoryScan> { inventory.finish(attempt) }
         val second = scope()
@@ -182,7 +182,7 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         val otherId = connectionId(84)
         val otherUser =
             jdbc.queryForObject<UUID>(
-                "SELECT user_id FROM service_connection WHERE id = ?",
+                "SELECT user_id FROM linked_account WHERE id = ?",
                 otherId,
             )!!
         val second = scope(otherUser, otherId)
@@ -207,7 +207,7 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         Browser().login(84)
         val other =
             jdbc.queryForObject<UUID>(
-                "SELECT user_id FROM service_connection WHERE external_account_id = '84'",
+                "SELECT user_id FROM linked_account WHERE external_account_id = '84'",
             )!!
         assertFailsWith<ConnectionNotFound> { inventory.request(other, id, policy()) }
         assertFailsWith<ConnectionNotFound> { inventory.request(user, UUID.randomUUID(), policy()) }
@@ -226,10 +226,10 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         assertThat(rows().single()["name"]).isEqualTo("  狂野时代 (2025)  ")
         assertThat(rows().single()["completed_at"]).isNull()
         assertFailsWith<DataIntegrityViolationException> {
-            jdbc.update("UPDATE debrid_entry SET status = 'downloading'")
+            jdbc.update("UPDATE inventory_entry SET status = 'downloading'")
         }
         assertFailsWith<DataIntegrityViolationException> {
-            jdbc.update("UPDATE debrid_connection SET scan_id = NULL")
+            jdbc.update("UPDATE inventory_sync SET scan_id = NULL")
         }
     }
 
@@ -289,7 +289,7 @@ internal class InventoryTests : ApplicationIntegrationTest() {
     private fun scan(scope: ScanScope, number: Int = 1) = scanner.scan(scope, number, Instant.now().plusSeconds(30)) {}
 
     private fun rows(id: UUID = connectionId()): List<Map<String, Any?>> =
-        jdbc.queryForList("SELECT * FROM debrid_entry WHERE connection_id = ? ORDER BY source_id", id)
+        jdbc.queryForList("SELECT * FROM inventory_entry WHERE account_id = ? ORDER BY source_id", id)
 
     private fun source(id: String, name: String = id, size: Long = 1) = DebridInventoryEntry(
         sourceId = id,

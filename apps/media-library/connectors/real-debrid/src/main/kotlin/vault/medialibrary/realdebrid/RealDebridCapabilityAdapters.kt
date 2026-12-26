@@ -11,7 +11,7 @@ import vault.medialibrary.connection.ProviderInventorySource
 import vault.medialibrary.connection.ProviderPlaybackSource
 import vault.medialibrary.connection.ProviderSourceDetailsReader
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 
 private val logger = KotlinLogging.logger {}
 
@@ -22,7 +22,7 @@ internal class RealDebridInventorySource(
 ) : ProviderInventorySource {
     override val provider: ServiceProvider = ServiceProvider.real_debrid
 
-    override fun listPage(connection: ServiceConnectionRecord, page: Int, limit: Int): DebridInventoryPage {
+    override fun listPage(connection: LinkedAccountRecord, page: Int, limit: Int): DebridInventoryPage {
         require(page > 0)
         require(limit in 1..MAX_TORRENT_PAGE_SIZE)
         val result = access.authorized(connection) { token -> client.torrents(token, page, limit) }
@@ -42,7 +42,7 @@ internal class RealDebridSourceDetailsReader(
 ) : ProviderSourceDetailsReader {
     override val provider: ServiceProvider = ServiceProvider.real_debrid
 
-    override fun readDetails(connection: ServiceConnectionRecord, sourceId: String): JsonNode {
+    override fun readDetails(connection: LinkedAccountRecord, sourceId: String): JsonNode {
         val detail = access.authorized(connection) { token -> client.torrentInfo(token, sourceId) }
         // Source links and credentials never enter model context.
         return mapper.valueToTree(
@@ -65,10 +65,10 @@ internal class RealDebridPlaybackSource(
 ) : ProviderPlaybackSource {
     override val provider: ServiceProvider = ServiceProvider.real_debrid
 
-    override fun playableSource(connection: ServiceConnectionRecord, sourceId: String): PlayableSource =
+    override fun playableSource(connection: LinkedAccountRecord, sourceId: String): PlayableSource =
         access.authorized(connection) { token -> client.torrentPlayback(token, sourceId) }
 
-    override fun resolveStream(connection: ServiceConnectionRecord, link: String): ResolvedStream {
+    override fun resolveStream(connection: LinkedAccountRecord, link: String): ResolvedStream {
         val unrestricted = access.authorized(connection) { token -> client.unrestrictLink(token, link) }
         return ResolvedStream(filename = unrestricted.filename, downloadUrl = unrestricted.download)
     }

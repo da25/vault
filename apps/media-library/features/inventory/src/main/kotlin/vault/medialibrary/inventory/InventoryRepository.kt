@@ -11,10 +11,10 @@ import vault.medialibrary.DebridInventoryEntry
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionReauthorizationRequired
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.DebridConnectionRecord
-import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
-import vault.medialibrary.jooq.tables.references.DEBRID_ENTRY
-import vault.medialibrary.jooq.tables.references.SERVICE_CONNECTION
+import vault.medialibrary.jooq.tables.records.InventorySyncRecord
+import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
+import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
+import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.persistence.databaseNow
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -30,22 +30,22 @@ class InventoryRepository(private val dsl: DSLContext) {
         val connections =
             dsl
                 .select(
-                    SERVICE_CONNECTION.ID,
-                    SERVICE_CONNECTION.AUTHORIZATION_GENERATION,
-                ).from(SERVICE_CONNECTION)
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
+                    LINKED_ACCOUNT.ID,
+                    LINKED_ACCOUNT.AUTHORIZATION_GENERATION,
+                ).from(LINKED_ACCOUNT)
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(LINKED_ACCOUNT.ID))
                 .where(
-                    SERVICE_CONNECTION.USER_ID
+                    LINKED_ACCOUNT.USER_ID
                         .eq(userId)
-                        .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
-                ).orderBy(DEBRID_CONNECTION.ID)
+                        .and(LINKED_ACCOUNT.PROVIDER.eq(ServiceProvider.real_debrid)),
+                ).orderBy(INVENTORY_SYNC.ACCOUNT_ID)
                 .fetch()
         return connections.map { connection ->
             ScanRequest(
                 userId = userId,
-                connectionId = requireNotNull(connection[SERVICE_CONNECTION.ID]),
-                authorizationGeneration = requireNotNull(connection[SERVICE_CONNECTION.AUTHORIZATION_GENERATION]),
+                connectionId = requireNotNull(connection[LINKED_ACCOUNT.ID]),
+                authorizationGeneration = requireNotNull(connection[LINKED_ACCOUNT.AUTHORIZATION_GENERATION]),
                 policy = policy,
             )
         }
@@ -55,30 +55,30 @@ class InventoryRepository(private val dsl: DSLContext) {
         val connections =
             dsl
                 .select(
-                    SERVICE_CONNECTION.ID,
-                    SERVICE_CONNECTION.AUTHORIZATION_GENERATION,
-                    SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED,
-                ).from(SERVICE_CONNECTION)
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(SERVICE_CONNECTION.ID))
+                    LINKED_ACCOUNT.ID,
+                    LINKED_ACCOUNT.AUTHORIZATION_GENERATION,
+                    LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED,
+                ).from(LINKED_ACCOUNT)
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(LINKED_ACCOUNT.ID))
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .`in`(connectionIds)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(userId))
-                        .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
-                ).orderBy(DEBRID_CONNECTION.ID)
+                        .and(LINKED_ACCOUNT.USER_ID.eq(userId))
+                        .and(LINKED_ACCOUNT.PROVIDER.eq(ServiceProvider.real_debrid)),
+                ).orderBy(INVENTORY_SYNC.ACCOUNT_ID)
                 .fetch()
         if (connections.size != connectionIds.size) {
             throw ConnectionNotFound()
         }
-        if (connections.any { it[SERVICE_CONNECTION.REAUTHORIZATION_REQUIRED] == true }) {
+        if (connections.any { it[LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED] == true }) {
             throw ConnectionReauthorizationRequired()
         }
         return connections.map { connection ->
             ScanRequest(
                 userId = userId,
-                connectionId = requireNotNull(connection[SERVICE_CONNECTION.ID]),
-                authorizationGeneration = requireNotNull(connection[SERVICE_CONNECTION.AUTHORIZATION_GENERATION]),
+                connectionId = requireNotNull(connection[LINKED_ACCOUNT.ID]),
+                authorizationGeneration = requireNotNull(connection[LINKED_ACCOUNT.AUTHORIZATION_GENERATION]),
                 policy = policy,
             )
         }
@@ -157,17 +157,17 @@ class InventoryRepository(private val dsl: DSLContext) {
         val changed =
             dsl
                 .insertInto(
-                    DEBRID_ENTRY,
-                    DEBRID_ENTRY.CONNECTION_ID,
-                    DEBRID_ENTRY.SOURCE_ID,
-                    DEBRID_ENTRY.NAME,
-                    DEBRID_ENTRY.HASH,
-                    DEBRID_ENTRY.SIZE_BYTES,
-                    DEBRID_ENTRY.STATUS,
-                    DEBRID_ENTRY.ADDED_AT,
-                    DEBRID_ENTRY.COMPLETED_AT,
-                    DEBRID_ENTRY.LAST_SEEN_SCAN_ID,
-                    DEBRID_ENTRY.LAST_SEEN_EPOCH,
+                    INVENTORY_ENTRY,
+                    INVENTORY_ENTRY.ACCOUNT_ID,
+                    INVENTORY_ENTRY.SOURCE_ID,
+                    INVENTORY_ENTRY.NAME,
+                    INVENTORY_ENTRY.HASH,
+                    INVENTORY_ENTRY.SIZE_BYTES,
+                    INVENTORY_ENTRY.STATUS,
+                    INVENTORY_ENTRY.ADDED_AT,
+                    INVENTORY_ENTRY.COMPLETED_AT,
+                    INVENTORY_ENTRY.LAST_SEEN_SCAN_ID,
+                    INVENTORY_ENTRY.LAST_SEEN_EPOCH,
                 ).valuesOfRows(
                     entries.map {
                         row(
@@ -183,12 +183,12 @@ class InventoryRepository(private val dsl: DSLContext) {
                             attempt.scope.epoch,
                         )
                     },
-                ).onConflict(DEBRID_ENTRY.CONNECTION_ID, DEBRID_ENTRY.SOURCE_ID)
+                ).onConflict(INVENTORY_ENTRY.ACCOUNT_ID, INVENTORY_ENTRY.SOURCE_ID)
                 .doUpdate()
-                .set(DEBRID_ENTRY.LAST_SEEN_SCAN_ID, excluded(DEBRID_ENTRY.LAST_SEEN_SCAN_ID))
-                .set(DEBRID_ENTRY.LAST_SEEN_EPOCH, excluded(DEBRID_ENTRY.LAST_SEEN_EPOCH))
-                .where(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id))
-                .returning(DEBRID_ENTRY.ID)
+                .set(INVENTORY_ENTRY.LAST_SEEN_SCAN_ID, excluded(INVENTORY_ENTRY.LAST_SEEN_SCAN_ID))
+                .set(INVENTORY_ENTRY.LAST_SEEN_EPOCH, excluded(INVENTORY_ENTRY.LAST_SEEN_EPOCH))
+                .where(INVENTORY_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id))
+                .returning(INVENTORY_ENTRY.ID)
                 .fetch()
                 .size
         if (changed != entries.size) {
@@ -205,22 +205,22 @@ class InventoryRepository(private val dsl: DSLContext) {
         writable(attempt, connection)
         // Clean up any partial-attempt orphans written earlier in this same epoch by a failed attempt.
         dsl
-            .deleteFrom(DEBRID_ENTRY)
+            .deleteFrom(INVENTORY_ENTRY)
             .where(
-                DEBRID_ENTRY.CONNECTION_ID
+                INVENTORY_ENTRY.ACCOUNT_ID
                     .eq(attempt.scope.request.connectionId)
-                    .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.eq(attempt.scope.epoch))
-                    .and(DEBRID_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id)),
+                    .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.eq(attempt.scope.epoch))
+                    .and(INVENTORY_ENTRY.LAST_SEEN_SCAN_ID.isDistinctFrom(attempt.id)),
             ).execute()
         val removed =
             dsl
                 .selectCount()
-                .from(DEBRID_ENTRY)
+                .from(INVENTORY_ENTRY)
                 .where(
-                    DEBRID_ENTRY.CONNECTION_ID
+                    INVENTORY_ENTRY.ACCOUNT_ID
                         .eq(attempt.scope.request.connectionId)
-                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(connection.completedEpoch!!))
-                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.lt(attempt.scope.epoch)),
+                        .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(connection.completedEpoch!!))
+                        .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.lt(attempt.scope.epoch)),
                 ).fetchOne(0, Long::class.java) ?: 0L
         connection.completedEpoch = attempt.scope.epoch
         connection.scanCompleted = true
@@ -235,20 +235,20 @@ class InventoryRepository(private val dsl: DSLContext) {
         require(batchSize > 0)
         val staleIds =
             dsl
-                .select(DEBRID_ENTRY.ID)
-                .from(DEBRID_ENTRY)
-                .join(DEBRID_CONNECTION)
-                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
-                .where(DEBRID_ENTRY.LAST_SEEN_EPOCH.lt(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                .select(INVENTORY_ENTRY.ID)
+                .from(INVENTORY_ENTRY)
+                .join(INVENTORY_SYNC)
+                .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+                .where(INVENTORY_ENTRY.LAST_SEEN_EPOCH.lt(INVENTORY_SYNC.COMPLETED_EPOCH))
                 .limit(batchSize)
-                .fetch(DEBRID_ENTRY.ID)
+                .fetch(INVENTORY_ENTRY.ID)
                 .filterNotNull()
         if (staleIds.isEmpty()) {
             return 0
         }
         return dsl
-            .deleteFrom(DEBRID_ENTRY)
-            .where(DEBRID_ENTRY.ID.`in`(staleIds))
+            .deleteFrom(INVENTORY_ENTRY)
+            .where(INVENTORY_ENTRY.ID.`in`(staleIds))
             .execute()
     }
 
@@ -256,33 +256,33 @@ class InventoryRepository(private val dsl: DSLContext) {
     fun close(scope: ScanScope) {
         val parent =
             dsl
-                .selectFrom(SERVICE_CONNECTION)
+                .selectFrom(LINKED_ACCOUNT)
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .eq(scope.request.connectionId)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(scope.request.userId))
-                        .and(SERVICE_CONNECTION.AUTHORIZATION_GENERATION.eq(scope.request.authorizationGeneration)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(scope.request.userId))
+                        .and(LINKED_ACCOUNT.AUTHORIZATION_GENERATION.eq(scope.request.authorizationGeneration)),
                 ).forUpdate()
                 .fetchOne() ?: return
         dsl
-            .update(DEBRID_CONNECTION)
-            .set(DEBRID_CONNECTION.SCAN_OPEN, false)
+            .update(INVENTORY_SYNC)
+            .set(INVENTORY_SYNC.SCAN_OPEN, false)
             .where(
-                DEBRID_CONNECTION.ID
+                INVENTORY_SYNC.ACCOUNT_ID
                     .eq(parent.id)
-                    .and(DEBRID_CONNECTION.SCAN_EPOCH.eq(scope.epoch)),
+                    .and(INVENTORY_SYNC.SCAN_EPOCH.eq(scope.epoch)),
             ).execute()
     }
 
-    private fun owned(request: ScanRequest): DebridConnectionRecord {
+    private fun owned(request: ScanRequest): InventorySyncRecord {
         val parent =
             dsl
-                .selectFrom(SERVICE_CONNECTION)
+                .selectFrom(LINKED_ACCOUNT)
                 .where(
-                    SERVICE_CONNECTION.ID
+                    LINKED_ACCOUNT.ID
                         .eq(request.connectionId)
-                        .and(SERVICE_CONNECTION.USER_ID.eq(request.userId))
-                        .and(SERVICE_CONNECTION.PROVIDER.eq(ServiceProvider.real_debrid)),
+                        .and(LINKED_ACCOUNT.USER_ID.eq(request.userId))
+                        .and(LINKED_ACCOUNT.PROVIDER.eq(ServiceProvider.real_debrid)),
                 ).forUpdate()
                 .fetchOne() ?: throw ConnectionNotFound()
         if (parent.authorizationGeneration != request.authorizationGeneration) {
@@ -290,19 +290,19 @@ class InventoryRepository(private val dsl: DSLContext) {
         }
         // Same parent -> extension lock order as reauthorization; check the clock only after both locks.
         return dsl
-            .selectFrom(DEBRID_CONNECTION)
-            .where(DEBRID_CONNECTION.ID.eq(parent.id))
+            .selectFrom(INVENTORY_SYNC)
+            .where(INVENTORY_SYNC.ACCOUNT_ID.eq(parent.id))
             .forUpdate()
             .fetchOne() ?: throw ConnectionNotFound()
     }
 
-    private fun current(scope: ScanScope): DebridConnectionRecord = owned(scope.request).also {
+    private fun current(scope: ScanScope): InventorySyncRecord = owned(scope.request).also {
         if (it.scanEpoch != scope.epoch) {
             throw StaleInventoryScan()
         }
     }
 
-    private fun writable(attempt: ScanAttempt, connection: DebridConnectionRecord = current(attempt.scope)) {
+    private fun writable(attempt: ScanAttempt, connection: InventorySyncRecord = current(attempt.scope)) {
         if (!connection.scanOpen!! || connection.scanCompleted!! || connection.scanId != attempt.id ||
             connection.scanAttempt != attempt.number ||
             !connection.scanLeaseUntil!!

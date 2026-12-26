@@ -89,7 +89,7 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
         val fresh = assertNotNull(repository.begin(command, 2, Instant.now().plusSeconds(60)))
         assertFailsWith<IdentificationWriteRejected> { repository.accept(old, selection(), metadata()) }
         assertFailsWith<IdentificationWriteRejected> { repository.begin(command, 1, Instant.now().plusSeconds(60)) }
-        jdbc.update("UPDATE debrid_entry SET name = 'changed' WHERE id = ?", command.entryId)
+        jdbc.update("UPDATE inventory_entry SET name = 'changed' WHERE id = ?", command.entryId)
         assertFailsWith<IdentificationWriteRejected> { repository.accept(fresh, selection(), metadata()) }
         val replacement = assertNotNull(repository.begin(command, 3, Instant.now().plusSeconds(60)))
         jdbc.update("UPDATE identification_lease SET deadline = CURRENT_TIMESTAMP - INTERVAL '1 second'")
@@ -114,7 +114,7 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
         assertFailsWith<IdentificationWriteRejected> {
             repository.begin(command.copy(scope = foreignScope), 1, Instant.now().plusSeconds(60))
         }
-        jdbc.update("DELETE FROM debrid_entry WHERE id = ?", command.entryId)
+        jdbc.update("DELETE FROM inventory_entry WHERE id = ?", command.entryId)
         assertThat(repository.accept(snapshot, selection(), metadata())).isEqualTo(IdentificationOutcome.SKIPPED)
     }
 
@@ -175,9 +175,9 @@ internal class IdentificationRepositoryTests : ApplicationIntegrationTest() {
                            AND l.scan_epoch = dc.scan_epoch
                            AND o.authorization_generation = sc.authorization_generation
                        ) AS active_identification
-                FROM debrid_entry e
-                JOIN service_connection sc ON sc.id = e.connection_id
-                JOIN debrid_connection dc ON dc.id = e.connection_id
+                FROM inventory_entry e
+                JOIN linked_account sc ON sc.id = e.account_id
+                JOIN inventory_sync dc ON dc.account_id = e.account_id
                 LEFT JOIN identification_observation o ON o.entry_id = e.id
                 LEFT JOIN identification_lease l ON l.entry_id = e.id
                 WHERE e.id = ?

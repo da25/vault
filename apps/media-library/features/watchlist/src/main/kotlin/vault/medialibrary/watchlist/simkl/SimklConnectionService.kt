@@ -8,7 +8,7 @@ import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.connection.ProviderConnectionRevoker
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import vault.medialibrary.simkl.SimklCredentials
 import vault.medialibrary.simkl.SimklOAuthClient
 import vault.medialibrary.simkl.SimklOAuthRejectedException
@@ -96,13 +96,13 @@ class SimklConnectionService(
         connections.markReauthorizationRequired(userId, active.connectionId, active.authorizationGeneration)
     }
 
-    override fun revoke(userId: UUID, connection: ServiceConnectionRecord) {
+    override fun revoke(userId: UUID, connection: LinkedAccountRecord) {
         decode(userId, connection)?.let { stored ->
             oauth.revokeToken(stored.refreshToken)
         }
     }
 
-    private fun refreshWithLease(userId: UUID, connection: ServiceConnectionRecord): ActiveSimklConnection? {
+    private fun refreshWithLease(userId: UUID, connection: LinkedAccountRecord): ActiveSimklConnection? {
         val claim =
             connections.claimRefresh(connection) ?: run {
                 val current = connections.findOwned(userId, requireNotNull(connection.id)) ?: return null
@@ -155,7 +155,7 @@ class SimklConnectionService(
         }
     }
 
-    private fun decode(userId: UUID, row: ServiceConnectionRecord): SimklStoredToken? = try {
+    private fun decode(userId: UUID, row: LinkedAccountRecord): SimklStoredToken? = try {
         codec.decode(requireNotNull(row.credentials), SimklStoredToken::class.java, associatedData(userId))
     } catch (ex: Exception) {
         logger.atWarn {
@@ -165,7 +165,7 @@ class SimklConnectionService(
         null
     }
 
-    private fun toActive(row: ServiceConnectionRecord, stored: SimklStoredToken): ActiveSimklConnection =
+    private fun toActive(row: LinkedAccountRecord, stored: SimklStoredToken): ActiveSimklConnection =
         ActiveSimklConnection(
             connectionId = requireNotNull(row.id),
             authorizationGeneration = requireNotNull(row.authorizationGeneration),

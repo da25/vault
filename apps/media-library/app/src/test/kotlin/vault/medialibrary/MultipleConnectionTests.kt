@@ -27,8 +27,8 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         assertThat(me["id"].asString()).isEqualTo(first.id.toString())
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM app_user")).isEqualTo(1)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM login_identity")).isEqualTo(1)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isEqualTo(2)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_connection")).isEqualTo(2)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(2)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_sync")).isEqualTo(2)
         assertThat(torrents.torrents(first.id, connectionIdForUser(first.id, 84), page = 1, limit = 100).entries)
             .hasSize(3)
     }
@@ -46,7 +46,7 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         val current = browser.request(get("/api/me"))
         assertThat(current).hasStatusOk()
         assertThat(json.readTree(current.response.contentAsString)["id"].asString()).isEqualTo(user.id.toString())
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isZero()
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isZero()
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM login_identity")).isEqualTo(1)
     }
 
@@ -58,7 +58,7 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         val firstConn = connectionIdForUser(firstUser.id, 84)
         val firstEncrypted =
             jdbc.queryForObject<ByteArray>(
-                "SELECT credentials FROM service_connection WHERE id = ?",
+                "SELECT credentials FROM linked_account WHERE id = ?",
                 firstConn,
             )
 
@@ -70,11 +70,11 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         assertThat(secondConn).isNotEqualTo(firstConn)
         assertThat(
             jdbc.queryForObject<ByteArray>(
-                "SELECT credentials FROM service_connection WHERE id = ?",
+                "SELECT credentials FROM linked_account WHERE id = ?",
                 firstConn,
             ),
         ).isEqualTo(firstEncrypted)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isEqualTo(2)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(2)
         // Neither user can disconnect the other's connection.
         second.csrf()
         assertThat(second.request(delete("/api/connections/$firstConn"))).hasStatus(404)
@@ -126,7 +126,7 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         val id = connectionIdForUser(user.id, 84)
         jdbc.update(
             """
-            INSERT INTO debrid_entry (connection_id, source_id, name, hash, size_bytes, status, added_at)
+            INSERT INTO inventory_entry (account_id, source_id, name, hash, size_bytes, status, added_at)
             VALUES (?, 'entry', 'Exact source title', 'hash', 1, 'downloaded', CURRENT_TIMESTAMP)
             """,
             id,
@@ -135,9 +135,9 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         anonymous.csrf()
         assertThat(anonymous.request(delete("/api/connections/$id"))).hasStatus(401)
         assertThat(browser.request(delete("/api/connections/$id"))).hasStatus(204)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM service_connection")).isEqualTo(1)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_connection")).isEqualTo(1)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(0)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(1)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_sync")).isEqualTo(1)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(0)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM login_identity")).isEqualTo(1)
         assertThat(browser.request(get("/api/me"))).hasStatus(200)
         assertThat(browser.request(delete("/api/connections/${UUID.randomUUID()}"))).hasStatus(404)

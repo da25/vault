@@ -11,7 +11,7 @@ import vault.medialibrary.CredentialCodec
 import vault.medialibrary.connection.ConnectionBusy
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import vault.medialibrary.simkl.SimklOAuthClient
 import vault.medialibrary.simkl.SimklOAuthRejectedException
 import vault.medialibrary.simkl.SimklSettings
@@ -35,8 +35,8 @@ internal class SimklConnectionServiceTests {
     private val oauth = mockk<SimklOAuthClient>()
     private val service = SimklConnectionService(connections, codec, oauth, settings, clock)
 
-    private fun connectionRecord(bytes: ByteArray = byteArrayOf(1, 2, 3)): ServiceConnectionRecord =
-        ServiceConnectionRecord().apply {
+    private fun connectionRecord(bytes: ByteArray = byteArrayOf(1, 2, 3)): LinkedAccountRecord =
+        LinkedAccountRecord().apply {
             id = connectionId
             userId = this@SimklConnectionServiceTests.userId
             provider = ServiceProvider.simkl

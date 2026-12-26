@@ -88,10 +88,10 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         for ((connId, runId) in items) {
             finish(localUserId(), connId, runId)
         }
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(6)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(6)
         assertThat(
             jdbc.queryForObject<Int>(
-                "SELECT count(*) FROM debrid_connection WHERE scan_completed AND NOT scan_open AND last_synced_at IS NOT NULL AND completed_epoch > 0",
+                "SELECT count(*) FROM inventory_sync WHERE scan_completed AND NOT scan_open AND last_synced_at IS NOT NULL AND completed_epoch > 0",
             ),
         ).isEqualTo(2)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM app_user")).isEqualTo(1)
@@ -119,7 +119,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val observations = jdbc.queryForList("SELECT status, reason FROM identification_observation")
         assertThat(observations.map { it["status"] }).containsOnly("UNRESOLVED")
         assertThat(observations.map { it["reason"] as String? }).allSatisfy { assertThat(it).isNotBlank() }
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(3)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(3)
         for (privateValue in listOf(
             "generation",
             "authorizationGeneration",
@@ -191,7 +191,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         for (ids in listOf(listOf(UUID.randomUUID()), listOf(foreignId), listOf(ownedId, foreignId))) {
             assertThat(start(owner, ids)).hasStatus(404)
         }
-        jdbc.update("UPDATE service_connection SET reauthorization_required = true WHERE id = ?", ownedId)
+        jdbc.update("UPDATE linked_account SET reauthorization_required = true WHERE id = ?", ownedId)
         val stale = start(owner, listOf(ownedId))
         assertThat(stale).hasStatus(409)
         assertThat(json.readTree(stale.response.contentAsString)["type"].asString())
@@ -240,7 +240,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         assertThat(other.request(get("/api/syncs/$firstRun"))).hasStatus(404)
         val otherUser =
             jdbc.queryForObject<UUID>(
-                "SELECT user_id FROM service_connection WHERE external_account_id = '84'",
+                "SELECT user_id FROM linked_account WHERE external_account_id = '84'",
             )!!
         val otherConn = connectionId(84)
         val otherRun = syncId(start(other, listOf(otherConn)))
@@ -259,7 +259,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
 
         jdbc.update(
             """
-            INSERT INTO debrid_entry (id, connection_id, source_id, name, hash, size_bytes, status, added_at, last_seen_epoch)
+            INSERT INTO inventory_entry (id, account_id, source_id, name, hash, size_bytes, status, added_at, last_seen_epoch)
             VALUES (
                 uuidv7(),
                 ?,
@@ -269,7 +269,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
                 12345,
                 'downloaded',
                 CURRENT_TIMESTAMP,
-                (SELECT completed_epoch FROM debrid_connection WHERE id = ?)
+                (SELECT completed_epoch FROM inventory_sync WHERE account_id = ?)
             )
             """.trimIndent(),
             connId,
@@ -287,9 +287,9 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         assertThat(status["result"]["removed"].asLong()).isEqualTo(1L)
 
         // Stale row still exists until GC sweeps it, and GC removes only the stale row.
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(4)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(4)
         assertThat(inventory.purgeStaleEntries(500)).isEqualTo(1)
-        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(3)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(3)
     }
 
     @Test

@@ -6,7 +6,7 @@ import vault.medialibrary.DebridInventoryPage
 import vault.medialibrary.PlayableSource
 import vault.medialibrary.ResolvedStream
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import java.util.UUID
 
 /** Pull capability: lists paginated inventory entries from a connected debrid account. */
@@ -24,7 +24,7 @@ interface InventorySource {
 interface ProviderInventorySource {
     val provider: ServiceProvider
 
-    fun listPage(connection: ServiceConnectionRecord, page: Int, limit: Int): DebridInventoryPage
+    fun listPage(connection: LinkedAccountRecord, page: Int, limit: Int): DebridInventoryPage
 }
 
 /** Evidence capability: fetches sanitized source metadata for media identification (no links or credentials). */
@@ -36,7 +36,7 @@ fun interface SourceDetailsReader {
 interface ProviderSourceDetailsReader {
     val provider: ServiceProvider
 
-    fun readDetails(connection: ServiceConnectionRecord, sourceId: String): JsonNode
+    fun readDetails(connection: LinkedAccountRecord, sourceId: String): JsonNode
 }
 
 /** Playback capability: resolves playable files and direct stream links for a connected entry. */
@@ -50,9 +50,9 @@ interface PlaybackSource {
 interface ProviderPlaybackSource {
     val provider: ServiceProvider
 
-    fun playableSource(connection: ServiceConnectionRecord, sourceId: String): PlayableSource
+    fun playableSource(connection: LinkedAccountRecord, sourceId: String): PlayableSource
 
-    fun resolveStream(connection: ServiceConnectionRecord, link: String): ResolvedStream
+    fun resolveStream(connection: LinkedAccountRecord, link: String): ResolvedStream
 }
 
 /** Maintenance capability for purging expired pending provider authorization rows. */
@@ -77,5 +77,5 @@ interface ProviderAuthorizationHandler {
 interface ProviderConnectionRevoker {
     val provider: ServiceProvider
 
-    fun revoke(userId: UUID, connection: ServiceConnectionRecord)
+    fun revoke(userId: UUID, connection: LinkedAccountRecord)
 }

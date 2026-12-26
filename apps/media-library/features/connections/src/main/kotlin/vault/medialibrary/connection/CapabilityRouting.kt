@@ -8,7 +8,7 @@ import vault.medialibrary.DebridInventoryPage
 import vault.medialibrary.PlayableSource
 import vault.medialibrary.ResolvedStream
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import java.util.UUID
 
 private fun <T> indexByProvider(adapters: List<T>, providerOf: (T) -> ServiceProvider): Map<ServiceProvider, T> {
@@ -25,7 +25,7 @@ private fun resolveConnection(
     userId: UUID,
     connectionId: UUID,
     authorizationGeneration: UUID?,
-): ServiceConnectionRecord {
+): LinkedAccountRecord {
     val connection = connections.findOwned(userId, connectionId) ?: throw ConnectionNotFound()
     if (authorizationGeneration != null && connection.authorizationGeneration != authorizationGeneration) {
         throw ConnectionReauthorizationRequired()
@@ -33,7 +33,7 @@ private fun resolveConnection(
     return connection
 }
 
-private fun resolveConnection(connections: ConnectionRepository, ref: ConnectionRef): ServiceConnectionRecord =
+private fun resolveConnection(connections: ConnectionRepository, ref: ConnectionRef): LinkedAccountRecord =
     resolveConnection(connections, ref.userId, ref.connectionId, ref.authorizationGeneration)
 
 @Primary

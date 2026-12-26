@@ -60,7 +60,7 @@ internal class InventoryPropertyTests : ApplicationIntegrationTest() {
                 inventory.close(scope)
                 assertThat(
                     jdbc.queryForObject<String>(
-                        "SELECT name FROM debrid_entry WHERE source_id = ?",
+                        "SELECT name FROM inventory_entry WHERE source_id = ?",
                         source.sourceId,
                     ),
                 ).isEqualTo(name)

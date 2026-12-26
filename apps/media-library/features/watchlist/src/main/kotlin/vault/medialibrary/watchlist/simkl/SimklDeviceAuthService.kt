@@ -1,21 +1,19 @@
 package vault.medialibrary.watchlist.simkl
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import org.jooq.DSLContext
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import vault.medialibrary.CredentialCodec
 import vault.medialibrary.DomainException
+import vault.medialibrary.connection.AccountAuthorizationRepository
 import vault.medialibrary.connection.ConnectionAuthorization
 import vault.medialibrary.connection.ConnectionNotFound
 import vault.medialibrary.connection.ConnectionRepository
 import vault.medialibrary.connection.DeviceCodeFlow
-import vault.medialibrary.connection.ExpiredAuthorizationCleaner
 import vault.medialibrary.connection.ProviderAuthorizationHandler
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.SimklDeviceAuthorizationRecord
-import vault.medialibrary.jooq.tables.references.SIMKL_DEVICE_AUTHORIZATION
+import vault.medialibrary.jooq.tables.records.AccountAuthorizationRecord
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklDevicePollResult
 import vault.medialibrary.simkl.SimklOAuthClient
@@ -23,8 +21,6 @@ import vault.medialibrary.withLeaseCleanup
 import java.net.URI
 import java.time.Clock
 import java.time.Duration
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.util.UUID
 
 private const val SLOW_DOWN_INCREMENT_SECONDS = 5
@@ -47,16 +43,14 @@ class SimklDeviceSessionState(
 )
 
 /**
- * Postgres-backed Simkl implementation of [ProviderAuthorizationHandler] plugged into Vault's generic
- * `/api/connection-authorizations` endpoint.
- * - Tink-encrypts `device_code` at rest (`simkl-device:<userId>` AAD).
+ * Simkl implementation of [ProviderAuthorizationHandler] backed by the shared [AccountAuthorizationRepository].
+ * - Tink-encrypts `device_code` at rest (`simkl-device:<userId>` AAD) and wipes it atomically on completion.
  * - Uses atomic Postgres lease claims so concurrent or multi-instance Cloud Run polls never race.
- * - Persists completion receipts (`connection_id`) so retried `/complete` calls are idempotent.
- * - Implements [ExpiredAuthorizationCleaner] for automatic Temporal cleanup.
+ * - Persists completion receipts (`account_id`) so retried `/complete` calls are idempotent.
  */
 @Service
 class SimklDeviceAuthService(
-    private val dsl: DSLContext,
+    private val authorizations: AccountAuthorizationRepository,
     private val codec: CredentialCodec,
     private val oauth: SimklOAuthClient,
     private val client: SimklClient,
@@ -64,8 +58,7 @@ class SimklDeviceAuthService(
     private val connections: ConnectionRepository,
     private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
-) : ProviderAuthorizationHandler,
-    ExpiredAuthorizationCleaner {
+) : ProviderAuthorizationHandler {
     override val provider: ServiceProvider = ServiceProvider.simkl
 
     override fun start(userId: UUID, connectionId: UUID?): ConnectionAuthorization {
@@ -79,10 +72,6 @@ class SimklDeviceAuthService(
             }
         }
         val device = oauth.requestDeviceCode()
-        val now = clock.instant()
-        val expiresAt = now.plusSeconds(device.expiresInSeconds)
-        val nextPollAt = now.plusSeconds(device.intervalSeconds.toLong())
-        val attemptId = UUID.randomUUID()
         val encryptedState =
             codec.encode(
                 SimklDeviceSessionState(
@@ -92,19 +81,18 @@ class SimklDeviceAuthService(
                 ),
                 associatedData(userId),
             )
-        dsl
-            .insertInto(SIMKL_DEVICE_AUTHORIZATION)
-            .set(SIMKL_DEVICE_AUTHORIZATION.ID, attemptId)
-            .set(SIMKL_DEVICE_AUTHORIZATION.USER_ID, userId)
-            .set(SIMKL_DEVICE_AUTHORIZATION.STATE, encryptedState)
-            .set(SIMKL_DEVICE_AUTHORIZATION.INTERVAL_SECONDS, device.intervalSeconds)
-            .set(SIMKL_DEVICE_AUTHORIZATION.EXPIRES_AT, expiresAt.atOffset(ZoneOffset.UTC))
-            .set(SIMKL_DEVICE_AUTHORIZATION.NEXT_POLL_AT, nextPollAt.atOffset(ZoneOffset.UTC))
-            .execute()
+        val created =
+            authorizations.create(
+                provider = ServiceProvider.simkl,
+                userId = userId,
+                encryptedState = encryptedState,
+                expiresInSeconds = device.expiresInSeconds,
+                pollIntervalSeconds = device.intervalSeconds,
+            )
         return ConnectionAuthorization.Pending(
-            id = attemptId,
+            id = requireNotNull(created.id),
             provider = ServiceProvider.simkl,
-            expiresAt = expiresAt,
+            expiresAt = requireNotNull(created.expiresAt).toInstant(),
             flow =
             DeviceCodeFlow(
                 userCode = device.userCode,
@@ -115,49 +103,50 @@ class SimklDeviceAuthService(
     }
 
     override fun find(userId: UUID, attemptId: UUID): ConnectionAuthorization? {
-        val row = findValidRow(userId, attemptId) ?: return null
+        val row = authorizations.find(ServiceProvider.simkl, userId, attemptId) ?: return null
         return toView(userId, row)
     }
 
     override fun complete(userId: UUID, attemptId: UUID): ConnectionAuthorization? {
-        val row = findValidRow(userId, attemptId) ?: return null
-        val completedConnectionId = row.connectionId
-        if (completedConnectionId != null) {
+        val row = authorizations.find(ServiceProvider.simkl, userId, attemptId) ?: return null
+        val completedAccountId = row.accountId
+        if (completedAccountId != null) {
             return ConnectionAuthorization.Completed(
                 id = attemptId,
                 provider = ServiceProvider.simkl,
                 expiresAt = requireNotNull(row.expiresAt).toInstant(),
-                connectionId = completedConnectionId,
+                connectionId = completedAccountId,
             )
         }
         val now = clock.instant()
         if (now.isBefore(requireNotNull(row.nextPollAt).toInstant())) {
             return toView(userId, row)
         }
-        val claimed = claim(userId, attemptId, now) ?: return toView(userId, row)
+        val claimed = authorizations.claim(ServiceProvider.simkl, userId, attemptId, POLL_LEASE_DURATION)
+            ?: return toView(userId, row)
         val leaseId = requireNotNull(claimed.leaseId)
         val state = decodeState(userId, claimed)
-        return withLeaseCleanup(release = { releaseLease(attemptId, leaseId) }) {
+        return withLeaseCleanup(release = { authorizations.release(attemptId, leaseId) }) {
             when (val result = oauth.pollDeviceToken(state.deviceCode)) {
                 SimklDevicePollResult.Pending -> {
-                    val interval = requireNotNull(claimed.intervalSeconds)
-                    updateNextPoll(attemptId, leaseId, interval)
+                    val interval = requireNotNull(claimed.pollIntervalSeconds)
+                    authorizations.updateNextPoll(attemptId, leaseId, interval)
                     pendingView(claimed, state, interval)
                 }
 
                 SimklDevicePollResult.SlowDown -> {
-                    val slower = requireNotNull(claimed.intervalSeconds) + SLOW_DOWN_INCREMENT_SECONDS
-                    updateNextPoll(attemptId, leaseId, slower)
+                    val slower = requireNotNull(claimed.pollIntervalSeconds) + SLOW_DOWN_INCREMENT_SECONDS
+                    authorizations.updateNextPoll(attemptId, leaseId, slower)
                     pendingView(claimed, state, slower)
                 }
 
                 SimklDevicePollResult.Expired -> {
-                    deleteRow(userId, attemptId)
+                    authorizations.cancel(ServiceProvider.simkl, userId, attemptId)
                     throw SimklDeviceSessionExpiredException()
                 }
 
                 SimklDevicePollResult.Denied -> {
-                    deleteRow(userId, attemptId)
+                    authorizations.cancel(ServiceProvider.simkl, userId, attemptId)
                     throw SimklAuthorizationDeniedException()
                 }
 
@@ -167,16 +156,7 @@ class SimklDeviceAuthService(
                         requireNotNull(
                             transactions.execute {
                                 val savedId = simklConnections.saveConnection(userId, profile, result.tokens)
-                                dsl
-                                    .update(SIMKL_DEVICE_AUTHORIZATION)
-                                    .set(SIMKL_DEVICE_AUTHORIZATION.CONNECTION_ID, savedId)
-                                    .setNull(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID)
-                                    .setNull(SIMKL_DEVICE_AUTHORIZATION.LEASE_UNTIL)
-                                    .where(
-                                        SIMKL_DEVICE_AUTHORIZATION.ID
-                                            .eq(attemptId)
-                                            .and(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID.eq(leaseId)),
-                                    ).execute()
+                                authorizations.complete(attemptId, leaseId, savedId)
                                 savedId
                             },
                         )
@@ -191,103 +171,24 @@ class SimklDeviceAuthService(
         }
     }
 
-    override fun cancel(userId: UUID, attemptId: UUID): Boolean = deleteRow(userId, attemptId) > 0
+    override fun cancel(userId: UUID, attemptId: UUID): Boolean =
+        authorizations.cancel(ServiceProvider.simkl, userId, attemptId)
 
-    override fun deleteExpired(): Int {
-        val now = clock.instant().atOffset(ZoneOffset.UTC)
-        return dsl
-            .deleteFrom(SIMKL_DEVICE_AUTHORIZATION)
-            .where(SIMKL_DEVICE_AUTHORIZATION.EXPIRES_AT.le(now))
-            .execute()
-    }
-
-    private fun findValidRow(userId: UUID, attemptId: UUID): SimklDeviceAuthorizationRecord? {
-        val now = clock.instant().atOffset(ZoneOffset.UTC)
-        return dsl
-            .selectFrom(SIMKL_DEVICE_AUTHORIZATION)
-            .where(
-                SIMKL_DEVICE_AUTHORIZATION.ID
-                    .eq(attemptId)
-                    .and(SIMKL_DEVICE_AUTHORIZATION.USER_ID.eq(userId))
-                    .and(SIMKL_DEVICE_AUTHORIZATION.EXPIRES_AT.gt(now)),
-            ).fetchOne()
-    }
-
-    private fun claim(userId: UUID, attemptId: UUID, now: java.time.Instant): SimklDeviceAuthorizationRecord? {
-        val leaseId = UUID.randomUUID()
-        val nowUtc = now.atOffset(ZoneOffset.UTC)
-        val leaseUntil = now.plus(POLL_LEASE_DURATION).atOffset(ZoneOffset.UTC)
-        return dsl
-            .update(SIMKL_DEVICE_AUTHORIZATION)
-            .set(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID, leaseId)
-            .set(SIMKL_DEVICE_AUTHORIZATION.LEASE_UNTIL, leaseUntil)
-            .where(
-                SIMKL_DEVICE_AUTHORIZATION.ID
-                    .eq(attemptId)
-                    .and(SIMKL_DEVICE_AUTHORIZATION.USER_ID.eq(userId))
-                    .and(SIMKL_DEVICE_AUTHORIZATION.CONNECTION_ID.isNull)
-                    .and(SIMKL_DEVICE_AUTHORIZATION.EXPIRES_AT.gt(nowUtc))
-                    .and(SIMKL_DEVICE_AUTHORIZATION.NEXT_POLL_AT.le(nowUtc))
-                    .and(
-                        SIMKL_DEVICE_AUTHORIZATION.LEASE_UNTIL
-                            .isNull
-                            .or(SIMKL_DEVICE_AUTHORIZATION.LEASE_UNTIL.le(nowUtc)),
-                    ),
-            ).returning()
-            .fetchOne()
-    }
-
-    private fun updateNextPoll(attemptId: UUID, leaseId: UUID, intervalSeconds: Int) {
-        val nextPoll = clock.instant().plusSeconds(intervalSeconds.toLong()).atOffset(ZoneOffset.UTC)
-        dsl
-            .update(SIMKL_DEVICE_AUTHORIZATION)
-            .set(SIMKL_DEVICE_AUTHORIZATION.INTERVAL_SECONDS, intervalSeconds)
-            .set(SIMKL_DEVICE_AUTHORIZATION.NEXT_POLL_AT, nextPoll)
-            .setNull(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID)
-            .setNull(SIMKL_DEVICE_AUTHORIZATION.LEASE_UNTIL)
-            .where(
-                SIMKL_DEVICE_AUTHORIZATION.ID
-                    .eq(attemptId)
-                    .and(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID.eq(leaseId)),
-            ).execute()
-    }
-
-    private fun releaseLease(attemptId: UUID, leaseId: UUID) {
-        dsl
-            .update(SIMKL_DEVICE_AUTHORIZATION)
-            .setNull(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID)
-            .setNull(SIMKL_DEVICE_AUTHORIZATION.LEASE_UNTIL)
-            .where(
-                SIMKL_DEVICE_AUTHORIZATION.ID
-                    .eq(attemptId)
-                    .and(SIMKL_DEVICE_AUTHORIZATION.LEASE_ID.eq(leaseId)),
-            ).execute()
-    }
-
-    private fun deleteRow(userId: UUID, attemptId: UUID): Int = dsl
-        .deleteFrom(SIMKL_DEVICE_AUTHORIZATION)
-        .where(
-            SIMKL_DEVICE_AUTHORIZATION.ID
-                .eq(attemptId)
-                .and(SIMKL_DEVICE_AUTHORIZATION.USER_ID.eq(userId))
-                .and(SIMKL_DEVICE_AUTHORIZATION.CONNECTION_ID.isNull),
-        ).execute()
-
-    private fun toView(userId: UUID, row: SimklDeviceAuthorizationRecord): ConnectionAuthorization {
-        val connectionId = row.connectionId
-        if (connectionId != null) {
+    private fun toView(userId: UUID, row: AccountAuthorizationRecord): ConnectionAuthorization {
+        val accountId = row.accountId
+        if (accountId != null) {
             return ConnectionAuthorization.Completed(
                 id = requireNotNull(row.id),
                 provider = ServiceProvider.simkl,
                 expiresAt = requireNotNull(row.expiresAt).toInstant(),
-                connectionId = connectionId,
+                connectionId = accountId,
             )
         }
-        return pendingView(row, decodeState(userId, row), requireNotNull(row.intervalSeconds))
+        return pendingView(row, decodeState(userId, row), requireNotNull(row.pollIntervalSeconds))
     }
 
     private fun pendingView(
-        row: SimklDeviceAuthorizationRecord,
+        row: AccountAuthorizationRecord,
         state: SimklDeviceSessionState,
         intervalSeconds: Int,
     ): ConnectionAuthorization.Pending = ConnectionAuthorization.Pending(
@@ -302,7 +203,7 @@ class SimklDeviceAuthService(
         ),
     )
 
-    private fun decodeState(userId: UUID, row: SimklDeviceAuthorizationRecord): SimklDeviceSessionState =
+    private fun decodeState(userId: UUID, row: AccountAuthorizationRecord): SimklDeviceSessionState =
         codec.decode(requireNotNull(row.state), SimklDeviceSessionState::class.java, associatedData(userId))
 
     private fun associatedData(userId: UUID): ByteArray = "simkl-device:$userId".toByteArray(Charsets.UTF_8)

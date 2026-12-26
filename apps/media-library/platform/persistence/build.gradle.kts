@@ -46,11 +46,10 @@ jooq {
                 name = "org.jooq.meta.postgres.PostgresDatabase"
                 inputSchema = "public"
                 includes =
-                    "media|app_user|login_identity|service_connection|debrid_connection|" +
-                    "real_debrid_device_authorization|debrid_entry|" +
+                    "media|app_user|login_identity|linked_account|inventory_sync|" +
+                    "account_authorization|inventory_entry|" +
                     "entry_identification|identification_observation|identification_lease|" +
-                    "service_provider|simkl_account_sync|simkl_watchlist_item|simkl_movie_cache|" +
-                    "simkl_device_authorization"
+                    "service_provider|simkl_account_sync|simkl_watchlist_item|simkl_movie_cache"
             }
             generate {
                 isPojos = true

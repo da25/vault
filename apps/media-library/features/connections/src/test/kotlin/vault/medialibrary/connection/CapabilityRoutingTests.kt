@@ -6,7 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import vault.medialibrary.DebridInventoryPage
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.ServiceConnectionRecord
+import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import java.util.UUID
 import kotlin.test.assertFailsWith
 
@@ -18,19 +18,19 @@ internal class CapabilityRoutingTests {
         val generation = UUID.randomUUID()
         val connections = mockk<ConnectionRepository>()
         val record =
-            ServiceConnectionRecord().apply {
+            LinkedAccountRecord().apply {
                 provider = ServiceProvider.real_debrid
                 authorizationGeneration = generation
             }
         every { connections.findOwned(userId, connectionId) } returns record
 
         val expected = DebridInventoryPage(entries = emptyList(), totalCount = 0)
-        var received: ServiceConnectionRecord? = null
+        var received: LinkedAccountRecord? = null
         val adapter =
             object : ProviderInventorySource {
                 override val provider: ServiceProvider = ServiceProvider.real_debrid
 
-                override fun listPage(connection: ServiceConnectionRecord, page: Int, limit: Int): DebridInventoryPage {
+                override fun listPage(connection: LinkedAccountRecord, page: Int, limit: Int): DebridInventoryPage {
                     received = connection
                     return expected
                 }
@@ -48,7 +48,7 @@ internal class CapabilityRoutingTests {
         val connectionId = UUID.randomUUID()
         val connections = mockk<ConnectionRepository>()
         val record =
-            ServiceConnectionRecord().apply {
+            LinkedAccountRecord().apply {
                 provider = ServiceProvider.real_debrid
                 authorizationGeneration = UUID.randomUUID()
             }
@@ -87,7 +87,7 @@ internal class CapabilityRoutingTests {
     private fun stubAdapter(provider: ServiceProvider) = object : ProviderInventorySource {
         override val provider: ServiceProvider = provider
 
-        override fun listPage(connection: ServiceConnectionRecord, page: Int, limit: Int): DebridInventoryPage =
+        override fun listPage(connection: LinkedAccountRecord, page: Int, limit: Int): DebridInventoryPage =
             DebridInventoryPage(emptyList(), 0)
     }
 }

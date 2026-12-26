@@ -93,7 +93,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             val id = "inventory-test-${UUID.randomUUID()}"
             stub(environment, id).scan(scope())
             assertThat(provider.torrentCalls.get()).isEqualTo(3)
-            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(3)
+            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(3)
             assertThat(open()).isFalse()
             val history = environment.workflowClient.fetchHistory(id)
             WorkflowReplayer.replayWorkflowExecution(history, ConnectionScanWorkflowImpl::class.java)
@@ -115,7 +115,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             worker.registerActivitiesImplementations(activities)
             environment.start()
             stub(environment).scan(scope())
-            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(2)
+            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(2)
             assertThat(open()).isFalse()
         }
     }
@@ -131,7 +131,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             environment.start()
             assertFailsWith<WorkflowFailedException> { stub(environment).scan(scope()) }
             assertThat(provider.torrentCalls.get()).isEqualTo(1)
-            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(0)
+            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(0)
             assertThat(open()).isFalse()
         }
     }
@@ -179,11 +179,11 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
                     .toJson(false)
                     .contains("PRIVATE_TORRENT_BODY"),
             ).isFalse()
-            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM debrid_entry")).isEqualTo(3)
+            assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(3)
             assertThat(
                 jdbc
                     .queryForObject<OffsetDateTime>(
-                        "SELECT scan_lease_until FROM debrid_connection",
+                        "SELECT scan_lease_until FROM inventory_sync",
                     )!!
                     .toInstant(),
             ).isEqualTo(overallDeadline.get())
@@ -288,7 +288,7 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
         ),
     )
 
-    private fun open(): Boolean = jdbc.queryForObject<Boolean>("SELECT scan_open FROM debrid_connection")!!
+    private fun open(): Boolean = jdbc.queryForObject<Boolean>("SELECT scan_open FROM inventory_sync")!!
 
     private fun stub(
         environment: TestWorkflowEnvironment,
