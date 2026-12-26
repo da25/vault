@@ -71,7 +71,6 @@ variable "secret_names" {
   default = [
     "connection-encryption-key",
     "tmdb-api-key",
-    "fanart-api-key",
     "google-client-secret",
     "temporal-api-key",
     "openai-api-key",
