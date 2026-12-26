@@ -96,7 +96,7 @@ ON CONFLICT DO NOTHING;
 -- Enrich matched existing media rows with Simkl fields (never clobbering TMDB title/backdrop/trailer).
 UPDATE media m
 SET
-    runtime_minutes = COALESCE(m.runtime_minutes, c.runtime_minutes),
+    runtime_minutes = COALESCE(m.runtime_minutes, CASE WHEN c.runtime_minutes > 0 THEN c.runtime_minutes END),
     director = COALESCE(m.director, c.director),
     genres = CASE WHEN cardinality(m.genres) = 0 THEN c.genres ELSE m.genres END,
     backdrop_url = COALESCE(
@@ -160,7 +160,7 @@ BEGIN
             'movie',
             rec.title,
             rec.year,
-            rec.runtime_minutes,
+            CASE WHEN rec.runtime_minutes > 0 THEN rec.runtime_minutes END,
             rec.director,
             rec.genres,
             CASE WHEN rec.fanart_path IS NOT NULL AND btrim(rec.fanart_path) <> ''
@@ -192,7 +192,7 @@ BEGIN
 END $$;
 
 INSERT INTO media_metadata_sync (media_id, source, schema_version, synced_at)
-SELECT e.media_id, 'simkl', 1, c.cached_at
+SELECT e.media_id, 'simkl', 0, c.cached_at
 FROM media_external_id e
 JOIN simkl_movie_cache c ON e.source = 'simkl' AND e.external_id = c.simkl_id::TEXT
 ON CONFLICT DO NOTHING;

@@ -183,7 +183,7 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
             DSL.coalesce(
                 MEDIA.RELEASED_DATE,
                 DSL.field(
-                    "CASE WHEN {0} IS NOT NULL THEN make_date({0}, 1, 1) END",
+                    "CASE WHEN {0} > 0 THEN make_date({0}, 1, 1) END",
                     LocalDate::class.java,
                     MEDIA.YEAR,
                 ),

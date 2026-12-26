@@ -2,6 +2,7 @@ package vault.medialibrary.persistence
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.coalesce
+import org.jooq.impl.DSL.condition
 import org.jooq.impl.DSL.currentOffsetDateTime
 import org.jooq.impl.DSL.inline
 import org.jooq.impl.DSL.value
@@ -183,7 +184,7 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
                 .set(MEDIA.TITLE, title)
                 .set(MEDIA.YEAR, upsert.year)
                 .set(MEDIA.RELEASED_DATE, upsert.releasedDate)
-                .set(MEDIA.RUNTIME_MINUTES, upsert.runtimeMinutes)
+                .set(MEDIA.RUNTIME_MINUTES, upsert.runtimeMinutes?.takeIf { it > 0 })
                 .set(MEDIA.DIRECTOR, upsert.director)
                 .set(MEDIA.GENRES, genresArray)
                 .set(MEDIA.OVERVIEW, upsert.overview)
@@ -201,6 +202,7 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
 
     private fun updateExistingMovie(mediaId: UUID, upsert: CanonicalMovieUpsert) {
         val title = upsert.title?.trim()?.takeIf { it.isNotEmpty() }
+        val runtimeMinutes = upsert.runtimeMinutes?.takeIf { it > 0 }
         val genresArray: Array<String?>? = upsert.genres?.takeIf { it.isNotEmpty() }?.toTypedArray()
 
         if (upsert.authoritativeCoreFields) {
@@ -209,7 +211,7 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
                 .set(MEDIA.TITLE, title?.let { value(it) } ?: MEDIA.TITLE)
                 .set(MEDIA.YEAR, upsert.year?.let { value(it) } ?: MEDIA.YEAR)
                 .set(MEDIA.RELEASED_DATE, upsert.releasedDate?.let { value(it) } ?: MEDIA.RELEASED_DATE)
-                .set(MEDIA.RUNTIME_MINUTES, upsert.runtimeMinutes?.let { value(it) } ?: MEDIA.RUNTIME_MINUTES)
+                .set(MEDIA.RUNTIME_MINUTES, runtimeMinutes?.let { value(it) } ?: MEDIA.RUNTIME_MINUTES)
                 .set(MEDIA.DIRECTOR, upsert.director?.let { value(it) } ?: MEDIA.DIRECTOR)
                 .set(MEDIA.GENRES, genresArray?.let { value(it) } ?: MEDIA.GENRES)
                 .set(MEDIA.OVERVIEW, upsert.overview?.let { value(it) } ?: MEDIA.OVERVIEW)
@@ -232,7 +234,7 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
                 .set(MEDIA.TITLE, title?.let { coalesce(MEDIA.TITLE, value(it)) } ?: MEDIA.TITLE)
                 .set(MEDIA.YEAR, upsert.year?.let { coalesce(MEDIA.YEAR, value(it)) } ?: MEDIA.YEAR)
                 .set(MEDIA.RELEASED_DATE, upsert.releasedDate?.let { value(it) } ?: MEDIA.RELEASED_DATE)
-                .set(MEDIA.RUNTIME_MINUTES, upsert.runtimeMinutes?.let { value(it) } ?: MEDIA.RUNTIME_MINUTES)
+                .set(MEDIA.RUNTIME_MINUTES, runtimeMinutes?.let { value(it) } ?: MEDIA.RUNTIME_MINUTES)
                 .set(MEDIA.DIRECTOR, upsert.director?.let { value(it) } ?: MEDIA.DIRECTOR)
                 .set(MEDIA.GENRES, genresArray?.let { value(it) } ?: MEDIA.GENRES)
                 .set(MEDIA.OVERVIEW, upsert.overview?.let { value(it) } ?: MEDIA.OVERVIEW)
@@ -274,6 +276,15 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
             .set(MEDIA.YOUTUBE_TRAILER_KEY, coalesce(MEDIA.YOUTUBE_TRAILER_KEY, inline(dup.youtubeTrailerKey)))
             .where(MEDIA.ID.eq(primaryId))
             .execute()
+
+        val dupGenres = dup.genres?.takeIf { it.isNotEmpty() }
+        if (dupGenres != null) {
+            dsl
+                .update(MEDIA)
+                .set(MEDIA.GENRES, dupGenres)
+                .where(MEDIA.ID.eq(primaryId).and(condition("cardinality({0}) = 0", MEDIA.GENRES)))
+                .execute()
+        }
 
         // Re-point entry_identification rows.
         dsl
