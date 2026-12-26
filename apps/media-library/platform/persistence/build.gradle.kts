@@ -14,6 +14,7 @@ val codegenPassword = providers.environmentVariable("CODEGEN_JDBC_PASSWORD").get
 val flywayMigration = configurations.create("flywayMigration")
 
 dependencies {
+    api(project(":platform:common"))
     api(libs.spring.boot.starter.jooq)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.flyway.database.postgresql)
@@ -46,10 +47,11 @@ jooq {
                 name = "org.jooq.meta.postgres.PostgresDatabase"
                 inputSchema = "public"
                 includes =
-                    "media|app_user|login_identity|linked_account|inventory_sync|" +
+                    "media|media_external_id|media_metadata_sync|" +
+                    "app_user|login_identity|linked_account|inventory_sync|" +
                     "account_authorization|inventory_entry|" +
                     "entry_identification|identification_observation|identification_lease|" +
-                    "service_provider|simkl_account_sync|simkl_watchlist_item|simkl_movie_cache"
+                    "service_provider|watch_status_sync|watch_status"
             }
             generate {
                 isPojos = true

@@ -26,10 +26,15 @@ INSERT INTO inventory_sync (account_id)
 VALUES ('0194b8a0-0000-7000-8000-000000000010');
 
 -- Three canonical movies: Charlie (oldest), Alpha (middle), Bravo (most recent).
-INSERT INTO media (id, type, tmdb_id, title, year) VALUES
-    ('0194b8a0-0000-7000-8000-000000000101', 'movie', 1, 'Charlie', 2025),
-    ('0194b8a0-0000-7000-8000-000000000102', 'movie', 2, 'Alpha',   2025),
-    ('0194b8a0-0000-7000-8000-000000000103', 'movie', 3, 'Bravo',   2025);
+INSERT INTO media (id, type, title, year) VALUES
+    ('0194b8a0-0000-7000-8000-000000000101', 'movie', 'Charlie', 2025),
+    ('0194b8a0-0000-7000-8000-000000000102', 'movie', 'Alpha',   2025),
+    ('0194b8a0-0000-7000-8000-000000000103', 'movie', 'Bravo',   2025);
+
+INSERT INTO media_external_id (media_id, source, external_id) VALUES
+    ('0194b8a0-0000-7000-8000-000000000101', 'tmdb', '1'),
+    ('0194b8a0-0000-7000-8000-000000000102', 'tmdb', '2'),
+    ('0194b8a0-0000-7000-8000-000000000103', 'tmdb', '3');
 
 -- Linked entries (Charlie has 3 entries of distinct sizes for entry-list pagination).
 INSERT INTO inventory_entry (id, account_id, source_id, name, hash, size_bytes, status, added_at) VALUES

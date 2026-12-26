@@ -91,12 +91,15 @@ internal class PlaybackTests : ApplicationIntegrationTest() {
         val mediaId =
             jdbc.queryForObject<UUID>(
                 """
-                INSERT INTO media (type, tmdb_id, title, year)
-                VALUES ('movie', 12345, 'Test Movie', 2025)
-                ON CONFLICT (type, tmdb_id) DO UPDATE SET title = EXCLUDED.title
+                INSERT INTO media (type, title, year)
+                VALUES ('movie', 'Test Movie', 2025)
                 RETURNING id
                 """,
             )!!
+        jdbc.update(
+            "INSERT INTO media_external_id (media_id, source, external_id) VALUES (?, 'tmdb', '12345') ON CONFLICT DO NOTHING",
+            mediaId,
+        )
         val entryId =
             jdbc.queryForObject<UUID>(
                 """

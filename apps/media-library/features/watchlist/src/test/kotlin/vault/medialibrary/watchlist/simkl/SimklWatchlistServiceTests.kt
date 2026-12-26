@@ -8,8 +8,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
+import vault.medialibrary.CanonicalMediaStore
 import vault.medialibrary.UserLibraryLookup
-import vault.medialibrary.UserLibraryMatches
 import vault.medialibrary.simkl.SimklActivities
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklCredentials
@@ -28,14 +28,16 @@ internal class SimklWatchlistServiceTests {
     private val now = Instant.parse("2026-12-25T10:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
     private val userId = UUID.randomUUID()
+    private val accountId = UUID.randomUUID()
     private val settings = SimklSettings(clientId = "cid")
 
     private val client = mockk<SimklClient>()
     private val connections = mockk<SimklConnectionService>()
     private val repository = mockk<SimklWatchlistRepository>()
+    private val canonicalMedia = mockk<CanonicalMediaStore>()
     private val libraryLookup =
         mockk<UserLibraryLookup>().apply {
-            every { findMovies(any(), any(), any()) } returns UserLibraryMatches()
+            every { findOwnedMediaIds(any(), any()) } returns emptySet()
         }
     private val transactions =
         mockk<TransactionTemplate>().apply {
@@ -44,26 +46,68 @@ internal class SimklWatchlistServiceTests {
             }
         }
     private val service =
-        SimklWatchlistService(settings, client, connections, repository, libraryLookup, transactions, clock)
+        SimklWatchlistService(
+            settings,
+            client,
+            connections,
+            repository,
+            canonicalMedia,
+            libraryLookup,
+            transactions,
+            clock,
+        )
 
     private val active =
         ActiveSimklConnection(
-            connectionId = UUID.randomUUID(),
+            connectionId = accountId,
             authorizationGeneration = UUID.randomUUID(),
             credentials = SimklCredentials("access-1", "9343479"),
             displayName = "Dost",
         )
 
+    private fun canonicalRow(
+        mediaId: UUID = UUID.randomUUID(),
+        simklId: Long = 1L,
+        slug: String? = "movie",
+        imdbId: String? = null,
+        tmdbId: Long? = null,
+        title: String = "Movie",
+        year: Int? = 2025,
+        backdropUrl: String? = null,
+        posterUrl: String? = null,
+        logoUrl: String? = null,
+        youtubeTrailerKey: String? = null,
+        runtimeMinutes: Int? = null,
+        genres: List<String> = emptyList(),
+        simklHydrated: Boolean = true,
+    ) = WatchlistCanonicalRow(
+        mediaId = mediaId,
+        simklId = simklId,
+        simklSlug = slug,
+        imdbId = imdbId,
+        tmdbId = tmdbId,
+        title = title,
+        year = year,
+        releasedDate = null,
+        backdropUrl = backdropUrl,
+        posterUrl = posterUrl,
+        logoUrl = logoUrl,
+        youtubeTrailerKey = youtubeTrailerKey,
+        runtimeMinutes = runtimeMinutes,
+        genres = genres,
+        simklHydrated = simklHydrated,
+    )
+
     @Test
     fun `fresh sync state skips Simkl API even when activities all is null`() {
         every { connections.getValidConnection(userId) } returns active
-        every { repository.getSyncState("9343479") } returns
-            SimklAccountSyncState(
-                lastActivitiesAll = null,
-                lastMoviesPlanToWatch = null,
+        every { repository.getSyncState(accountId) } returns
+            WatchStatusSyncState(
+                remoteCursor = null,
+                moviesCursor = null,
                 lastCheckedAt = now.minusSeconds(10).atOffset(ZoneOffset.UTC),
             )
-        every { repository.queryPage("9343479", WatchlistSort.RELEASED, "", 0, 18) } returns
+        every { repository.queryPlanToWatchPage(accountId, WatchlistSort.RELEASED, "", 0, 18) } returns
             WatchlistQueryPage(rows = emptyList(), hasMore = false)
 
         val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
@@ -75,6 +119,7 @@ internal class SimklWatchlistServiceTests {
 
     @Test
     fun `initial sync pulls full list and safely handles malformed Simkl image paths`() {
+        val mediaId = UUID.randomUUID()
         val item =
             SimklWatchlistItem(
                 simklId = 42L,
@@ -85,24 +130,32 @@ internal class SimklWatchlistServiceTests {
                 posterPath = "bad poster path",
                 addedAt = null,
             )
-        val detail =
-            SimklMovieDetail(
-                simklId = 42L,
-                slug = "bad slug with spaces",
-                fanartPath = "bad fanart path",
-                logoPath = "bad logo path",
-                rating = 8.1,
-            )
         every { connections.getValidConnection(userId) } returns active
-        every { repository.getSyncState("9343479") } returns null
+        every { repository.getSyncState(accountId) } returns null
         every { client.fetchActivities(active.credentials) } returns
             SimklActivities("2026-12-25T09:00:00Z", "2026-12-25T09:00:00Z")
         every { client.fetchPlanToWatchMovies(active.credentials) } returns listOf(item)
-        justRun { repository.upsertWatchlistItems("9343479", listOf(item)) }
-        every { repository.retainOnlySimklIds("9343479", setOf(42L)) } returns 0
-        justRun { repository.saveSyncState("9343479", any(), any(), any(), any()) }
-        every { repository.queryPage("9343479", WatchlistSort.RELEASED, "", 0, 18) } returns
-            WatchlistQueryPage(rows = listOf(WatchlistJoinedRow(item, detail)), hasMore = false)
+        every { canonicalMedia.upsertMovie(any()) } returns mediaId
+        justRun { repository.upsertWatchStatuses(accountId, any()) }
+        every { repository.retainOnlySimklIds(accountId, setOf(42L), STATUS_PLAN_TO_WATCH) } returns 0
+        justRun { repository.saveSyncState(accountId, any(), any(), any(), any()) }
+        every { repository.queryPlanToWatchPage(accountId, WatchlistSort.RELEASED, "", 0, 18) } returns
+            WatchlistQueryPage(
+                rows =
+                listOf(
+                    canonicalRow(
+                        mediaId = mediaId,
+                        simklId = 42L,
+                        slug = "bad slug with spaces",
+                        imdbId = "tt0000042",
+                        title = "Test Movie",
+                        backdropUrl = "https://simkl.in/fanart/bad fanart path_mobile.webp",
+                        logoUrl = "https://simkl.in/logos/bad logo path_w.avif",
+                        simklHydrated = true,
+                    ),
+                ),
+                hasMore = false,
+            )
 
         val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
 
@@ -119,16 +172,17 @@ internal class SimklWatchlistServiceTests {
 
     @Test
     fun `incremental sync uses date_from, reconciles removals, and hydrates missing details resiliently`() {
+        val mediaId1 = UUID.randomUUID()
+        val mediaId2 = UUID.randomUUID()
         val item1 = SimklWatchlistItem(1L, "one", "tt1", "Movie One", 2024, null, null)
-        val item2 = SimklWatchlistItem(2L, "two", "tt2", "Movie Two", 2025, null, null)
         val detail1 =
             SimklMovieDetail(1L, "one", "tt1", "fanart1", "logo1", null, "yt1", 7.8, 120, listOf("Drama"), "Dir")
 
         every { connections.getValidConnection(userId) } returns active
-        every { repository.getSyncState("9343479") } returns
-            SimklAccountSyncState(
-                lastActivitiesAll = "2026-12-24T00:00:00Z",
-                lastMoviesPlanToWatch = "2026-12-24T00:00:00Z",
+        every { repository.getSyncState(accountId) } returns
+            WatchStatusSyncState(
+                remoteCursor = "2026-12-24T00:00:00Z",
+                moviesCursor = "2026-12-24T00:00:00Z",
                 lastCheckedAt = now.minusSeconds(120).atOffset(ZoneOffset.UTC),
                 lastReconciledAt = now.minusSeconds(120).atOffset(ZoneOffset.UTC),
             )
@@ -137,17 +191,33 @@ internal class SimklWatchlistServiceTests {
         every { client.fetchPlanToWatchMovies(active.credentials, dateFrom = "2026-12-24T00:00:00Z") } returns
             listOf(item1)
         every { client.fetchPlanToWatchSimklIds(active.credentials) } returns setOf(1L, 2L)
-        justRun { repository.upsertWatchlistItems("9343479", listOf(item1)) }
-        every { repository.retainOnlySimklIds("9343479", setOf(1L, 2L)) } returns 1
-        justRun { repository.saveSyncState("9343479", any(), any(), any(), any()) }
-        every { repository.queryPage("9343479", WatchlistSort.RELEASED, "", 0, 18) } returns
+        every { canonicalMedia.upsertMovie(any()) } returns mediaId1
+        justRun { repository.upsertWatchStatuses(accountId, any()) }
+        every { repository.retainOnlySimklIds(accountId, setOf(1L, 2L), STATUS_PLAN_TO_WATCH) } returns 1
+        justRun { repository.saveSyncState(accountId, any(), any(), any(), any()) }
+        every { repository.queryPlanToWatchPage(accountId, WatchlistSort.RELEASED, "", 0, 18) } returns
             WatchlistQueryPage(
-                rows = listOf(WatchlistJoinedRow(item1, null), WatchlistJoinedRow(item2, null)),
+                rows =
+                listOf(
+                    canonicalRow(
+                        mediaId = mediaId1,
+                        simklId = 1L,
+                        slug = "one",
+                        title = "Movie One",
+                        simklHydrated = false,
+                    ),
+                    canonicalRow(
+                        mediaId = mediaId2,
+                        simklId = 2L,
+                        slug = "two",
+                        title = "Movie Two",
+                        simklHydrated = false,
+                    ),
+                ),
                 hasMore = false,
             )
         every { client.fetchMovieDetail(1L) } returns detail1
         every { client.fetchMovieDetail(2L) } throws RuntimeException("transient detail error")
-        justRun { repository.upsertMovieDetails(listOf(detail1)) }
 
         val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
 
@@ -155,7 +225,7 @@ internal class SimklWatchlistServiceTests {
         assertThat(page.items).hasSize(2)
         assertThat(page.items[0].youtubeTrailerKey).isEqualTo("yt1")
         assertThat(page.items[1].youtubeTrailerKey).isNull()
-        verify(exactly = 1) { repository.upsertMovieDetails(listOf(detail1)) }
+        verify(exactly = 2) { canonicalMedia.upsertMovie(any()) }
     }
 
     @Test
@@ -168,7 +238,7 @@ internal class SimklWatchlistServiceTests {
                 displayName = "Dost",
             )
         every { connections.getValidConnection(userId) } returns active
-        every { repository.getSyncState("9343479") } returns null
+        every { repository.getSyncState(accountId) } returns null
         every { client.fetchActivities(active.credentials) } throws SimklUnauthorizedException()
         every { connections.getValidConnection(userId, forceRefresh = true) } returns refreshed
         every { client.fetchActivities(refreshed.credentials) } throws SimklUnauthorizedException()
@@ -181,98 +251,43 @@ internal class SimklWatchlistServiceTests {
     }
 
     @Test
-    fun `list populates libraryMediaId via UserLibraryLookup including freshly hydrated tmdbIds`() {
-        val mediaIdByTmdb = UUID.randomUUID()
-        val mediaIdByImdb = UUID.randomUUID()
-        val itemHydrated =
-            SimklWatchlistItem(
-                simklId = 10L,
-                slug = "hydrated",
-                imdbId = null,
-                title = "Hydrated Movie",
-                year = 2025,
-                posterPath = null,
-                addedAt = null,
-                tmdbId = null,
-            )
-        val itemImdbOnly =
-            SimklWatchlistItem(
-                simklId = 20L,
-                slug = "imdb-only",
-                imdbId = "tt0000020",
-                title = "Imdb Only Movie",
-                year = 2024,
-                posterPath = null,
-                addedAt = null,
-                tmdbId = null,
-            )
-        val itemUnowned =
-            SimklWatchlistItem(
-                simklId = 30L,
-                slug = "unowned",
-                imdbId = "tt0000030",
-                title = "Unowned Movie",
-                year = 2023,
-                posterPath = null,
-                addedAt = null,
-                tmdbId = 300L,
-            )
-        val hydratedDetail =
-            SimklMovieDetail(
-                simklId = 10L,
-                slug = "hydrated",
-                imdbId = "tt0000010",
-                tmdbId = 100L,
-            )
+    fun `list populates libraryMediaId directly from owned canonical mediaIds including merged hydration`() {
+        val initialSimklMediaId = UUID.randomUUID()
+        val mergedLibraryMediaId = UUID.randomUUID()
+        val ownedMediaId = UUID.randomUUID()
+        val unownedMediaId = UUID.randomUUID()
+        val hydratedDetail = SimklMovieDetail(simklId = 10L, slug = "hydrated", imdbId = "tt0000010", tmdbId = 100L)
 
         every { connections.getValidConnection(userId) } returns active
-        every { repository.getSyncState("9343479") } returns
-            SimklAccountSyncState(
-                lastActivitiesAll = "2026-12-25T09:00:00Z",
-                lastMoviesPlanToWatch = "2026-12-25T09:00:00Z",
+        every { repository.getSyncState(accountId) } returns
+            WatchStatusSyncState(
+                remoteCursor = "2026-12-25T09:00:00Z",
+                moviesCursor = "2026-12-25T09:00:00Z",
                 lastCheckedAt = now.minusSeconds(10).atOffset(ZoneOffset.UTC),
                 lastReconciledAt = now.minusSeconds(10).atOffset(ZoneOffset.UTC),
             )
-        every { repository.queryPage("9343479", WatchlistSort.RELEASED, "", 0, 18) } returns
+        every { repository.queryPlanToWatchPage(accountId, WatchlistSort.RELEASED, "", 0, 18) } returns
             WatchlistQueryPage(
                 rows =
                 listOf(
-                    WatchlistJoinedRow(itemHydrated, null),
-                    WatchlistJoinedRow(itemImdbOnly, SimklMovieDetail(simklId = 20L, imdbId = "tt0000020")),
-                    WatchlistJoinedRow(
-                        itemUnowned,
-                        SimklMovieDetail(simklId = 30L, imdbId = "tt0000030", tmdbId = 300L),
-                    ),
+                    canonicalRow(mediaId = initialSimklMediaId, simklId = 10L, simklHydrated = false),
+                    canonicalRow(mediaId = ownedMediaId, simklId = 20L, imdbId = "tt0000020", simklHydrated = true),
+                    canonicalRow(mediaId = unownedMediaId, simklId = 30L, tmdbId = 300L, simklHydrated = true),
                 ),
                 hasMore = false,
             )
         every { client.fetchMovieDetail(10L) } returns hydratedDetail
-        justRun { repository.upsertMovieDetails(listOf(hydratedDetail)) }
+        every { canonicalMedia.upsertMovie(any()) } returns mergedLibraryMediaId
         every {
-            libraryLookup.findMovies(
-                userId = userId,
-                tmdbIds = setOf(100L, 300L),
-                imdbIds = setOf("tt0000010", "tt0000020", "tt0000030"),
-            )
-        } returns
-            UserLibraryMatches(
-                byTmdbId = mapOf(100L to mediaIdByTmdb),
-                byImdbId = mapOf("tt0000020" to mediaIdByImdb),
-            )
+            libraryLookup.findOwnedMediaIds(userId, setOf(mergedLibraryMediaId, ownedMediaId, unownedMediaId))
+        } returns setOf(mergedLibraryMediaId, ownedMediaId)
 
         val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
 
         assertThat(page.items).hasSize(3)
         assertThat(page.items[0].tmdbId).isEqualTo(100L)
-        assertThat(page.items[0].libraryMediaId).isEqualTo(mediaIdByTmdb)
-        assertThat(page.items[1].libraryMediaId).isEqualTo(mediaIdByImdb)
+        assertThat(page.items[0].libraryMediaId).isEqualTo(mergedLibraryMediaId)
+        assertThat(page.items[1].libraryMediaId).isEqualTo(ownedMediaId)
         assertThat(page.items[2].libraryMediaId).isNull()
-        verify(exactly = 1) {
-            libraryLookup.findMovies(
-                userId = userId,
-                tmdbIds = setOf(100L, 300L),
-                imdbIds = setOf("tt0000010", "tt0000020", "tt0000030"),
-            )
-        }
     }
 }
