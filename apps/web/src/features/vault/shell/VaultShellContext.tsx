@@ -20,6 +20,7 @@ import {
   PAGE_SIZE,
   type AppUser,
   type MediaSort,
+  type MediaWatchedFilter,
   type Provider,
   type Sync,
 } from "../lib/queries";
@@ -34,6 +35,11 @@ const ROUTE_PREFETCH_STALE_TIME_MS = 60_000;
 
 function parseLibrarySort(raw: string | null): MediaSort {
   return raw === "TITLE" ? "TITLE" : "RECENT";
+}
+
+function parseLibraryWatched(raw: string | null): MediaWatchedFilter {
+  if (raw === "WATCHED" || raw === "UNWATCHED") return raw;
+  return "ALL";
 }
 
 function parseWatchlistSort(raw: string | null): WatchlistSort {
@@ -139,12 +145,14 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     const params = new URLSearchParams(window.location.search);
     if (pathname === "/library" && !params.has("conn")) {
       const sort = parseLibrarySort(params.get("sort"));
+      const watched = parseLibraryWatched(params.get("watched"));
       const search = (params.get("q") ?? "").trim();
       void client.prefetchInfiniteQuery({
         ...getListMediaInfiniteQueryOptions(
           {
             type: "movie",
             sort,
+            watched,
             search,
             connectionId: undefined,
             limit: PAGE_SIZE,

@@ -497,6 +497,24 @@
     transform 420ms cubic-bezier(0.2, 0.76, 0.25, 1);
 }
 
+.cinema-card-watched {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.56);
+  color: rgb(255 255 255 / 0.88);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
 /* Stationary card hover: Backlit glow + 1.04x inner artwork zoom + 1px luminous rim */
 @media (hover: hover) {
   .cinema-card[aria-expanded="false"]:hover {

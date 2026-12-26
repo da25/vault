@@ -163,9 +163,17 @@ export interface Media {
   /** @nullable */
   backdropUrl?: string | null;
   connectionIds: string[];
+  genres: string[];
   id: string;
+  /** @nullable */
+  releasedDate?: string | null;
+  /** @nullable */
+  runtimeMinutes?: number | null;
   title: string;
   type: MediaType;
+  watched: boolean;
+  /** @nullable */
+  watchedAt?: string | null;
   /** @nullable */
   youtubeTrailerKey?: string | null;
 }
@@ -286,7 +294,7 @@ export interface WatchlistMedia {
   /** @nullable */
   logoUrl?: string | null;
   /** @nullable */
-  rating?: number | null;
+  releasedDate?: string | null;
   /** @nullable */
   runtimeMinutes?: number | null;
   simklId: number;
@@ -312,6 +320,7 @@ export interface WatchlistPage {
 export type ListMediaParams = {
   type?: ListMediaType;
   sort?: ListMediaSort;
+  watched?: ListMediaWatched;
   /**
    * @minLength 0
    * @maxLength 150
@@ -345,6 +354,14 @@ export type ListMediaSort = (typeof ListMediaSort)[keyof typeof ListMediaSort];
 export const ListMediaSort = {
   RECENT: "RECENT",
   TITLE: "TITLE",
+} as const;
+
+export type ListMediaWatched = (typeof ListMediaWatched)[keyof typeof ListMediaWatched];
+
+export const ListMediaWatched = {
+  ALL: "ALL",
+  UNWATCHED: "UNWATCHED",
+  WATCHED: "WATCHED",
 } as const;
 
 export type ListMediaEntriesParams = {

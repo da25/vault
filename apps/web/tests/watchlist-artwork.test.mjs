@@ -3,7 +3,7 @@ import test from "node:test";
 import { resolveArtworkSources } from "../src/features/vault/lib/artwork.ts";
 import { watchlistQueryKey, watchlistToMedia } from "../src/features/vault/lib/watchlist.ts";
 
-test("resolveArtworkSources wraps TMDB and Fanart HTTPS URLs through wsrv.nl with origin fallback", () => {
+test("resolveArtworkSources wraps TMDB, Fanart, and Simkl HTTPS URLs through wsrv.nl with origin fallback", () => {
   const tmdb = "https://image.tmdb.org/t/p/w1280/abc.jpg";
   assert.deepEqual(resolveArtworkSources(tmdb), {
     primary: `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=960&we&output=webp&q=85`,
@@ -14,6 +14,12 @@ test("resolveArtworkSources wraps TMDB and Fanart HTTPS URLs through wsrv.nl wit
   assert.deepEqual(resolveArtworkSources(fanart), {
     primary: `https://wsrv.nl/?url=${encodeURIComponent(fanart)}&w=960&we&output=webp&q=85`,
     fallback: fanart,
+  });
+
+  const simkl = "https://simkl.in/fanart/abc_mobile.webp";
+  assert.deepEqual(resolveArtworkSources(simkl), {
+    primary: `https://wsrv.nl/?url=${encodeURIComponent(simkl)}&w=960&we&output=webp&q=85`,
+    fallback: simkl,
   });
 });
 
@@ -63,12 +69,12 @@ test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
     simklId: 42,
     title: "The Holdovers",
     year: 2023,
+    releasedDate: "2023-10-27",
     backdropUrl: null,
     logoUrl: null,
     youtubeTrailerKey: "AhKLpJmHhIg",
     simklUrl: "https://simkl.com/movies/42/the-holdovers",
     imdbId: "tt14849194",
-    rating: 7.9,
     runtimeMinutes: 133,
     genres: ["Comedy", "Drama"],
   });
@@ -80,5 +86,9 @@ test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
     backdropUrl: undefined,
     youtubeTrailerKey: "AhKLpJmHhIg",
     connectionIds: [],
+    watched: false,
+    releasedDate: "2023-10-27",
+    runtimeMinutes: 133,
+    genres: ["Comedy", "Drama"],
   });
 });

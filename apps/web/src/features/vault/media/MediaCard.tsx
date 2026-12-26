@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
@@ -62,6 +63,11 @@ export function MediaCard({
           eager={eager}
           priority={priority}
         />
+        {media.watched && (
+          <span className="cinema-card-watched" aria-label="Watched" title="Watched">
+            <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+          </span>
+        )}
       </button>
     </div>
   );

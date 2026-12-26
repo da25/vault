@@ -19,6 +19,7 @@ import { VaultError } from "../../../lib/http.ts";
 
 export type { AppUser, Connection, ConnectionAuthorization, Media, MediaEntry, Provider, Sync };
 export type MediaSort = "RECENT" | "TITLE";
+export type MediaWatchedFilter = "ALL" | "UNWATCHED" | "WATCHED";
 
 export const PAGE_SIZE = 48;
 export const LATEST_SYNCS_PARAMS = { limit: 20 } as const;

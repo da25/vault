@@ -54,5 +54,9 @@ export function watchlistToMedia(item: WatchlistMedia): Media {
     backdropUrl: item.backdropUrl ?? undefined,
     youtubeTrailerKey: item.youtubeTrailerKey ?? undefined,
     connectionIds: [],
+    watched: false,
+    releasedDate: item.releasedDate ?? undefined,
+    runtimeMinutes: item.runtimeMinutes ?? undefined,
+    genres: item.genres,
   };
 }

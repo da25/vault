@@ -16,11 +16,17 @@ import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
+import vault.medialibrary.jooq.tables.references.WATCH_STATUS
 import java.net.URI
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
+private const val WATCHED_STATUS = "watched"
+
 enum class MediaSort { RECENT, TITLE }
+
+enum class MediaWatchedFilter { ALL, UNWATCHED, WATCHED }
 
 @Suppress("EnumEntryName")
 enum class MediaType { movie, }
@@ -36,6 +42,11 @@ data class Media(
     val backdropUrl: URI?,
     val youtubeTrailerKey: String?,
     val connectionIds: Set<UUID>,
+    val watched: Boolean = false,
+    val watchedAt: OffsetDateTime? = null,
+    val releasedDate: LocalDate? = null,
+    val runtimeMinutes: Int? = null,
+    val genres: List<String> = emptyList(),
 )
 
 data class MediaEntry(
@@ -144,6 +155,7 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         cursor: String?,
         limit: Int,
         connectionIds: Set<UUID> = emptySet(),
+        watched: MediaWatchedFilter = MediaWatchedFilter.ALL,
     ): CursorPage<Media> {
         val connectionFilter = connectionCondition(userId, connectionIds)
         val recentMediaId = ENTRY_IDENTIFICATION.MEDIA_ID.`as`("media_id")
@@ -169,6 +181,28 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         val joinedMediaId = requireNotNull(recency.field(recentMediaId))
         val joinedAddedAt = requireNotNull(recency.field("recent_added_at", OffsetDateTime::class.java))
         val joinedConnections = requireNotNull(recency.field("connection_ids", Array<UUID>::class.java))
+        val watchedMediaId = WATCH_STATUS.MEDIA_ID.`as`("watched_media_id")
+        val lastWatchedAt = DSL.max(WATCH_STATUS.WATCHED_AT).`as`("last_watched_at")
+        val watchedSubquery =
+            DSL
+                .select(watchedMediaId, lastWatchedAt)
+                .from(WATCH_STATUS)
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(WATCH_STATUS.ACCOUNT_ID))
+                .where(
+                    LINKED_ACCOUNT.USER_ID
+                        .eq(userId)
+                        .and(WATCH_STATUS.STATUS.eq(WATCHED_STATUS)),
+                ).groupBy(WATCH_STATUS.MEDIA_ID)
+                .asTable("watched_media")
+        val joinedWatchedMediaId = requireNotNull(watchedSubquery.field(watchedMediaId))
+        val joinedWatchedAt = requireNotNull(watchedSubquery.field("last_watched_at", OffsetDateTime::class.java))
+        val watchedCondition =
+            when (watched) {
+                MediaWatchedFilter.ALL -> DSL.trueCondition()
+                MediaWatchedFilter.WATCHED -> joinedWatchedMediaId.isNotNull
+                MediaWatchedFilter.UNWATCHED -> joinedWatchedMediaId.isNull
+            }
         val lowerTitle = DSL.lower(MEDIA.TITLE)
         val seekCondition =
             if (cursor.isNullOrBlank()) {
@@ -201,13 +235,21 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                     MEDIA.TITLE,
                     MEDIA.BACKDROP_URL,
                     MEDIA.YOUTUBE_TRAILER_KEY,
+                    MEDIA.RELEASED_DATE,
+                    MEDIA.RUNTIME_MINUTES,
+                    MEDIA.GENRES,
                     joinedAddedAt,
                     joinedConnections,
+                    joinedWatchedMediaId,
+                    joinedWatchedAt,
                 ).from(MEDIA)
                 .join(recency)
                 .on(joinedMediaId.eq(MEDIA.ID))
+                .leftJoin(watchedSubquery)
+                .on(joinedWatchedMediaId.eq(MEDIA.ID))
                 .where(MEDIA.TYPE.eq(type.name))
                 .and(MEDIA.TITLE.containsIgnoreCase(search))
+                .and(watchedCondition)
                 .and(seekCondition)
                 .orderBy(order, MEDIA.ID.asc())
                 .limit(limit + 1)
@@ -223,6 +265,11 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                     backdropUrl = row[MEDIA.BACKDROP_URL]?.let(URI::create),
                     youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
                     connectionIds = row[joinedConnections]?.filterNotNull()?.sorted()?.toSet() ?: emptySet(),
+                    watched = row[joinedWatchedMediaId] != null,
+                    watchedAt = row[joinedWatchedAt],
+                    releasedDate = row[MEDIA.RELEASED_DATE],
+                    runtimeMinutes = row[MEDIA.RUNTIME_MINUTES],
+                    genres = row[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
                 )
             },
             cursorOf = { last ->
@@ -242,6 +289,22 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
 
     fun get(userId: UUID, mediaId: UUID): Media {
         val mediaConnections = DSL.arrayAggDistinct(INVENTORY_ENTRY.ACCOUNT_ID).`as`("connection_ids")
+        val watchedMediaId = WATCH_STATUS.MEDIA_ID.`as`("watched_media_id")
+        val lastWatchedAt = DSL.max(WATCH_STATUS.WATCHED_AT).`as`("last_watched_at")
+        val watchedSubquery =
+            DSL
+                .select(watchedMediaId, lastWatchedAt)
+                .from(WATCH_STATUS)
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(WATCH_STATUS.ACCOUNT_ID))
+                .where(
+                    LINKED_ACCOUNT.USER_ID
+                        .eq(userId)
+                        .and(WATCH_STATUS.STATUS.eq(WATCHED_STATUS)),
+                ).groupBy(WATCH_STATUS.MEDIA_ID)
+                .asTable("watched_media")
+        val joinedWatchedMediaId = requireNotNull(watchedSubquery.field(watchedMediaId))
+        val joinedWatchedAt = requireNotNull(watchedSubquery.field("last_watched_at", OffsetDateTime::class.java))
         val row =
             dsl
                 .select(
@@ -250,7 +313,12 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                     MEDIA.TITLE,
                     MEDIA.BACKDROP_URL,
                     MEDIA.YOUTUBE_TRAILER_KEY,
+                    MEDIA.RELEASED_DATE,
+                    MEDIA.RUNTIME_MINUTES,
+                    MEDIA.GENRES,
                     mediaConnections,
+                    joinedWatchedMediaId,
+                    joinedWatchedAt,
                 ).from(MEDIA)
                 .join(ENTRY_IDENTIFICATION)
                 .on(ENTRY_IDENTIFICATION.MEDIA_ID.eq(MEDIA.ID))
@@ -260,13 +328,25 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                 .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
                 .join(LINKED_ACCOUNT)
                 .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
+                .leftJoin(watchedSubquery)
+                .on(joinedWatchedMediaId.eq(MEDIA.ID))
                 .where(
                     MEDIA.ID
                         .eq(mediaId)
                         .and(LINKED_ACCOUNT.USER_ID.eq(userId))
                         .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH)),
-                ).groupBy(MEDIA.ID, MEDIA.TYPE, MEDIA.TITLE, MEDIA.BACKDROP_URL, MEDIA.YOUTUBE_TRAILER_KEY)
-                .fetchOne() ?: throw MediaNotFound()
+                ).groupBy(
+                    MEDIA.ID,
+                    MEDIA.TYPE,
+                    MEDIA.TITLE,
+                    MEDIA.BACKDROP_URL,
+                    MEDIA.YOUTUBE_TRAILER_KEY,
+                    MEDIA.RELEASED_DATE,
+                    MEDIA.RUNTIME_MINUTES,
+                    MEDIA.GENRES,
+                    joinedWatchedMediaId,
+                    joinedWatchedAt,
+                ).fetchOne() ?: throw MediaNotFound()
         return Media(
             id = requireNotNull(row[MEDIA.ID]),
             type = MediaType.valueOf(requireNotNull(row[MEDIA.TYPE])),
@@ -274,6 +354,11 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
             backdropUrl = row[MEDIA.BACKDROP_URL]?.let(URI::create),
             youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
             connectionIds = row[mediaConnections]?.filterNotNull()?.sorted()?.toSet() ?: emptySet(),
+            watched = row[joinedWatchedMediaId] != null,
+            watchedAt = row[joinedWatchedAt],
+            releasedDate = row[MEDIA.RELEASED_DATE],
+            runtimeMinutes = row[MEDIA.RUNTIME_MINUTES],
+            genres = row[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
         )
     }
 

@@ -29,7 +29,6 @@ export function WatchlistActionsBar({ item }: { item: WatchlistMedia }) {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/api/providers/simkl/logo" alt="Simkl" width={14} height={14} />
-        {item.rating != null && <span className="text-white/85">★ {item.rating.toFixed(1)}</span>}
         <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
       </a>
       {item.imdbId && (

@@ -33,6 +33,8 @@ internal class MediaController(private val media: MediaRepository) {
         type: MediaType,
         @RequestParam(defaultValue = "RECENT")
         sort: MediaSort,
+        @RequestParam(defaultValue = "ALL")
+        watched: MediaWatchedFilter,
         @RequestParam(defaultValue = "")
         @Size(max = MAX_SEARCH_LENGTH)
         search: String,
@@ -46,7 +48,7 @@ internal class MediaController(private val media: MediaRepository) {
         @Min(1)
         @Max(MAX_PAGE_LIMIT)
         limit: Int,
-    ): CursorPage<Media> = media.list(principal.userId, type, sort, search, cursor, limit, connectionIds)
+    ): CursorPage<Media> = media.list(principal.userId, type, sort, search, cursor, limit, connectionIds, watched)
 
     @GetMapping("/{id}")
     fun getMedia(

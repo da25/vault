@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownAZ, ClockArrowDown } from "lucide-react";
+import { ArrowDownAZ, CheckCircle2, ClockArrowDown, Eye, EyeOff } from "lucide-react";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { getListMediaInfiniteQueryKey, useListMediaInfinite } from "@/lib/api/vault";
@@ -30,6 +30,12 @@ const LIBRARY_SORT_OPTIONS = [
   { value: "TITLE", label: "A–Z", icon: ArrowDownAZ },
 ] as const;
 const LIBRARY_SORT_VALUES = ["RECENT", "TITLE"] as const;
+const WATCHED_FILTER_OPTIONS = [
+  { value: "ALL", label: "All", icon: Eye },
+  { value: "UNWATCHED", label: "Unwatched", icon: EyeOff },
+  { value: "WATCHED", label: "Watched", icon: CheckCircle2 },
+] as const;
+const WATCHED_FILTER_VALUES = ["ALL", "UNWATCHED", "WATCHED"] as const;
 
 /** `/library` route view: mounts ONLY Debrid media + sync hooks. Zero Watchlist coupling. */
 export function LibraryView() {
@@ -38,6 +44,7 @@ export function LibraryView() {
   const searchRef = useRef<HTMLInputElement>(null);
   const {
     debridAccounts,
+    watchlistAccounts,
     sound,
     signOutError,
     isConnectionsPending,
@@ -49,6 +56,10 @@ export function LibraryView() {
   const [sort, setSort] = useQueryState(
     "sort",
     parseAsStringLiteral(LIBRARY_SORT_VALUES).withDefault("RECENT"),
+  );
+  const [watched, setWatched] = useQueryState(
+    "watched",
+    parseAsStringLiteral(WATCHED_FILTER_VALUES).withDefault("ALL"),
   );
   const [selectedIds, setSelectedIds] = useQueryState(
     "conn",
@@ -69,6 +80,7 @@ export function LibraryView() {
     {
       type: "movie",
       sort,
+      watched,
       search: deferredSearch,
       connectionId: effectiveConnectionIds.length > 0 ? effectiveConnectionIds : undefined,
       limit: PAGE_SIZE,
@@ -126,12 +138,22 @@ export function LibraryView() {
   }
 
   const isPending = hasDebrid && mediaQuery.isPending;
+  const hasWatchFilter = watched !== "ALL";
   const hasBrowseableItems =
-    hasDebrid && (items.length > 0 || Boolean(deferredSearch) || isPending);
+    hasDebrid && (items.length > 0 || Boolean(deferredSearch) || hasWatchFilter || isPending);
   const isEmpty =
-    hasDebrid && !isPending && !mediaQuery.error && items.length === 0 && !deferredSearch;
+    hasDebrid &&
+    !isPending &&
+    !mediaQuery.error &&
+    items.length === 0 &&
+    !deferredSearch &&
+    !hasWatchFilter;
   const isNoMatch =
-    hasDebrid && !isPending && !mediaQuery.error && items.length === 0 && Boolean(deferredSearch);
+    hasDebrid &&
+    !isPending &&
+    !mediaQuery.error &&
+    items.length === 0 &&
+    (Boolean(deferredSearch) || hasWatchFilter);
 
   return (
     <div className="vault-app">
@@ -145,6 +167,15 @@ export function LibraryView() {
                 options={LIBRARY_SORT_OPTIONS}
                 sound={sound}
                 onChange={(next) => void setSort(next)}
+              />
+            )}
+            {hasBrowseableItems && watchlistAccounts.length > 0 && (
+              <SortSelect
+                value={watched}
+                options={WATCHED_FILTER_OPTIONS}
+                sound={sound}
+                labelPrefix="Show"
+                onChange={(next) => void setWatched(next)}
               />
             )}
             {hasBrowseableItems && debridAccounts.length > 1 && (
@@ -213,7 +244,13 @@ export function LibraryView() {
         />
       ) : isNoMatch ? (
         <EmptyState
-          message="No matching titles."
+          message={
+            deferredSearch
+              ? "No matching titles."
+              : watched === "WATCHED"
+                ? "No watched titles in your library."
+                : "All library titles have been watched."
+          }
           action={
             <button
               type="button"
@@ -221,10 +258,11 @@ export function LibraryView() {
               onClick={() => {
                 feedback(sound, "close");
                 void setSearch("");
+                void setWatched("ALL");
                 setSearchOpen(false);
               }}
             >
-              Clear search
+              {deferredSearch ? "Clear filters" : "Show all"}
             </button>
           }
         />

@@ -1,4 +1,4 @@
-const WSRV_PROXIED_HOSTS = new Set(["assets.fanart.tv", "image.tmdb.org"]);
+const WSRV_PROXIED_HOSTS = new Set(["assets.fanart.tv", "image.tmdb.org", "simkl.in"]);
 
 export interface ArtworkSources {
   primary: string;
@@ -7,7 +7,7 @@ export interface ArtworkSources {
 
 /**
  * Resolves a raw artwork URL into a primary (wsrv.nl WebP) URL and an optional direct HTTPS
- * origin fallback so both pre-wrapped Simkl URLs and direct TMDB/Fanart URLs degrade gracefully.
+ * origin fallback so Simkl, TMDB, and Fanart URLs all degrade gracefully.
  */
 export function resolveArtworkSources(rawUrl: string): ArtworkSources {
   try {
