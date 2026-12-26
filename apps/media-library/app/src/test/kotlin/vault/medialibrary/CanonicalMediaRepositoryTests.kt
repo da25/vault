@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.queryForObject
 import vault.medialibrary.persistence.CanonicalMediaRepository
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
     @Autowired lateinit var canonicalMedia: CanonicalMediaRepository
@@ -145,5 +147,43 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
         assertThat(row["backdrop_url"]).isEqualTo("https://assets.fanart.tv/fanart/777.jpg")
         assertThat(row["logo_url"]).isEqualTo("https://simkl.in/logos/888_w.avif")
         assertThat(row["runtime_minutes"]).isEqualTo(112)
+    }
+
+    @Test
+    fun `concurrent first-insert upserts for the same movie serialize cleanly into one row`() {
+        val threads = 8
+        val ready = CountDownLatch(threads)
+        val start = CountDownLatch(1)
+        val ids =
+            Executors.newFixedThreadPool(threads).use { executor ->
+                val futures =
+                    (1..threads).map { index ->
+                        executor.submit<UUID> {
+                            ready.countDown()
+                            start.await()
+                            canonicalMedia.upsertMovie(
+                                CanonicalMovieUpsert(
+                                    source = MediaMetadataSources.TMDB,
+                                    externalIds =
+                                    listOf(
+                                        ExternalIdRef(MediaMetadataSources.TMDB, "555555"),
+                                        ExternalIdRef(MediaMetadataSources.IMDB, "tt5555555"),
+                                    ),
+                                    title = "Concurrent Movie $index",
+                                    year = 2026,
+                                    authoritativeCoreFields = true,
+                                    schemaVersion = 1,
+                                ),
+                            )
+                        }
+                    }
+                ready.await()
+                start.countDown()
+                futures.map { it.get() }
+            }
+
+        assertThat(ids.toSet()).hasSize(1)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media")).isEqualTo(1)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media_external_id")).isEqualTo(2)
     }
 }
