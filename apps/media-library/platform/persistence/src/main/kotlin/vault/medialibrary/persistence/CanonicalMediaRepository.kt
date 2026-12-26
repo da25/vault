@@ -54,6 +54,11 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
                 }.distinctBy { it.source }
         require(cleanedIds.isNotEmpty()) { "At least one external ID is required to upsert canonical media" }
 
+        // Serialize concurrent first-inserts/merges on the same external IDs in deterministic order to avoid deadlocks.
+        for (ref in cleanedIds.sortedWith(compareBy(ExternalIdRef::source, ExternalIdRef::externalId))) {
+            dsl.execute("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "${ref.source}:${ref.externalId}")
+        }
+
         val matchedIds = findMatchingMediaIds(cleanedIds)
         val mediaId =
             when {

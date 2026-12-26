@@ -2,10 +2,13 @@ package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import vault.medialibrary.connection.AccountAuthorizationRepository
+import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.realdebrid.ClaimedDeviceAuthorizationAttempt
 import vault.medialibrary.realdebrid.DeviceAuthorizationAttempt
 import vault.medialibrary.realdebrid.DeviceAuthorizationConflict
@@ -17,6 +20,7 @@ import vault.medialibrary.realdebrid.DeviceAuthorizationState.AwaitingApproval
 import vault.medialibrary.realdebrid.DeviceCredentials
 import vault.medialibrary.realdebrid.RealDebridCredentials
 import vault.medialibrary.realdebrid.RealDebridTokens
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -24,6 +28,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
 internal class DeviceLoginTests : ApplicationIntegrationTest() {
+    @Autowired
+    private lateinit var accountAuthorizations: AccountAuthorizationRepository
+
     @Test
     fun `only health and CSRF bootstrap are public`() {
         val health = mvc.perform(get("/actuator/health"))
@@ -352,5 +359,23 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
                 )["id"]
                 .asString()
         assertThat(secondId).isNotEqualTo(firstId)
+    }
+
+    @Test
+    fun `account authorizations are isolated by provider for the same user`() {
+        val browser = Browser()
+        val user = browser.signIn("google-42")
+        val started = browser.startAuthorization()
+        val id = UUID.fromString(json.readTree(started.response.contentAsString)["id"].asString())
+        ready()
+
+        assertThat(accountAuthorizations.find(ServiceProvider.simkl, user.id, id)).isNull()
+        assertThat(accountAuthorizations.claim(ServiceProvider.simkl, user.id, id, Duration.ofSeconds(30))).isNull()
+        assertThat(accountAuthorizations.cancel(ServiceProvider.simkl, user.id, id)).isFalse()
+
+        // The underlying Real-Debrid authorization remains intact and claimable.
+        assertThat(accountAuthorizations.find(ServiceProvider.real_debrid, user.id, id)).isNotNull()
+        assertThat(accountAuthorizations.claim(ServiceProvider.real_debrid, user.id, id, Duration.ofSeconds(30)))
+            .isNotNull()
     }
 }
