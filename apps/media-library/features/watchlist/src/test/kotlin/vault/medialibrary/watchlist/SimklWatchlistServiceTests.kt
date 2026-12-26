@@ -8,6 +8,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
+import vault.medialibrary.UserLibraryLookup
+import vault.medialibrary.UserLibraryMatches
 import vault.medialibrary.simkl.SimklActivities
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklCredentials
@@ -30,13 +32,18 @@ internal class SimklWatchlistServiceTests {
     private val client = mockk<SimklClient>()
     private val connections = mockk<SimklConnectionService>()
     private val repository = mockk<SimklWatchlistRepository>()
+    private val libraryLookup =
+        mockk<UserLibraryLookup>().apply {
+            every { findMovies(any(), any(), any()) } returns UserLibraryMatches()
+        }
     private val transactions =
         mockk<TransactionTemplate>().apply {
             every { executeWithoutResult(any()) } answers {
                 firstArg<Consumer<TransactionStatus>>().accept(mockk(relaxed = true))
             }
         }
-    private val service = SimklWatchlistService(settings, client, connections, repository, transactions, clock)
+    private val service =
+        SimklWatchlistService(settings, client, connections, repository, libraryLookup, transactions, clock)
 
     private val active =
         ActiveSimklConnection(
@@ -170,5 +177,101 @@ internal class SimklWatchlistServiceTests {
 
         assertThat(page.connected).isFalse()
         verify(exactly = 1) { connections.markReauthorizationRequired(userId, refreshed) }
+    }
+
+    @Test
+    fun `list populates libraryMediaId via UserLibraryLookup including freshly hydrated tmdbIds`() {
+        val mediaIdByTmdb = UUID.randomUUID()
+        val mediaIdByImdb = UUID.randomUUID()
+        val itemHydrated =
+            SimklWatchlistItem(
+                simklId = 10L,
+                slug = "hydrated",
+                imdbId = null,
+                title = "Hydrated Movie",
+                year = 2025,
+                posterPath = null,
+                addedAt = null,
+                tmdbId = null,
+            )
+        val itemImdbOnly =
+            SimklWatchlistItem(
+                simklId = 20L,
+                slug = "imdb-only",
+                imdbId = "tt0000020",
+                title = "Imdb Only Movie",
+                year = 2024,
+                posterPath = null,
+                addedAt = null,
+                tmdbId = null,
+            )
+        val itemUnowned =
+            SimklWatchlistItem(
+                simklId = 30L,
+                slug = "unowned",
+                imdbId = "tt0000030",
+                title = "Unowned Movie",
+                year = 2023,
+                posterPath = null,
+                addedAt = null,
+                tmdbId = 300L,
+            )
+        val hydratedDetail =
+            SimklMovieDetail(
+                simklId = 10L,
+                slug = "hydrated",
+                imdbId = "tt0000010",
+                tmdbId = 100L,
+            )
+
+        every { connections.getValidConnection(userId) } returns active
+        every { repository.getSyncState("9343479") } returns
+            SimklAccountSyncState(
+                lastActivitiesAll = "2026-12-25T09:00:00Z",
+                lastMoviesPlanToWatch = "2026-12-25T09:00:00Z",
+                lastCheckedAt = now.minusSeconds(10).atOffset(ZoneOffset.UTC),
+                lastReconciledAt = now.minusSeconds(10).atOffset(ZoneOffset.UTC),
+            )
+        every { repository.queryPage("9343479", WatchlistSort.RELEASED, "", 0, 18) } returns
+            WatchlistQueryPage(
+                rows =
+                listOf(
+                    WatchlistJoinedRow(itemHydrated, null),
+                    WatchlistJoinedRow(itemImdbOnly, SimklMovieDetail(simklId = 20L, imdbId = "tt0000020")),
+                    WatchlistJoinedRow(
+                        itemUnowned,
+                        SimklMovieDetail(simklId = 30L, imdbId = "tt0000030", tmdbId = 300L),
+                    ),
+                ),
+                hasMore = false,
+            )
+        every { client.fetchMovieDetail(10L) } returns hydratedDetail
+        justRun { repository.upsertMovieDetails(listOf(hydratedDetail)) }
+        every {
+            libraryLookup.findMovies(
+                userId = userId,
+                tmdbIds = setOf(100L, 300L),
+                imdbIds = setOf("tt0000010", "tt0000020", "tt0000030"),
+            )
+        } returns
+            UserLibraryMatches(
+                byTmdbId = mapOf(100L to mediaIdByTmdb),
+                byImdbId = mapOf("tt0000020" to mediaIdByImdb),
+            )
+
+        val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
+
+        assertThat(page.items).hasSize(3)
+        assertThat(page.items[0].tmdbId).isEqualTo(100L)
+        assertThat(page.items[0].libraryMediaId).isEqualTo(mediaIdByTmdb)
+        assertThat(page.items[1].libraryMediaId).isEqualTo(mediaIdByImdb)
+        assertThat(page.items[2].libraryMediaId).isNull()
+        verify(exactly = 1) {
+            libraryLookup.findMovies(
+                userId = userId,
+                tmdbIds = setOf(100L, 300L),
+                imdbIds = setOf("tt0000010", "tt0000020", "tt0000030"),
+            )
+        }
     }
 }

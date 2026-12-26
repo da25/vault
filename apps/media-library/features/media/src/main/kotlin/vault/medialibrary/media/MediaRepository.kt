@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Repository
 import vault.medialibrary.CursorPage
 import vault.medialibrary.DomainException
+import vault.medialibrary.UserLibraryLookup
+import vault.medialibrary.UserLibraryMatches
 import vault.medialibrary.jooq.tables.references.DEBRID_CONNECTION
 import vault.medialibrary.jooq.tables.references.DEBRID_ENTRY
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
@@ -43,7 +45,49 @@ data class MediaEntry(
 )
 
 @Repository
-class MediaRepository(private val dsl: DSLContext) {
+class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
+    override fun findMovies(userId: UUID, tmdbIds: Set<Long>, imdbIds: Set<String>): UserLibraryMatches {
+        if (tmdbIds.isEmpty() && imdbIds.isEmpty()) {
+            return UserLibraryMatches()
+        }
+        val idMatch =
+            when {
+                tmdbIds.isNotEmpty() && imdbIds.isNotEmpty() ->
+                    MEDIA.TMDB_ID.`in`(tmdbIds).or(MEDIA.IMDB_ID.`in`(imdbIds))
+
+                tmdbIds.isNotEmpty() -> MEDIA.TMDB_ID.`in`(tmdbIds)
+
+                else -> MEDIA.IMDB_ID.`in`(imdbIds)
+            }
+        val rows =
+            dsl
+                .selectDistinct(MEDIA.ID, MEDIA.TMDB_ID, MEDIA.IMDB_ID)
+                .from(MEDIA)
+                .join(ENTRY_IDENTIFICATION)
+                .on(ENTRY_IDENTIFICATION.MEDIA_ID.eq(MEDIA.ID))
+                .join(DEBRID_ENTRY)
+                .on(DEBRID_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+                .join(DEBRID_CONNECTION)
+                .on(DEBRID_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                .join(SERVICE_CONNECTION)
+                .on(SERVICE_CONNECTION.ID.eq(DEBRID_ENTRY.CONNECTION_ID))
+                .where(
+                    SERVICE_CONNECTION.USER_ID
+                        .eq(userId)
+                        .and(DEBRID_ENTRY.LAST_SEEN_EPOCH.ge(DEBRID_CONNECTION.COMPLETED_EPOCH))
+                        .and(MEDIA.TYPE.eq(MediaType.movie.name))
+                        .and(idMatch),
+                ).fetch()
+        val byTmdbId = mutableMapOf<Long, UUID>()
+        val byImdbId = mutableMapOf<String, UUID>()
+        for (row in rows) {
+            val mediaId = requireNotNull(row[MEDIA.ID])
+            row[MEDIA.TMDB_ID]?.let { byTmdbId[it] = mediaId }
+            row[MEDIA.IMDB_ID]?.let { byImdbId[it] = mediaId }
+        }
+        return UserLibraryMatches(byTmdbId = byTmdbId, byImdbId = byImdbId)
+    }
+
     fun list(
         userId: UUID,
         type: MediaType,

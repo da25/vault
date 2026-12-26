@@ -282,6 +282,8 @@ export interface WatchlistMedia {
   /** @nullable */
   imdbId?: string | null;
   /** @nullable */
+  libraryMediaId?: string | null;
+  /** @nullable */
   logoUrl?: string | null;
   /** @nullable */
   rating?: number | null;

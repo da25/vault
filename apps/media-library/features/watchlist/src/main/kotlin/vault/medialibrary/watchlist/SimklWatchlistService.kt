@@ -3,6 +3,7 @@ package vault.medialibrary.watchlist
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
+import vault.medialibrary.UserLibraryLookup
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklCredentials
 import vault.medialibrary.simkl.SimklMovieDetail
@@ -42,6 +43,7 @@ data class WatchlistMedia(
     val rating: Double?,
     val runtimeMinutes: Int?,
     val genres: List<String>,
+    val libraryMediaId: UUID? = null,
 )
 
 data class WatchlistPage(
@@ -67,6 +69,7 @@ class SimklWatchlistService(
     private val client: SimklClient,
     private val connections: SimklConnectionService,
     private val repository: SimklWatchlistRepository,
+    private val libraryLookup: UserLibraryLookup,
     private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
 ) {
@@ -105,10 +108,19 @@ class SimklWatchlistService(
         }
 
         val hydrated = hydrateMissingDetails(page.rows)
-        val mediaItems =
+        val resolvedRows =
             page.rows.map { row ->
                 val detail = row.detail ?: hydrated[row.item.simklId]
-                toWatchlistMedia(row.item, detail)
+                row.item to detail
+            }
+        val tmdbIds = resolvedRows.mapNotNullTo(mutableSetOf()) { (item, detail) -> detail?.tmdbId ?: item.tmdbId }
+        val imdbIds = resolvedRows.mapNotNullTo(mutableSetOf()) { (item, detail) -> detail?.imdbId ?: item.imdbId }
+        val libraryMatches = libraryLookup.findMovies(userId, tmdbIds, imdbIds)
+        val mediaItems =
+            resolvedRows.map { (item, detail) ->
+                val tmdbId = detail?.tmdbId ?: item.tmdbId
+                val imdbId = detail?.imdbId ?: item.imdbId
+                toWatchlistMedia(item, detail, libraryMatches.resolve(tmdbId, imdbId))
             }
         val nextCursor =
             if (page.hasMore) {
@@ -251,7 +263,11 @@ class SimklWatchlistService(
         return fetched.associateBy { it.simklId }
     }
 
-    private fun toWatchlistMedia(item: SimklWatchlistItem, detail: SimklMovieDetail?): WatchlistMedia {
+    private fun toWatchlistMedia(
+        item: SimklWatchlistItem,
+        detail: SimklMovieDetail?,
+        libraryMediaId: UUID?,
+    ): WatchlistMedia {
         val slug = detail?.slug ?: item.slug
         val simklPath =
             if (slug.isNullOrBlank()) {
@@ -285,6 +301,7 @@ class SimklWatchlistService(
             rating = detail?.rating,
             runtimeMinutes = detail?.runtimeMinutes,
             genres = detail?.genres ?: emptyList(),
+            libraryMediaId = libraryMediaId,
         )
     }
 
