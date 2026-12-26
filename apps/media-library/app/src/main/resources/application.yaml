@@ -16,6 +16,7 @@ spring:
           - vault.medialibrary.sync.ConnectionScanWorkflowImpl
           - vault.medialibrary.sync.MaintenanceWorkflowImpl
           - vault.medialibrary.sync.StaleEntryPurgeWorkflowImpl
+          - vault.medialibrary.sync.SimklMediaBackfillWorkflowImpl
         activity-beans:
           - inventoryActivities
           - maintenanceActivities
@@ -190,9 +191,6 @@ app:
     image-base-url: ${TMDB_IMAGE_BASE_URL:https://image.tmdb.org/t/p/}
     backdrop-size: ${TMDB_BACKDROP_SIZE:w1280}
     api-key: ${TMDB_API_KEY:}
-  fanart:
-    base-url: ${FANART_BASE_URL:https://webservice.fanart.tv/v3/}
-    api-key: ${FANART_API_KEY:}
   simkl:
     client-id: ${SIMKL_CLIENT_ID:}
     scope: ${SIMKL_SCOPE:media:read}

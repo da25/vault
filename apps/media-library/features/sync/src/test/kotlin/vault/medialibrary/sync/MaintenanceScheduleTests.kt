@@ -52,6 +52,8 @@ internal class MaintenanceScheduleTests {
                 }
 
                 override fun purgeStaleEntries(batchSize: Int): Int = 0
+
+                override fun backfillSimklMediaBatch(batchSize: Int): Int = 0
             },
         )
         environment.start()

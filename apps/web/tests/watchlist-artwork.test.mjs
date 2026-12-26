@@ -84,6 +84,7 @@ test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
     type: "movie",
     title: "The Holdovers",
     backdropUrl: undefined,
+    logoUrl: undefined,
     youtubeTrailerKey: "AhKLpJmHhIg",
     connectionIds: [],
     watched: false,

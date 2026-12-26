@@ -86,6 +86,7 @@ internal class MediaPaginationTests : ApplicationIntegrationTest() {
                 "type",
                 "title",
                 "backdropUrl",
+                "logoUrl",
                 "youtubeTrailerKey",
                 "connectionIds",
                 "watched",

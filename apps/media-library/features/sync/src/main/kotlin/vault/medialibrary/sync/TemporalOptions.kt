@@ -59,6 +59,14 @@ internal val STALE_ENTRY_PURGE_ACTIVITY_OPTIONS: ActivityOptions =
         .setRetryOptions(DEFAULT_RETRY_OPTIONS)
         .build()
 
+internal val SIMKL_BACKFILL_ACTIVITY_OPTIONS: ActivityOptions =
+    ActivityOptions
+        .newBuilder()
+        .setStartToCloseTimeout(Duration.ofMinutes(2))
+        .setScheduleToCloseTimeout(Duration.ofMinutes(30))
+        .setRetryOptions(DEFAULT_RETRY_OPTIONS)
+        .build()
+
 internal val EMPTY_SCHEDULE_OPTIONS: ScheduleOptions =
     ScheduleOptions.newBuilder().build()
 

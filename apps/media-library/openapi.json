@@ -286,6 +286,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "logoUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
           "releasedDate" : {
             "format" : "date",
             "type" : [ "string", "null" ]

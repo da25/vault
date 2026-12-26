@@ -18,11 +18,12 @@ data class ExternalIdRef(
 /**
  * Provider-agnostic upsert payload for a canonical movie in `media`.
  *
- * When [authoritativeCoreFields] is `true` (e.g., TMDB/Fanart.tv), non-null `title`, `year`,
- * `backdropUrl`, and `youtubeTrailerKey` overwrite existing values. When `false` (e.g., Simkl),
- * those core fields only fill gaps (`COALESCE`) while Simkl-rich fields (`releasedDate`,
- * `runtimeMinutes`, `director`, `genres`, `overview`, `originalLanguage`, `country`,
- * `certification`, `logoUrl`) are updated directly.
+ * When [authoritativeCoreFields] is `true` (e.g., TMDB), non-null `title`, `year`, and
+ * `youtubeTrailerKey` overwrite existing values while `backdropUrl` only fills NULL gaps.
+ * When `false` (e.g., Simkl), `title`, `year`, and `youtubeTrailerKey` only fill NULL gaps
+ * (`COALESCE`), while Simkl fanart (`backdropUrl`), `logoUrl`, and rich metadata fields
+ * (`releasedDate`, `runtimeMinutes`, `director`, `genres`, `overview`, `originalLanguage`,
+ * `country`, `certification`, `posterUrl`) update directly.
  */
 data class CanonicalMovieUpsert(
     val source: String,
@@ -45,6 +46,12 @@ data class CanonicalMovieUpsert(
     val schemaVersion: Int? = null,
 )
 
+data class MediaBackfillCandidate(
+    val mediaId: UUID,
+    val tmdbId: Long,
+    val hasLegacyFanartBackdrop: Boolean,
+)
+
 /** Single write port for Vault's canonical `media`, `media_external_id`, and `media_metadata_sync` tables. */
 interface CanonicalMediaStore {
     fun upsertMovie(upsert: CanonicalMovieUpsert): UUID
@@ -52,4 +59,8 @@ interface CanonicalMediaStore {
     fun findOutdatedExternalIds(source: String, schemaVersion: Int, limit: Int): List<String>
 
     fun refreshFromTmdb(media: MovieMetadata, schemaVersion: Int): Int
+
+    fun findUnenrichedBySimkl(schemaVersion: Int, limit: Int): List<MediaBackfillCandidate>
+
+    fun markSimklSyncAttempted(mediaId: UUID, schemaVersion: Int, fallbackBackdropUrl: String? = null)
 }

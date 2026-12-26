@@ -14,9 +14,7 @@ import java.time.format.DateTimeParseException
 private const val API_KEY_PARAM = "api_key"
 private const val APPEND_TO_RESPONSE_PARAM = "append_to_response"
 private const val MOVIE_DETAILS_APPEND = "release_dates,alternative_titles,credits"
-private const val CANONICAL_MOVIE_APPEND = "videos,images"
-private const val INCLUDE_IMAGE_LANGUAGE_PARAM = "include_image_language"
-private const val ENGLISH_IMAGE_LANGUAGES = "en,null"
+private const val CANONICAL_MOVIE_APPEND = "videos"
 private const val TRAILER_SITE = "YouTube"
 private const val TRAILER_TYPE = "Trailer"
 private const val ENGLISH_LANGUAGE = "en"
@@ -27,7 +25,6 @@ internal class TmdbInvalidResponse : RuntimeException("TMDB returned an invalid 
 class TmdbClient(
     builder: RestClient.Builder,
     private val settings: TmdbSettings,
-    private val fanart: FanartClient,
 ) : MediaCatalog {
     private val http =
         builder
@@ -94,20 +91,14 @@ class TmdbClient(
         val detail =
             get(
                 "movie/$id",
-                mapOf(
-                    APPEND_TO_RESPONSE_PARAM to StringNode.valueOf(CANONICAL_MOVIE_APPEND),
-                    INCLUDE_IMAGE_LANGUAGE_PARAM to StringNode.valueOf(ENGLISH_IMAGE_LANGUAGES),
-                ),
+                mapOf(APPEND_TO_RESPONSE_PARAM to StringNode.valueOf(CANONICAL_MOVIE_APPEND)),
             )
         if (!detail.path("id").isIntegralNumber || detail.path("id").asLong() != id) {
             throw TmdbInvalidResponse()
         }
         val title = detail.optionalText("title")?.takeIf { it.isNotBlank() } ?: throw TmdbInvalidResponse()
         val trailer = selectTrailer(detail.path("videos"))
-        val artworkUrl =
-            fanart.movieThumb(id)
-                ?: selectEnglishBackdropPath(detail.path("images"))?.let(settings::backdropUrl)
-                ?: detail.optionalText("backdrop_path")?.let(settings::backdropUrl)
+        val artworkUrl = detail.optionalText("backdrop_path")?.let(settings::backdropUrl)
         val date = detail.optionalText("release_date")
         val year =
             try {
@@ -155,36 +146,6 @@ class TmdbClient(
             ?.key
     }
 
-    private fun selectEnglishBackdropPath(images: JsonNode): String? {
-        if (images.isMissingNode || images.isNull || !images.isObject) {
-            return null
-        }
-        val backdrops = images.path("backdrops")
-        if (!backdrops.isArray) {
-            return null
-        }
-        val candidates =
-            backdrops.mapNotNull { item ->
-                if (!item.isObject) {
-                    return@mapNotNull null
-                }
-                val lang = item.optionalText("iso_639_1")
-                val path = item.optionalText("file_path")?.takeIf { it.startsWith("/") && !it.startsWith("//") }
-                if (lang == ENGLISH_LANGUAGE && path != null) {
-                    BackdropCandidate(
-                        path = path,
-                        voteCount = item.path("vote_count").asInt(0),
-                        voteAverage = item.path("vote_average").asDouble(0.0),
-                    )
-                } else {
-                    null
-                }
-            }
-        return candidates
-            .maxWithOrNull(compareBy({ it.voteCount }, { it.voteAverage }, { it.path }))
-            ?.path
-    }
-
     private fun JsonNode.optionalText(name: String): String? {
         val value = path(name)
         if (value.isMissingNode || value.isNull) {
@@ -200,11 +161,5 @@ class TmdbClient(
         val key: String,
         val official: Boolean,
         val english: Boolean,
-    )
-
-    private data class BackdropCandidate(
-        val path: String,
-        val voteCount: Int,
-        val voteAverage: Double,
     )
 }

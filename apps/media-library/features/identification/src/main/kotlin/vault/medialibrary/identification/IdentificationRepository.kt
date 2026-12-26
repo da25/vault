@@ -131,6 +131,7 @@ class IdentificationRepository(
         snapshot: EntrySnapshot,
         result: Identification.Identified,
         media: MovieMetadata,
+        enrichment: CanonicalMovieUpsert? = null,
     ): IdentificationOutcome {
         val entry = entry(snapshot.command) ?: return IdentificationOutcome.SKIPPED
         val targetVersion = snapshot.command.policy.identificationVersion
@@ -159,6 +160,9 @@ class IdentificationRepository(
                     schemaVersion = snapshot.command.policy.metadataVersion,
                 ),
             )
+        if (enrichment != null) {
+            canonicalMedia.upsertMovie(enrichment)
+        }
         dsl
             .insertInto(ENTRY_IDENTIFICATION)
             .set(ENTRY_IDENTIFICATION.ENTRY_ID, entry.id)

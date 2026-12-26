@@ -111,6 +111,8 @@ internal class TemporalConfigurationTests {
             override fun purgeExpiredAuthorizations(): Int = 0
 
             override fun purgeStaleEntries(batchSize: Int): Int = 0
+
+            override fun backfillSimklMediaBatch(batchSize: Int): Int = 0
         }
     }
 

@@ -1,8 +1,10 @@
 package vault.medialibrary.identification
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import tools.jackson.databind.json.JsonMapper
+import vault.medialibrary.CatalogEnricher
 import vault.medialibrary.MediaCatalog
 import vault.medialibrary.connection.SourceDetailsReader
 import java.time.Instant
@@ -17,8 +19,28 @@ class EntryIdentifier internal constructor(
     private val mapper: JsonMapper,
     private val catalog: MediaCatalog,
     private val sourceDetails: SourceDetailsReader,
+    private val enricher: CatalogEnricher? = null,
     private val toolFactory: IdentificationToolFactory = IdentificationToolFactory(mapper, catalog),
 ) {
+    @Autowired
+    constructor(
+        chat: IdentificationChat,
+        configured: IdentificationPolicy,
+        repository: IdentificationRepository,
+        mapper: JsonMapper,
+        catalog: MediaCatalog,
+        sourceDetails: SourceDetailsReader,
+        enricher: CatalogEnricher,
+    ) : this(
+        chat = chat,
+        configured = configured,
+        repository = repository,
+        mapper = mapper,
+        catalog = catalog,
+        sourceDetails = sourceDetails,
+        enricher = enricher,
+        toolFactory = IdentificationToolFactory(mapper, catalog),
+    )
     fun identify(
         command: IdentificationCommand,
         attempt: Int,
@@ -79,8 +101,9 @@ class EntryIdentifier internal constructor(
 
             is Identification.Identified -> {
                 val canonical = catalog.canonicalMovie(decision.tmdbId)
+                val enrichment = enricher?.enrichMovieByTmdbId(decision.tmdbId)
                 checkpoint()
-                repository.accept(entry, decision, canonical)
+                repository.accept(entry, decision, canonical, enrichment)
             }
         }
     }
