@@ -14,9 +14,10 @@ import vault.medialibrary.simkl.SimklActivities
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklCredentials
 import vault.medialibrary.simkl.SimklMovieDetail
+import vault.medialibrary.simkl.SimklMovieListItem
+import vault.medialibrary.simkl.SimklMovieStatus
 import vault.medialibrary.simkl.SimklSettings
 import vault.medialibrary.simkl.SimklUnauthorizedException
-import vault.medialibrary.simkl.SimklWatchlistItem
 import vault.medialibrary.watchlist.WatchlistSort
 import java.time.Clock
 import java.time.Instant
@@ -121,8 +122,9 @@ internal class SimklWatchlistServiceTests {
     fun `initial sync pulls full list and safely handles malformed Simkl image paths`() {
         val mediaId = UUID.randomUUID()
         val item =
-            SimklWatchlistItem(
+            SimklMovieListItem(
                 simklId = 42L,
+                status = SimklMovieStatus.PLAN_TO_WATCH,
                 slug = "bad slug with spaces",
                 imdbId = "tt0000042",
                 title = "Test Movie",
@@ -134,10 +136,10 @@ internal class SimklWatchlistServiceTests {
         every { repository.getSyncState(accountId) } returns null
         every { client.fetchActivities(active.credentials) } returns
             SimklActivities("2026-12-25T09:00:00Z", "2026-12-25T09:00:00Z")
-        every { client.fetchPlanToWatchMovies(active.credentials) } returns listOf(item)
+        every { client.fetchAllMovies(active.credentials) } returns listOf(item)
         every { canonicalMedia.upsertMovie(any()) } returns mediaId
         justRun { repository.upsertWatchStatuses(accountId, any()) }
-        every { repository.retainOnlySimklIds(accountId, setOf(42L), STATUS_PLAN_TO_WATCH) } returns 0
+        every { repository.retainOnlySimklIds(accountId, setOf(42L)) } returns 0
         justRun { repository.saveSyncState(accountId, any(), any(), any(), any()) }
         every { repository.queryPlanToWatchPage(accountId, WatchlistSort.RELEASED, "", 0, 18) } returns
             WatchlistQueryPage(
@@ -174,9 +176,20 @@ internal class SimklWatchlistServiceTests {
     fun `incremental sync uses date_from, reconciles removals, and hydrates missing details resiliently`() {
         val mediaId1 = UUID.randomUUID()
         val mediaId2 = UUID.randomUUID()
-        val item1 = SimklWatchlistItem(1L, "one", "tt1", "Movie One", 2024, null, null)
+        val item1 =
+            SimklMovieListItem(1L, SimklMovieStatus.PLAN_TO_WATCH, "one", "tt1", "Movie One", 2024, null, null)
         val detail1 =
-            SimklMovieDetail(1L, "one", "tt1", "fanart1", "logo1", null, "yt1", 7.8, 120, listOf("Drama"), "Dir")
+            SimklMovieDetail(
+                simklId = 1L,
+                slug = "one",
+                imdbId = "tt1",
+                fanartPath = "fanart1",
+                logoPath = "logo1",
+                youtubeTrailerKey = "yt1",
+                runtimeMinutes = 120,
+                genres = listOf("Drama"),
+                director = "Dir",
+            )
 
         every { connections.getValidConnection(userId) } returns active
         every { repository.getSyncState(accountId) } returns
@@ -188,12 +201,12 @@ internal class SimklWatchlistServiceTests {
             )
         every { client.fetchActivities(active.credentials) } returns
             SimklActivities("2026-12-25T09:00:00Z", "2026-12-25T09:00:00Z")
-        every { client.fetchPlanToWatchMovies(active.credentials, dateFrom = "2026-12-24T00:00:00Z") } returns
+        every { client.fetchAllMovies(active.credentials, dateFrom = "2026-12-24T00:00:00Z") } returns
             listOf(item1)
-        every { client.fetchPlanToWatchSimklIds(active.credentials) } returns setOf(1L, 2L)
+        every { client.fetchAllMovieSimklIds(active.credentials) } returns setOf(1L, 2L)
         every { canonicalMedia.upsertMovie(any()) } returns mediaId1
         justRun { repository.upsertWatchStatuses(accountId, any()) }
-        every { repository.retainOnlySimklIds(accountId, setOf(1L, 2L), STATUS_PLAN_TO_WATCH) } returns 1
+        every { repository.retainOnlySimklIds(accountId, setOf(1L, 2L)) } returns 1
         justRun { repository.saveSyncState(accountId, any(), any(), any(), any()) }
         every { repository.queryPlanToWatchPage(accountId, WatchlistSort.RELEASED, "", 0, 18) } returns
             WatchlistQueryPage(

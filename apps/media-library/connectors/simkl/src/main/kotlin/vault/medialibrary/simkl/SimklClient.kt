@@ -4,6 +4,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
+import java.time.LocalDate
 import java.time.OffsetDateTime
 
 /**
@@ -31,57 +32,57 @@ class SimklClient(
         )
     }
 
-    /** Returns the top-level `all` and `movies.plantowatch` timestamps from `GET /sync/activities`. */
+    /** Returns the top-level `all` and `movies.all` timestamps from `GET /sync/activities`. */
     fun fetchActivities(creds: SimklCredentials): SimklActivities? {
         val dto = callAuthorized { syncApi.activities(bearer(creds.accessToken)) } ?: return null
-        val planToWatch =
-            dto.movies.planToWatch?.takeIf { it.isNotBlank() }
-                ?: dto.movies.all?.takeIf { it.isNotBlank() }
+        val moviesAll =
+            dto.movies.all?.takeIf { it.isNotBlank() }
+                ?: dto.movies.planToWatch?.takeIf { it.isNotBlank() }
+                ?: dto.movies.completed?.takeIf { it.isNotBlank() }
         return SimklActivities(
             all = dto.all?.takeIf { it.isNotBlank() },
-            moviesPlanToWatch = planToWatch,
+            moviesAll = moviesAll,
         )
     }
 
     /**
-     * Pulls the user's movies Plan to Watch list from `GET /sync/all-items/movies/plantowatch`.
+     * Pulls all tracked movies (`plantowatch`, `completed`, `dropped`) from `GET /sync/all-items/movies`.
      * Pass `dateFrom` (the saved top-level `all` timestamp) on incremental syncs so Simkl returns only the delta.
      */
-    fun fetchPlanToWatchMovies(creds: SimklCredentials, dateFrom: String? = null): List<SimklWatchlistItem> {
+    fun fetchAllMovies(creds: SimklCredentials, dateFrom: String? = null): List<SimklMovieListItem> {
         val normalizedDateFrom = dateFrom?.takeIf { it.isNotBlank() }
         val dto =
             callAuthorized {
-                syncApi.planToWatchMovies(bearer(creds.accessToken), dateFrom = normalizedDateFrom)
+                syncApi.allMovies(bearer(creds.accessToken), dateFrom = normalizedDateFrom)
             } ?: return emptyList()
         return dto.movies.orEmpty().mapNotNull { entry ->
             val movie = entry.movie
+            val status = parseStatus(entry.status) ?: return@mapNotNull null
             if (movie.ids.simkl <= 0L || movie.title.isBlank()) {
                 return@mapNotNull null
             }
-            val addedAt =
-                entry.addedToWatchlistAt?.takeIf { it.isNotBlank() }?.let {
-                    runCatching { OffsetDateTime.parse(it) }.getOrNull()
-                }
-            SimklWatchlistItem(
+            SimklMovieListItem(
                 simklId = movie.ids.simkl,
+                status = status,
                 slug = movie.ids.slug?.takeIf { it.isNotBlank() },
                 imdbId = movie.ids.imdb?.takeIf { it.isNotBlank() },
                 title = movie.title,
                 year = movie.year,
                 posterPath = movie.poster?.takeIf { it.isNotBlank() },
-                addedAt = addedAt,
+                addedAt = parseTimestamp(entry.addedToWatchlistAt),
+                watchedAt = parseTimestamp(entry.lastWatchedAt),
                 tmdbId = parseTmdbId(movie.ids.tmdb),
             )
         }
     }
 
     /**
-     * Pulls only `ids.simkl` for the user's movies Plan to Watch list (`extended=simkl_ids_only`, up to 60,000 IDs)
-     * so deletions/completions made on Simkl can be reconciled cheaply without downloading full metadata.
+     * Pulls only `ids.simkl` across all tracked movies (`extended=simkl_ids_only`, up to 60,000 IDs)
+     * so removals made on Simkl can be reconciled cheaply without downloading full metadata.
      */
-    fun fetchPlanToWatchSimklIds(creds: SimklCredentials): Set<Long> {
+    fun fetchAllMovieSimklIds(creds: SimklCredentials): Set<Long> {
         val dto =
-            callAuthorized { syncApi.planToWatchMovieIds(bearer(creds.accessToken)) }
+            callAuthorized { syncApi.allMovieIds(bearer(creds.accessToken)) }
                 ?: return emptySet()
         return dto.movies
             .orEmpty()
@@ -127,14 +128,34 @@ class SimklClient(
             fanartPath = dto.fanart?.takeIf { it.isNotBlank() },
             logoPath = dto.logo?.takeIf { it.isNotBlank() },
             posterPath = dto.poster?.takeIf { it.isNotBlank() },
+            releasedDate = parseLocalDate(dto.released),
             youtubeTrailerKey = bestTrailer,
-            rating = dto.ratings?.imdb?.rating ?: dto.ratings?.simkl?.rating,
-            runtimeMinutes = dto.runtime,
+            runtimeMinutes = dto.runtime?.takeIf { it > 0 },
             genres = dto.genres.orEmpty().filter { it.isNotBlank() },
             director = dto.director?.takeIf { it.isNotBlank() },
+            overview = dto.overview?.takeIf { it.isNotBlank() },
+            originalLanguage = dto.originalLanguage?.takeIf { it.isNotBlank() },
+            country = dto.country?.takeIf { it.isNotBlank() },
+            certification = dto.certification?.takeIf { it.isNotBlank() },
             tmdbId = parseTmdbId(dto.ids.tmdb),
         )
     }
+
+    private fun parseStatus(raw: String?): SimklMovieStatus? = when (raw?.trim()?.lowercase()) {
+        "plantowatch" -> SimklMovieStatus.PLAN_TO_WATCH
+        "completed" -> SimklMovieStatus.WATCHED
+        "dropped" -> SimklMovieStatus.DROPPED
+        else -> null
+    }
+
+    private fun parseTimestamp(raw: String?): OffsetDateTime? =
+        raw?.takeIf { it.isNotBlank() }?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
+
+    private fun parseLocalDate(raw: String?): LocalDate? = raw
+        ?.trim()
+        ?.take(10)
+        ?.takeIf { it.length == 10 }
+        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     private fun parseTmdbId(raw: String?): Long? = raw?.trim()?.toLongOrNull()?.takeIf { it > 0L }
 
