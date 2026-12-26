@@ -9,11 +9,12 @@ import vault.medialibrary.CatalogEnrichmentResult
 import vault.medialibrary.MediaCatalog
 import vault.medialibrary.connection.ExpiredAuthorizationCleaner
 import vault.medialibrary.inventory.InventoryRepository
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 
 private val logger = KotlinLogging.logger {}
-private const val SIMKL_BACKFILL_SCHEMA_VERSION = 1
+private const val SIMKL_BACKFILL_SCHEMA_VERSION = 2
 private const val SIMKL_BACKFILL_CONCURRENCY = 4
 
 @ActivityInterface
@@ -78,7 +79,12 @@ internal class MaintenanceActivitiesImpl(
                                             null
                                         }
                                     val upsertedId =
-                                        canonicalMedia.upsertMovie(enrichment.copy(backdropUrl = resolvedBackdrop))
+                                        canonicalMedia.upsertMovie(
+                                            enrichment.copy(
+                                                backdropUrl = resolvedBackdrop,
+                                                schemaVersion = SIMKL_BACKFILL_SCHEMA_VERSION,
+                                            ),
+                                        )
                                     if (upsertedId != candidate.mediaId ||
                                         (candidate.hasLegacyFanartBackdrop && resolvedBackdrop == null)
                                     ) {
@@ -117,7 +123,13 @@ internal class MaintenanceActivitiesImpl(
                         }
                     }
                 }
-            futures.forEach { it.get() }
+            futures.forEach { future ->
+                try {
+                    future.get()
+                } catch (ex: ExecutionException) {
+                    throw ex.cause ?: ex
+                }
+            }
         }
         logger.atInfo {
             message = "Simkl canonical media backfill batch completed"

@@ -4,7 +4,7 @@ import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
 
-internal const val SIMKL_MEDIA_BACKFILL_WORKFLOW_ID = "backfill-simkl-canonical-media-v1"
+internal const val SIMKL_MEDIA_BACKFILL_WORKFLOW_ID = "backfill-simkl-canonical-media-v2"
 
 @WorkflowInterface
 interface SimklMediaBackfillWorkflow {
