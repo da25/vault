@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary.watchlist.simkl
 
 import io.mockk.every
 import io.mockk.mockk

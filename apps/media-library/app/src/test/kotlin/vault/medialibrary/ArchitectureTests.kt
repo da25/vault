@@ -94,6 +94,7 @@ class ArchitectureTests {
                 "vault.medialibrary.media..",
                 "vault.medialibrary.playback..",
                 "vault.medialibrary.sync..",
+                "vault.medialibrary.watchlist",
             ).should()
             .dependOnClassesThat()
             .resideInAnyPackage(

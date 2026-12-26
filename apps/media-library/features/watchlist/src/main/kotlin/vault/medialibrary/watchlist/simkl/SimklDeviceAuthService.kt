@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary.watchlist.simkl
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import org.jooq.DSLContext

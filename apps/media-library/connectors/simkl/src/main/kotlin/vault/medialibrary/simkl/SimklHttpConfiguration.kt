@@ -1,10 +1,5 @@
 package vault.medialibrary.simkl
 
-import io.github.resilience4j.micrometer.tagged.TaggedRateLimiterMetrics
-import io.github.resilience4j.ratelimiter.RateLimiter
-import io.github.resilience4j.ratelimiter.RateLimiterConfig
-import io.github.resilience4j.ratelimiter.RateLimiterRegistry
-import io.github.resilience4j.ratelimiter.RequestNotPermitted
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.springframework.beans.factory.annotation.Autowired
@@ -21,6 +16,7 @@ import org.springframework.web.client.support.RestClientHttpServiceGroupConfigur
 import org.springframework.web.service.registry.ImportHttpServices
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
+import vault.medialibrary.OutboundRateLimiterInterceptor
 import java.net.URI
 import java.nio.charset.StandardCharsets
 
@@ -94,29 +90,18 @@ constructor(
 ) : ClientHttpRequestInterceptor {
     constructor(settings: SimklSettings) : this(settings, SimpleMeterRegistry())
 
-    private val limiter: RateLimiter =
-        RateLimiterRegistry
-            .of(
-                RateLimiterConfig
-                    .custom()
-                    .limitRefreshPeriod(settings.requestInterval)
-                    .limitForPeriod(1)
-                    .timeoutDuration(settings.requestWaitTimeout)
-                    .build(),
-            ).also { registry ->
-                TaggedRateLimiterMetrics.ofRateLimiterRegistry(registry).bindTo(meters)
-            }.rateLimiter("simkl-authed")
+    private val delegate =
+        OutboundRateLimiterInterceptor(
+            name = "simkl-authed",
+            interval = settings.requestInterval,
+            waitTimeout = settings.requestWaitTimeout,
+            meters = meters,
+            onRateLimited = { SimklRateLimitException("Simkl authenticated request budget is busy") },
+        )
 
     override fun intercept(
         request: HttpRequest,
         body: ByteArray,
         execution: ClientHttpRequestExecution,
-    ): ClientHttpResponse {
-        try {
-            RateLimiter.waitForPermission(limiter)
-        } catch (_: RequestNotPermitted) {
-            throw SimklRateLimitException("Simkl authenticated request budget is busy")
-        }
-        return execution.execute(request, body)
-    }
+    ): ClientHttpResponse = delegate.intercept(request, body, execution)
 }
