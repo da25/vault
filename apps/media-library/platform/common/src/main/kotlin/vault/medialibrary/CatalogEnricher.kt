@@ -10,7 +10,7 @@ sealed interface CatalogEnrichmentResult {
 
 /**
  * Public, unauthenticated movie catalog enrichment port (requires no user OAuth account).
- * Used during identification and one-time backfill to enrich canonical `media` rows with
+ * Used during identification to enrich canonical `media` rows with
  * Simkl fanart, logos, release dates, runtime, genres, director, and overview.
  */
 interface CatalogEnricher {
