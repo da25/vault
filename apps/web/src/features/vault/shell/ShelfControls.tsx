@@ -106,6 +106,8 @@ export interface SortOption<T extends string> {
   value: T;
   label: string;
   icon: LucideIcon;
+  iconClassName?: string;
+  triggerClassName?: string;
 }
 
 export function SortSelect<T extends string>({
@@ -134,7 +136,11 @@ export function SortSelect<T extends string>({
         onChange(next as T);
       }}
     >
-      <Select.Trigger className="dock-icon-btn" aria-label={triggerLabel} title={triggerLabel}>
+      <Select.Trigger
+        className={`dock-icon-btn ${current?.triggerClassName ?? ""}`}
+        aria-label={triggerLabel}
+        title={triggerLabel}
+      >
         {ActiveIcon && <ActiveIcon size={14} aria-hidden="true" />}
       </Select.Trigger>
       <Select.Portal>
@@ -152,7 +158,11 @@ export function SortSelect<T extends string>({
                 return (
                   <Select.Item key={opt.value} value={opt.value} className="vault-select-item">
                     <span className="flex items-center gap-2">
-                      <Icon size={13} className="text-white/55" aria-hidden="true" />
+                      <Icon
+                        size={13}
+                        className={opt.iconClassName ?? "text-white/55"}
+                        aria-hidden="true"
+                      />
                       <Select.ItemText>{opt.label}</Select.ItemText>
                     </span>
                     <Select.ItemIndicator>

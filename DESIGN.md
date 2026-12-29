@@ -203,7 +203,7 @@ Vault uses **Tonal & Frosted Depth**: surfaces step subtly from Carbon (`#08080a
 ### MediaControlButton (3-Tier Circular Media Control)
 Unified circular control vocabulary shared across `TrailerStage` and the Media Detail hero:
 - **Primary (`tier="primary"`):** `40px × 40px` solid Pure White circle (`#fff`, `#09090b` icon) with `0 6px 22px rgba(0,0,0,0.45)` shadow; scales to `1.06` on hover and `0.95` on active. Reserved strictly for Play.
-- **Glass (`tier="glass"`):** `36px × 36px` frosted dark circle (`bg-black/45`, `1px` `white/14` rim, `backdrop-blur-md`) for persistent state toggles (Watchlist, Watched). Active state lifts to `white/20` fill and `white/30` rim; Watched uses Phosphor Green tint (`emerald-400/15` fill, `emerald-400/45` rim, `emerald-300` icon).
+- **Glass (`tier="glass"`):** `36px × 36px` frosted dark circle (`bg-black/45`, `1px` `white/14` rim, `backdrop-blur-md`) for persistent state toggles (`Bookmark` for Watchlist, `Eye` for Watched; `Eye` / `EyeOff` in the Library watch filter). Active state lifts to `white/20` fill and `white/30` rim; Watched uses Phosphor Green tint (`emerald-400/15` fill, `emerald-400/45` rim, `emerald-300` icon).
 - **Ghost (`tier="ghost"`):** `36px × 36px` borderless floating Lucide symbol (`white/75`) that reveals a subtle frosted hover disc (`white/14`, `#fff` icon). Reserved strictly for ephemeral viewport chrome (Mute, Fullscreen, Close).
 
 ### VaultDock & Navigation Controls

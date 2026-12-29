@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Check } from "lucide-react";
+import { Bookmark, Eye } from "lucide-react";
 import {
   getGetMediaQueryKey,
   getListMediaInfiniteQueryKey,
@@ -82,7 +82,7 @@ export function WatchStatusToggles({
           onClick={() => toggle(watched ? "NONE" : "WATCHED")}
           className={`dock-icon-btn ${watched ? "!border-emerald-400/40 !text-emerald-300" : ""}`}
         >
-          <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+          <Eye size={13} aria-hidden="true" />
         </button>
       </div>
     );
@@ -113,7 +113,7 @@ export function WatchStatusToggles({
         title={watched ? "Watched" : "Mark as Watched"}
         onClick={() => toggle(watched ? "NONE" : "WATCHED")}
       >
-        <Check size={15} strokeWidth={2.4} aria-hidden="true" />
+        <Eye size={15} aria-hidden="true" />
       </MediaControlButton>
     </div>
   );
