@@ -1,9 +1,10 @@
 "use client";
 
 import { useDeferredValue, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowDownAZ, CalendarArrowDown, ClockArrowDown } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { formatErrorDiagnostics } from "@/lib/http";
+import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
@@ -14,7 +15,7 @@ import {
   type WatchlistSort,
 } from "../lib/watchlist";
 import { MediaGrid } from "../media/MediaGrid";
-import { LibraryPlaybackBar } from "../library/LibraryPlaybackBar";
+import { WatchStatusToggles } from "../media/WatchStatusToggles";
 import { DockRightControls } from "../shell/DockRightControls";
 import {
   SearchPill,
@@ -27,9 +28,7 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
-import { WatchlistActionsBar } from "./WatchlistActionsBar";
 
-const EMPTY_IDS: string[] = [];
 const WATCHLIST_SORT_OPTIONS: readonly SortOption<WatchlistSort>[] = [
   { value: "RELEASED", label: "Recently released", icon: CalendarArrowDown },
   { value: "RECENT", label: "Recently added", icon: ClockArrowDown },
@@ -39,6 +38,7 @@ const WATCHLIST_SORT_VALUES = ["RELEASED", "RECENT", "TITLE"] as const;
 
 /** `/watchlist` route view: mounts ONLY Simkl watchlist hooks. Zero Library/Sync overhead. */
 export function WatchlistView() {
+  const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
     watchlistAccounts,
@@ -57,6 +57,7 @@ export function WatchlistView() {
   const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
   const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
+  const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
   const watchlistQuery = useWatchlistInfinite({
     sort,
@@ -65,10 +66,15 @@ export function WatchlistView() {
   });
 
   const rawError =
-    signOutError ?? (watchlistQuery.error instanceof Error ? watchlistQuery.error.message : null);
+    (watchError?.error instanceof Error ? watchError.error.message : null) ??
+    signOutError ??
+    (watchlistQuery.error instanceof Error ? watchlistQuery.error.message : null);
+  const needsSimklAccounts =
+    watchError?.error instanceof VaultError &&
+    (watchError.error.status === 403 || watchError.error.status === 409);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
-    watchlistQuery.errorUpdatedAt,
+    watchlistQuery.errorUpdatedAt + (watchError?.count ?? 0),
   );
 
   if (isConnectionsPending) {
@@ -89,7 +95,7 @@ export function WatchlistView() {
   const watchlistById = new Map<string, WatchlistMedia>();
   for (const page of watchlistQuery.data?.pages ?? []) {
     for (const item of page.items) {
-      watchlistById.set(item.id, item);
+      watchlistById.set(item.mediaId, item);
     }
   }
   const items = [...watchlistById.values()].map(watchlistToMedia);
@@ -187,38 +193,43 @@ export function WatchlistView() {
             logoUrl: watchlistById.get(media.id)?.logoUrl,
             showTitleOverlay: true,
           })}
-          renderStageFooter={(media) => {
-            const watchlistItem = watchlistById.get(media.id);
-            if (!watchlistItem) return null;
-            if (watchlistItem.libraryMediaId != null) {
-              return (
-                <div className="flex w-full min-w-0 flex-col items-start gap-2">
-                  <LibraryPlaybackBar
-                    mediaId={watchlistItem.libraryMediaId}
-                    connectionIds={EMPTY_IDS}
-                  />
-                  <WatchlistActionsBar item={watchlistItem} />
-                </div>
-              );
-            }
-            return <WatchlistActionsBar item={watchlistItem} />;
-          }}
+          renderStageFooter={(media) => (
+            <WatchStatusToggles
+              mediaId={media.id}
+              status="PLAN_TO_WATCH"
+              sound={sound}
+              variant="stage"
+              onError={(err) =>
+                setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+              }
+            />
+          )}
         />
       )}
 
       <ErrorToast
         message={visibleMessage}
-        diagnostics={visibleMessage ? formatErrorDiagnostics(watchlistQuery.error) : null}
-        onRetry={
-          watchlistQuery.error
-            ? () => {
-                feedback(sound, "open");
-                reset();
-                void watchlistQuery.refetch();
-              }
-            : undefined
+        diagnostics={
+          visibleMessage && !needsSimklAccounts
+            ? formatErrorDiagnostics(watchlistQuery.error)
+            : null
         }
-        onDismiss={dismiss}
+        actionLabel={needsSimklAccounts ? "Accounts" : undefined}
+        onRetry={
+          needsSimklAccounts
+            ? () => router.push("/accounts")
+            : watchlistQuery.error
+              ? () => {
+                  feedback(sound, "open");
+                  reset();
+                  void watchlistQuery.refetch();
+                }
+              : undefined
+        }
+        onDismiss={() => {
+          setWatchError(null);
+          dismiss();
+        }}
       />
     </div>
   );

@@ -14,6 +14,8 @@ private const val DEFAULT_REQUEST_TIMEOUT_SECONDS = 10L
 private const val DEFAULT_REFRESH_LEEWAY_HOURS = 24L
 private const val DEFAULT_REQUEST_INTERVAL_MILLIS = 110L
 private const val DEFAULT_REQUEST_WAIT_TIMEOUT_SECONDS = 5L
+private const val DEFAULT_WRITE_INTERVAL_MILLIS = 1_050L
+private const val DEFAULT_WRITE_LOCKOUT_SECONDS = 20L
 
 @Validated
 @ConfigurationProperties("app.simkl")
@@ -21,7 +23,7 @@ class SimklSettings(
     val issuer: URI = URI.create("https://simkl.com"),
     val clientId: String = "",
     @field:NotBlank
-    val scope: String = "media:read",
+    val scope: String = "media:read media:write",
     @field:NotBlank
     val appName: String = "vault-local",
     @field:NotBlank
@@ -33,6 +35,8 @@ class SimklSettings(
     val tokenRefreshLeeway: Duration = Duration.ofHours(DEFAULT_REFRESH_LEEWAY_HOURS),
     val requestInterval: Duration = Duration.ofMillis(DEFAULT_REQUEST_INTERVAL_MILLIS),
     val requestWaitTimeout: Duration = Duration.ofSeconds(DEFAULT_REQUEST_WAIT_TIMEOUT_SECONDS),
+    val writeInterval: Duration = Duration.ofMillis(DEFAULT_WRITE_INTERVAL_MILLIS),
+    val writeLockoutDuration: Duration = Duration.ofSeconds(DEFAULT_WRITE_LOCKOUT_SECONDS),
 ) {
     init {
         requireHttpBaseUri(issuer, "app.simkl.issuer")

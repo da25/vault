@@ -6,6 +6,7 @@ import org.springframework.web.client.body
 import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.StringNode
+import vault.medialibrary.CastMember
 import vault.medialibrary.MediaCatalog
 import vault.medialibrary.MovieMetadata
 import java.time.LocalDate
@@ -114,6 +115,38 @@ class TmdbClient(
             backdropUrl = artworkUrl,
             youtubeTrailerKey = trailer,
         )
+    }
+
+    override fun movieCast(tmdbId: Long, limit: Int): List<CastMember> {
+        if (tmdbId <= 0L || limit <= 0) {
+            return emptyList()
+        }
+        val credits = get("movie/$tmdbId/credits")
+        val cast = credits.path("cast")
+        if (!cast.isArray) {
+            return emptyList()
+        }
+        val profileBase = settings.imageBaseUrl.toString().trimEnd('/') + "/w300"
+        return cast
+            .mapNotNull { member ->
+                if (!member.isObject) {
+                    return@mapNotNull null
+                }
+                val id = member.path("id").asLong(0L)
+                val name = member.optionalText("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (id <= 0L) {
+                    return@mapNotNull null
+                }
+                val character = member.optionalText("character")?.takeIf { it.isNotBlank() }
+                val profilePath =
+                    member.optionalText("profile_path")?.takeIf { it.startsWith("/") && !it.startsWith("//") }
+                CastMember(
+                    id = id,
+                    name = name,
+                    character = character,
+                    profileUrl = profilePath?.let { "$profileBase$it" },
+                )
+            }.take(limit)
     }
 
     private fun selectTrailer(videos: JsonNode): String? {

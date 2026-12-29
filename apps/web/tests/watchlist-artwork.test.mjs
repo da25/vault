@@ -60,6 +60,7 @@ test("watchlistQueryKey applies defaults and distinguishes sort and search", () 
 test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
   const mapped = watchlistToMedia({
     id: "simkl:42",
+    mediaId: "0194b8a0-0000-7000-8000-000000000042",
     simklId: 42,
     title: "The Holdovers",
     year: 2023,
@@ -74,7 +75,7 @@ test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
   });
 
   assert.deepEqual(mapped, {
-    id: "simkl:42",
+    id: "0194b8a0-0000-7000-8000-000000000042",
     type: "movie",
     title: "The Holdovers",
     backdropUrl: undefined,

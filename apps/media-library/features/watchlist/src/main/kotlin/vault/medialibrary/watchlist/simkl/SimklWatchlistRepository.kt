@@ -9,6 +9,7 @@ import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.MEDIA_METADATA_SYNC
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS_SYNC
+import vault.medialibrary.simkl.SimklMovieIds
 import vault.medialibrary.watchlist.WatchlistSort
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -271,5 +272,69 @@ class SimklWatchlistRepository(private val dsl: DSLContext) {
                 )
             }
         return WatchlistQueryPage(rows = rows, hasMore = hasMore)
+    }
+
+    fun findExternalIds(mediaId: UUID): SimklMovieIds? {
+        val exists =
+            dsl.fetchExists(
+                dsl
+                    .selectOne()
+                    .from(MEDIA)
+                    .where(MEDIA.ID.eq(mediaId)),
+            )
+        if (!exists) {
+            return null
+        }
+        val rows =
+            dsl
+                .select(MEDIA_EXTERNAL_ID.SOURCE, MEDIA_EXTERNAL_ID.EXTERNAL_ID)
+                .from(MEDIA_EXTERNAL_ID)
+                .where(MEDIA_EXTERNAL_ID.MEDIA_ID.eq(mediaId))
+                .fetch()
+        var simklId: Long? = null
+        var imdbId: String? = null
+        var tmdbId: Long? = null
+        for (row in rows) {
+            val source = row[MEDIA_EXTERNAL_ID.SOURCE]?.lowercase()
+            val value = row[MEDIA_EXTERNAL_ID.EXTERNAL_ID]?.trim()
+            when (source) {
+                MediaMetadataSources.SIMKL -> simklId = value?.toLongOrNull()
+                MediaMetadataSources.IMDB -> imdbId = value?.takeIf { it.isNotEmpty() }
+                MediaMetadataSources.TMDB -> tmdbId = value?.toLongOrNull()
+            }
+        }
+        return SimklMovieIds(simklId = simklId, imdbId = imdbId, tmdbId = tmdbId)
+    }
+
+    fun upsertSingleWatchStatus(
+        accountId: UUID,
+        mediaId: UUID,
+        status: String,
+        addedAt: OffsetDateTime?,
+        watchedAt: OffsetDateTime?,
+    ) {
+        dsl
+            .insertInto(WATCH_STATUS)
+            .set(WATCH_STATUS.ACCOUNT_ID, accountId)
+            .set(WATCH_STATUS.MEDIA_ID, mediaId)
+            .set(WATCH_STATUS.STATUS, status)
+            .set(WATCH_STATUS.ADDED_AT, addedAt)
+            .set(WATCH_STATUS.WATCHED_AT, watchedAt)
+            .onConflict(WATCH_STATUS.ACCOUNT_ID, WATCH_STATUS.MEDIA_ID)
+            .doUpdate()
+            .set(WATCH_STATUS.STATUS, status)
+            .set(WATCH_STATUS.ADDED_AT, addedAt)
+            .set(WATCH_STATUS.WATCHED_AT, watchedAt)
+            .execute()
+    }
+
+    fun deleteSingleWatchStatus(accountId: UUID, mediaId: UUID) {
+        dsl
+            .deleteFrom(WATCH_STATUS)
+            .where(
+                WATCH_STATUS.ACCOUNT_ID
+                    .eq(accountId)
+                    .and(WATCH_STATUS.MEDIA_ID.eq(mediaId)),
+            ).execute()
     }
 }

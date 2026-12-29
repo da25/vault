@@ -55,8 +55,19 @@ data class SimklMovieListItem(
     val tmdbId: Long? = null,
 )
 
+data class SimklRecommendedMovie(
+    val simklId: Long,
+    val slug: String? = null,
+    val title: String,
+    val year: Int? = null,
+    val fanartPath: String? = null,
+    val logoPath: String? = null,
+)
+
 data class SimklMovieDetail(
     val simklId: Long,
+    val title: String? = null,
+    val year: Int? = null,
     val slug: String? = null,
     val imdbId: String? = null,
     val fanartPath: String? = null,
@@ -72,6 +83,8 @@ data class SimklMovieDetail(
     val country: String? = null,
     val certification: String? = null,
     val tmdbId: Long? = null,
+    val recommendations: List<SimklRecommendedMovie> = emptyList(),
+    val similar: List<SimklRecommendedMovie> = emptyList(),
 )
 
 sealed interface SimklDevicePollResult {
@@ -86,7 +99,22 @@ sealed interface SimklDevicePollResult {
     data object Denied : SimklDevicePollResult
 }
 
+data class SimklMovieIds(
+    val simklId: Long? = null,
+    val imdbId: String? = null,
+    val tmdbId: Long? = null,
+) {
+    fun hasAny(): Boolean =
+        (simklId != null && simklId > 0L) || !imdbId.isNullOrBlank() || (tmdbId != null && tmdbId > 0L)
+}
+
 class SimklUnauthorizedException : RuntimeException("Simkl access token rejected (401)")
+
+class SimklInsufficientScopeException :
+    DomainException(
+        HttpStatus.FORBIDDEN,
+        "Reconnect Simkl in Accounts to enable Watchlist and Watched updates.",
+    )
 
 class SimklOAuthRejectedException(message: String) : DomainException(HttpStatus.UNAUTHORIZED, message)
 

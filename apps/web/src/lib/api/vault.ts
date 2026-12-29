@@ -42,9 +42,13 @@ import type {
   ListMediaParams,
   ListSyncsParams,
   ListWatchlistParams,
-  Media,
+  MediaDetail,
+  MediaEnrichment,
+  MediaResolveRequest,
+  MediaResolveResponse,
   Playback,
   Sync,
+  UpdateWatchStatusRequest,
   WatchlistPage,
 } from "./vault.schemas.ts";
 
@@ -1176,6 +1180,85 @@ export function useListMediaInfinite<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getResolveMediaUrl = () => {
+  return `/api/media/resolve`;
+};
+
+export const resolveMedia = async (
+  mediaResolveRequest: MediaResolveRequest,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<MediaResolveResponse> => {
+  return vaultFetch<MediaResolveResponse>(getResolveMediaUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(mediaResolveRequest),
+  });
+};
+
+export const getResolveMediaMutationKey = () => ["resolveMedia"] as const;
+
+export const getResolveMediaMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof resolveMedia>>,
+    TError,
+    ResolveMediaMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof vaultFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof resolveMedia>>,
+  TError,
+  ResolveMediaMutationVariables,
+  TContext
+> => {
+  const mutationKey = getResolveMediaMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof resolveMedia>>,
+    ResolveMediaMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return resolveMedia(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ResolveMediaMutationResult = NonNullable<Awaited<ReturnType<typeof resolveMedia>>>;
+export type ResolveMediaMutationBody = MediaResolveRequest;
+export type ResolveMediaMutationError = ErrorType<unknown>;
+export type ResolveMediaMutationVariables = { data: MediaResolveRequest };
+
+export const useResolveMedia = <TError = ErrorType<unknown>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof resolveMedia>>,
+      TError,
+      ResolveMediaMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof resolveMedia>>,
+  TError,
+  ResolveMediaMutationVariables,
+  TContext
+> => {
+  return useMutation(getResolveMediaMutationOptions(options), queryClient);
+};
+
 export const getGetMediaUrl = (id: string) => {
   return `/api/media/${id}`;
 };
@@ -1183,8 +1266,8 @@ export const getGetMediaUrl = (id: string) => {
 export const getMedia = async (
   id: string,
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<Media> => {
-  return vaultFetch<Media>(getGetMediaUrl(id), {
+): Promise<MediaDetail> => {
+  return vaultFetch<MediaDetail>(getGetMediaUrl(id), {
     ...options,
     method: "GET",
   });
@@ -1285,6 +1368,127 @@ export function useGetMedia<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetMediaQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetMediaEnrichmentUrl = (id: string) => {
+  return `/api/media/${id}/enrichment`;
+};
+
+export const getMediaEnrichment = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<MediaEnrichment> => {
+  return vaultFetch<MediaEnrichment>(getGetMediaEnrichmentUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMediaEnrichmentQueryKey = (id: string) => {
+  return [`/api/media/${id}/enrichment`] as const;
+};
+
+export const getGetMediaEnrichmentQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getMediaEnrichment>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMediaEnrichmentQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMediaEnrichment>>> = ({ signal }) =>
+    getMediaEnrichment(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getMediaEnrichment>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetMediaEnrichmentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMediaEnrichment>>
+>;
+export type GetMediaEnrichmentQueryError = ErrorType<unknown>;
+
+export function useGetMediaEnrichment<
+  TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getMediaEnrichment>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMediaEnrichment>>,
+          TError,
+          Awaited<ReturnType<typeof getMediaEnrichment>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetMediaEnrichment<
+  TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getMediaEnrichment>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMediaEnrichment>>,
+          TError,
+          Awaited<ReturnType<typeof getMediaEnrichment>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetMediaEnrichment<
+  TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getMediaEnrichment>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetMediaEnrichment<
+  TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getMediaEnrichment>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetMediaEnrichmentQueryOptions(id, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -1436,6 +1640,88 @@ export function useListMediaEntries<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getUpdateWatchStatusUrl = (id: string) => {
+  return `/api/media/${id}/watch-status`;
+};
+
+export const updateWatchStatus = async (
+  id: string,
+  updateWatchStatusRequest: UpdateWatchStatusRequest,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<void> => {
+  return vaultFetch<void>(getUpdateWatchStatusUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(updateWatchStatusRequest),
+  });
+};
+
+export const getUpdateWatchStatusMutationKey = () => ["updateWatchStatus"] as const;
+
+export const getUpdateWatchStatusMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateWatchStatus>>,
+    TError,
+    UpdateWatchStatusMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof vaultFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateWatchStatus>>,
+  TError,
+  UpdateWatchStatusMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateWatchStatusMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateWatchStatus>>,
+    UpdateWatchStatusMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateWatchStatus(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateWatchStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateWatchStatus>>
+>;
+export type UpdateWatchStatusMutationBody = UpdateWatchStatusRequest;
+export type UpdateWatchStatusMutationError = ErrorType<unknown>;
+export type UpdateWatchStatusMutationVariables = { id: string; data: UpdateWatchStatusRequest };
+
+export const useUpdateWatchStatus = <TError = ErrorType<unknown>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateWatchStatus>>,
+      TError,
+      UpdateWatchStatusMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateWatchStatus>>,
+  TError,
+  UpdateWatchStatusMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateWatchStatusMutationOptions(options), queryClient);
+};
 
 export const getCreatePlaybackUrl = () => {
   return `/api/playbacks`;

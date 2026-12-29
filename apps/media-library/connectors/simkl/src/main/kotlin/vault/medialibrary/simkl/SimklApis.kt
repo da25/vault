@@ -1,13 +1,16 @@
 package vault.medialibrary.simkl
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.service.annotation.GetExchange
+import org.springframework.web.service.annotation.PostExchange
 
 /** Authenticated Simkl user endpoints (`simkl-authed` HTTP service group). */
 interface SimklUsersApi {
@@ -30,6 +33,70 @@ interface SimklSyncApi {
 
     @GetExchange("/sync/all-items/movies?extended=simkl_ids_only")
     fun allMovieIds(@RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String): SimklMovieIdsDto?
+
+    @PostExchange("/sync/add-to-list")
+    fun addToList(
+        @RequestHeader(HttpHeaders.AUTHORIZATION)
+        authorization: String,
+        @RequestBody
+        request: SimklAddToListRequest,
+    ): String?
+
+    @PostExchange("/sync/history")
+    fun addToHistory(
+        @RequestHeader(HttpHeaders.AUTHORIZATION)
+        authorization: String,
+        @RequestBody
+        request: SimklHistoryRequest,
+    ): String?
+
+    @PostExchange("/sync/history/remove")
+    fun removeFromHistory(
+        @RequestHeader(HttpHeaders.AUTHORIZATION)
+        authorization: String,
+        @RequestBody
+        request: SimklHistoryRequest,
+    ): String?
+
+    @PostExchange("/scrobble/checkin")
+    fun checkin(
+        @RequestHeader(HttpHeaders.AUTHORIZATION)
+        authorization: String,
+        @RequestBody
+        request: SimklCheckinRequest,
+    ): String?
+}
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class SimklWriteIdsDto(
+    val simkl: Long? = null,
+    val imdb: String? = null,
+    val tmdb: Long? = null,
+)
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class SimklAddToListRequest(val movies: List<EntryDto>) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    data class EntryDto(
+        val to: String,
+        val ids: SimklWriteIdsDto,
+    )
+}
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class SimklHistoryRequest(val movies: List<EntryDto>) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    data class EntryDto(
+        val ids: SimklWriteIdsDto,
+        @param:JsonProperty("watched_at")
+        val watchedAt: String? = null,
+    )
+}
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class SimklCheckinRequest(val movie: MovieDto) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    data class MovieDto(val ids: SimklWriteIdsDto)
 }
 
 /**
@@ -42,6 +109,9 @@ interface SimklCatalogApi {
 
     @GetExchange("/redirect?to=simkl&type=movie")
     fun redirectByTmdb(@RequestParam tmdb: Long): ResponseEntity<Void>
+
+    @GetExchange("/redirect?to=simkl&type=movie")
+    fun redirectByImdb(@RequestParam imdb: String): ResponseEntity<Void>
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -114,6 +184,8 @@ data class SimklIdsDto(
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class SimklMovieDetailDto(
     val ids: SimklIdsDto,
+    val title: String? = null,
+    val year: Int? = null,
     val fanart: String? = null,
     val logo: String? = null,
     val poster: String? = null,
@@ -127,10 +199,22 @@ data class SimklMovieDetailDto(
     val trailers: List<TrailerDto>? = null,
     val genres: List<String>? = null,
     val director: String? = null,
+    @param:JsonProperty("users_recommendations")
+    val usersRecommendations: List<RecommendationDto>? = null,
+    val similar: List<RecommendationDto>? = null,
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class TrailerDto(
         val youtube: String? = null,
         val type: String? = null,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class RecommendationDto(
+        val title: String? = null,
+        val year: Int? = null,
+        val fanart: String? = null,
+        val logo: String? = null,
+        val ids: SimklIdsDto? = null,
     )
 }

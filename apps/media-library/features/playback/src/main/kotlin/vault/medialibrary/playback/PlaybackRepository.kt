@@ -14,6 +14,7 @@ class PlaybackRepository(private val dsl: DSLContext) {
     fun findOwnedEntry(userId: UUID, entryId: UUID): PlayableEntry? = dsl
         .select(
             INVENTORY_ENTRY.ID,
+            ENTRY_IDENTIFICATION.MEDIA_ID,
             LINKED_ACCOUNT.USER_ID,
             INVENTORY_ENTRY.ACCOUNT_ID,
             LINKED_ACCOUNT.AUTHORIZATION_GENERATION,
@@ -34,6 +35,7 @@ class PlaybackRepository(private val dsl: DSLContext) {
         ).fetchOne { row ->
             PlayableEntry(
                 id = requireNotNull(row[INVENTORY_ENTRY.ID]),
+                mediaId = requireNotNull(row[ENTRY_IDENTIFICATION.MEDIA_ID]),
                 connection =
                 ConnectionRef(
                     userId = requireNotNull(row[LINKED_ACCOUNT.USER_ID]),
