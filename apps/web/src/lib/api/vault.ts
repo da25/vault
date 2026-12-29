@@ -47,8 +47,10 @@ import type {
   MediaEnrichment,
   MediaResolveRequest,
   MediaResolveResponse,
+  MediaWatchStatusResponse,
   Playback,
   Sync,
+  UpdateWatchStatusRequest,
   WatchlistPage,
 } from "./vault.schemas.ts";
 
@@ -1766,6 +1768,88 @@ export function useListMediaEntries<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getUpdateWatchStatusUrl = (id: string) => {
+  return `/api/media/${id}/watch-status`;
+};
+
+export const updateWatchStatus = async (
+  id: string,
+  updateWatchStatusRequest: UpdateWatchStatusRequest,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<MediaWatchStatusResponse> => {
+  return vaultFetch<MediaWatchStatusResponse>(getUpdateWatchStatusUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(updateWatchStatusRequest),
+  });
+};
+
+export const getUpdateWatchStatusMutationKey = () => ["updateWatchStatus"] as const;
+
+export const getUpdateWatchStatusMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateWatchStatus>>,
+    TError,
+    UpdateWatchStatusMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof vaultFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateWatchStatus>>,
+  TError,
+  UpdateWatchStatusMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateWatchStatusMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateWatchStatus>>,
+    UpdateWatchStatusMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateWatchStatus(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateWatchStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateWatchStatus>>
+>;
+export type UpdateWatchStatusMutationBody = UpdateWatchStatusRequest;
+export type UpdateWatchStatusMutationError = ErrorType<unknown>;
+export type UpdateWatchStatusMutationVariables = { id: string; data: UpdateWatchStatusRequest };
+
+export const useUpdateWatchStatus = <TError = ErrorType<unknown>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateWatchStatus>>,
+      TError,
+      UpdateWatchStatusMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateWatchStatus>>,
+  TError,
+  UpdateWatchStatusMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateWatchStatusMutationOptions(options), queryClient);
+};
 
 export const getCreatePlaybackUrl = () => {
   return `/api/playbacks`;

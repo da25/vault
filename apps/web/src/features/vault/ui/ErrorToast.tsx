@@ -7,11 +7,13 @@ import { useCopyFeedback } from "../lib/useCopyFeedback";
 export function ErrorToast({
   message,
   diagnostics,
+  actionLabel = "Retry",
   onRetry,
   onDismiss,
 }: {
   message: string | null;
   diagnostics?: string | null;
+  actionLabel?: string;
   onRetry?: () => void;
   onDismiss: () => void;
 }) {
@@ -48,7 +50,7 @@ export function ErrorToast({
           )}
           {onRetry && (
             <button type="button" className="vault-toast-retry" onClick={onRetry}>
-              Retry
+              {actionLabel}
             </button>
           )}
           <button

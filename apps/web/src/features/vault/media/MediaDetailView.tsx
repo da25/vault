@@ -34,6 +34,7 @@ import { ProviderLogo } from "../ui/BrandLogos";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
 import { ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
+import { WatchStatusToggles } from "./WatchStatusToggles";
 
 const TRAILER_INTRO_SKIP_SECONDS = 5;
 const HERO_FANART_DWELL_MS = 1_500;
@@ -201,6 +202,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     entryId: string;
     mode: "play" | "copy";
   } | null>(null);
+  const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
   const mediaQuery = useGetMedia(mediaId, {
     query: {
@@ -227,8 +229,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     },
   });
 
-  const rawError = playback.error instanceof Error ? playback.error.message : null;
-  const { visibleMessage, dismiss } = useDismissibleError(rawError, playback.failureCount);
+  const activeError = watchError?.error ?? playback.error;
+  const rawError = activeError instanceof Error ? activeError.message : null;
+  const needsSimklAccounts =
+    watchError?.error instanceof VaultError &&
+    (watchError.error.status === 403 || watchError.error.status === 409);
+  const { visibleMessage, dismiss } = useDismissibleError(
+    rawError,
+    (watchError?.count ?? 0) + playback.failureCount,
+  );
 
   const movie = mediaQuery.data;
   const youtubeTrailerKey = movie?.youtubeTrailerKey ?? null;
@@ -386,9 +395,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   function handlePlayCopy(entry: MediaEntry) {
     feedback(sound, "play");
+    setWatchError(null);
     setPendingAction({ entryId: entry.id, mode: "play" });
     playback.mutate(
-      { data: { entryId: entry.id } },
+      { data: { entryId: entry.id, intent: "PLAY" } },
       {
         onSuccess: (result) => {
           void launchInPlayer(player, result.streamUrl)
@@ -406,9 +416,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   function handleCopyLink(entry: MediaEntry) {
     feedback(sound, "open");
+    setWatchError(null);
     setPendingAction({ entryId: entry.id, mode: "copy" });
     playback.mutate(
-      { data: { entryId: entry.id } },
+      { data: { entryId: entry.id, intent: "COPY" } },
       {
         onSuccess: (result) => {
           void navigator.clipboard
@@ -419,6 +430,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
         onSettled: () => setPendingAction(null),
       },
     );
+  }
+
+  function handleWatchStatusError(err: unknown) {
+    setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }));
   }
 
   if (mediaQuery.isPending) {
@@ -488,6 +503,24 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
           </button>
 
           <div className="flex items-center gap-2">
+            <div
+              aria-hidden={!scrolledPastHero}
+              className={`flex items-center gap-1.5 transition duration-200 ${
+                scrolledPastHero
+                  ? "translate-y-0 opacity-100"
+                  : "pointer-events-none translate-y-1 opacity-0"
+              }`}
+            >
+              <WatchStatusToggles
+                mediaId={movie.id}
+                status={movie.watchStatus}
+                sound={sound}
+                variant="dock"
+                tabIndex={scrolledPastHero ? 0 : -1}
+                onError={handleWatchStatusError}
+              />
+              <span className="mx-0.5 h-4 w-px bg-white/[0.08]" aria-hidden="true" />
+            </div>
             <DockRightControls />
           </div>
         </div>
@@ -650,6 +683,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     )}
                   </div>
                 </div>
+
+                {/* Bottom-Right: Watchlist + Watched toggles */}
+                <WatchStatusToggles
+                  mediaId={movie.id}
+                  status={movie.watchStatus}
+                  sound={sound}
+                  variant="hero"
+                  onError={handleWatchStatusError}
+                />
               </div>
             </div>
           </div>
@@ -911,8 +953,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
       <ErrorToast
         message={visibleMessage}
-        diagnostics={visibleMessage ? formatErrorDiagnostics(playback.error) : null}
-        onDismiss={dismiss}
+        diagnostics={
+          visibleMessage && !needsSimklAccounts ? formatErrorDiagnostics(activeError) : null
+        }
+        actionLabel={needsSimklAccounts ? "Accounts" : undefined}
+        onRetry={needsSimklAccounts ? () => router.push("/accounts") : undefined}
+        onDismiss={() => {
+          setWatchError(null);
+          dismiss();
+        }}
       />
     </div>
   );

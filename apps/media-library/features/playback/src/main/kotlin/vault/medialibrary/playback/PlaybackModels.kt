@@ -7,7 +7,12 @@ import java.net.URI
 import java.time.Instant
 import java.util.UUID
 
-data class CreatePlaybackRequest(val entryId: UUID)
+enum class PlaybackIntent { PLAY, COPY }
+
+data class CreatePlaybackRequest(
+    val entryId: UUID,
+    val intent: PlaybackIntent = PlaybackIntent.PLAY,
+)
 
 data class Playback(
     val streamUrl: URI,
@@ -16,6 +21,7 @@ data class Playback(
 
 data class PlayableEntry(
     val id: UUID,
+    val mediaId: UUID,
     val connection: ConnectionRef,
     val name: String,
     val sourceId: String,

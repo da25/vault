@@ -30,7 +30,7 @@ class PlaybackController(private val playback: PlaybackService) {
         @Valid
         @RequestBody
         request: CreatePlaybackRequest,
-    ): Playback = playback.resolve(principal.userId, request.entryId)
+    ): Playback = playback.resolve(principal.userId, request.entryId, request.intent)
 
     @Hidden
     @RequestMapping(path = ["$STREAMS_PATH/{ticket}"], method = [RequestMethod.GET, RequestMethod.HEAD])

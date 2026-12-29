@@ -144,8 +144,17 @@ export interface CreateConnectionAuthorizationRequest {
   provider: CreateConnectionAuthorizationRequestProvider;
 }
 
+export type CreatePlaybackRequestIntent =
+  (typeof CreatePlaybackRequestIntent)[keyof typeof CreatePlaybackRequestIntent];
+
+export const CreatePlaybackRequestIntent = {
+  PLAY: "PLAY",
+  COPY: "COPY",
+} as const;
+
 export interface CreatePlaybackRequest {
   entryId: string;
+  intent: CreatePlaybackRequestIntent;
 }
 
 export interface CreateSyncRequest {
@@ -379,9 +388,40 @@ export interface MediaResolveResponse {
   mediaId: string;
 }
 
+export type MediaWatchStatusResponseWatchStatus =
+  (typeof MediaWatchStatusResponseWatchStatus)[keyof typeof MediaWatchStatusResponseWatchStatus];
+
+export const MediaWatchStatusResponseWatchStatus = {
+  NONE: "NONE",
+  PLAN_TO_WATCH: "PLAN_TO_WATCH",
+  WATCHED: "WATCHED",
+  DROPPED: "DROPPED",
+} as const;
+
+export interface MediaWatchStatusResponse {
+  watchStatus: MediaWatchStatusResponseWatchStatus;
+  watched: boolean;
+  /** @nullable */
+  watchedAt?: string | null;
+}
+
 export interface Playback {
   expiresAt: string;
   streamUrl: string;
+}
+
+export type UpdateWatchStatusRequestStatus =
+  (typeof UpdateWatchStatusRequestStatus)[keyof typeof UpdateWatchStatusRequestStatus];
+
+export const UpdateWatchStatusRequestStatus = {
+  NONE: "NONE",
+  PLAN_TO_WATCH: "PLAN_TO_WATCH",
+  WATCHED: "WATCHED",
+  DROPPED: "DROPPED",
+} as const;
+
+export interface UpdateWatchStatusRequest {
+  status: UpdateWatchStatusRequestStatus;
 }
 
 export interface WatchlistMedia {
@@ -395,6 +435,7 @@ export interface WatchlistMedia {
   libraryMediaId?: string | null;
   /** @nullable */
   logoUrl?: string | null;
+  mediaId: string;
   /** @nullable */
   releasedDate?: string | null;
   /** @nullable */

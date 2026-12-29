@@ -48,7 +48,7 @@ export function useWatchlistInfinite(params: {
 
 export function watchlistToMedia(item: WatchlistMedia): Media {
   return {
-    id: item.id,
+    id: item.mediaId,
     type: "movie",
     title: item.title,
     backdropUrl: item.backdropUrl ?? undefined,

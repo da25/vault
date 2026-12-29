@@ -1,15 +1,22 @@
 package vault.medialibrary.watchlist.simkl
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import vault.medialibrary.CanonicalMediaStore
 import vault.medialibrary.CanonicalMovieUpsert
+import vault.medialibrary.DomainException
 import vault.medialibrary.ExternalIdRef
 import vault.medialibrary.MediaMetadataSources
+import vault.medialibrary.PlaybackCheckin
 import vault.medialibrary.UserLibraryLookup
+import vault.medialibrary.WatchStatusMutation
+import vault.medialibrary.WatchStatusUpdateResult
+import vault.medialibrary.WatchStatusWriter
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklMovieDetail
+import vault.medialibrary.simkl.SimklMovieIds
 import vault.medialibrary.simkl.SimklMovieListItem
 import vault.medialibrary.simkl.SimklMovieStatus
 import vault.medialibrary.simkl.SimklSettings
@@ -42,6 +49,11 @@ private val logger = KotlinLogging.logger {}
  * movie statuses (`plan_to_watch`, `watched`, `dropped`) into Vault's canonical `media` catalog
  * and provider-agnostic `watch_status` / `watch_status_sync` tables.
  */
+class SimklNotConnectedException :
+    DomainException(HttpStatus.CONFLICT, "Connect Simkl in Accounts to update Watchlist and Watched status.")
+
+class SimklMediaNotFoundException : DomainException(HttpStatus.NOT_FOUND, "Media not found")
+
 @Service
 class SimklWatchlistService(
     private val settings: SimklSettings,
@@ -52,7 +64,9 @@ class SimklWatchlistService(
     private val libraryLookup: UserLibraryLookup,
     private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
-) : WatchlistProvider {
+) : WatchlistProvider,
+    WatchStatusWriter,
+    PlaybackCheckin {
     private val accountLocks = ConcurrentHashMap<UUID, ReentrantLock>()
     private val detailSemaphore = Semaphore(settings.detailConcurrency.coerceAtLeast(1))
 
@@ -104,7 +118,7 @@ class SimklWatchlistService(
                     } else {
                         null
                     }
-                toWatchlistMedia(row, detail, libraryMediaId)
+                toWatchlistMedia(row, effectiveMediaId, detail, libraryMediaId)
             }
         val nextCursor =
             if (page.hasMore) {
@@ -316,8 +330,93 @@ class SimklWatchlistService(
         return result
     }
 
+    override fun updateMovieStatus(userId: UUID, mediaId: UUID, status: WatchStatusMutation): WatchStatusUpdateResult {
+        val active = connections.getValidConnection(userId) ?: throw SimklNotConnectedException()
+        val ids = repository.findExternalIds(mediaId) ?: throw SimklMediaNotFoundException()
+        if (!ids.hasAny()) {
+            throw SimklMediaNotFoundException()
+        }
+        val now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+        executeAuthorizedWrite(userId, active) { creds ->
+            when (status) {
+                WatchStatusMutation.PLAN_TO_WATCH -> client.addMovieToWatchlist(creds, ids)
+                WatchStatusMutation.WATCHED -> client.markMovieWatched(creds, ids, now)
+                WatchStatusMutation.REMOVED -> client.removeMovieFromLists(creds, ids)
+            }
+        }
+        when (status) {
+            WatchStatusMutation.PLAN_TO_WATCH -> {
+                repository.upsertSingleWatchStatus(
+                    accountId = active.connectionId,
+                    mediaId = mediaId,
+                    status = STATUS_PLAN_TO_WATCH,
+                    addedAt = now,
+                    watchedAt = null,
+                )
+                return WatchStatusUpdateResult(status = WatchStatusMutation.PLAN_TO_WATCH, watchedAt = null)
+            }
+
+            WatchStatusMutation.WATCHED -> {
+                repository.upsertSingleWatchStatus(
+                    accountId = active.connectionId,
+                    mediaId = mediaId,
+                    status = STATUS_WATCHED,
+                    addedAt = now,
+                    watchedAt = now,
+                )
+                return WatchStatusUpdateResult(status = WatchStatusMutation.WATCHED, watchedAt = now)
+            }
+
+            WatchStatusMutation.REMOVED -> {
+                repository.deleteSingleWatchStatus(active.connectionId, mediaId)
+                return WatchStatusUpdateResult(status = WatchStatusMutation.REMOVED, watchedAt = null)
+            }
+        }
+    }
+
+    override fun recordMovieCheckin(userId: UUID, mediaId: UUID) {
+        Thread.startVirtualThread {
+            runCatching {
+                val active = connections.getValidConnection(userId) ?: return@runCatching
+                val ids = repository.findExternalIds(mediaId) ?: return@runCatching
+                if (!ids.hasAny()) {
+                    return@runCatching
+                }
+                executeAuthorizedWrite(userId, active) { creds ->
+                    client.checkinMovie(creds, ids)
+                }
+            }.onFailure { ex ->
+                logger.atDebug {
+                    message = "Silent Simkl check-in skipped"
+                    cause = ex
+                    payload = mapOf("mediaId" to mediaId)
+                }
+            }
+        }
+    }
+
+    private fun executeAuthorizedWrite(
+        userId: UUID,
+        initial: ActiveSimklConnection,
+        write: (vault.medialibrary.simkl.SimklCredentials) -> Unit,
+    ) {
+        try {
+            write(initial.credentials)
+        } catch (_: SimklUnauthorizedException) {
+            val refreshed =
+                connections.getValidConnection(userId, forceRefresh = true) ?: throw SimklNotConnectedException()
+            try {
+                write(refreshed.credentials)
+            } catch (_: SimklUnauthorizedException) {
+                connections.markReauthorizationRequired(userId, refreshed)
+                throw SimklNotConnectedException()
+            }
+        }
+    }
+
     private fun toWatchlistMedia(
         row: WatchlistCanonicalRow,
+        effectiveMediaId: UUID,
         detail: SimklMovieDetail?,
         libraryMediaId: UUID?,
     ): WatchlistMedia {
@@ -341,6 +440,7 @@ class SimklWatchlistService(
                 ?: URI.create("$SIMKL_WEB_MOVIE_BASE/${row.simklId}/")
         return WatchlistMedia(
             id = "simkl:${row.simklId}",
+            mediaId = effectiveMediaId,
             simklId = row.simklId,
             title = row.title,
             year = row.year,

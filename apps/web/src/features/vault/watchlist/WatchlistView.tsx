@@ -1,9 +1,10 @@
 "use client";
 
 import { useDeferredValue, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowDownAZ, CalendarArrowDown, ClockArrowDown } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { formatErrorDiagnostics } from "@/lib/http";
+import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
@@ -14,6 +15,7 @@ import {
   type WatchlistSort,
 } from "../lib/watchlist";
 import { MediaGrid } from "../media/MediaGrid";
+import { WatchStatusToggles } from "../media/WatchStatusToggles";
 import { DockRightControls } from "../shell/DockRightControls";
 import {
   SearchPill,
@@ -36,6 +38,7 @@ const WATCHLIST_SORT_VALUES = ["RELEASED", "RECENT", "TITLE"] as const;
 
 /** `/watchlist` route view: mounts ONLY Simkl watchlist hooks. Zero Library/Sync overhead. */
 export function WatchlistView() {
+  const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
     watchlistAccounts,
@@ -54,6 +57,7 @@ export function WatchlistView() {
   const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
   const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
+  const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
   const watchlistQuery = useWatchlistInfinite({
     sort,
@@ -62,10 +66,15 @@ export function WatchlistView() {
   });
 
   const rawError =
-    signOutError ?? (watchlistQuery.error instanceof Error ? watchlistQuery.error.message : null);
+    (watchError?.error instanceof Error ? watchError.error.message : null) ??
+    signOutError ??
+    (watchlistQuery.error instanceof Error ? watchlistQuery.error.message : null);
+  const needsSimklAccounts =
+    watchError?.error instanceof VaultError &&
+    (watchError.error.status === 403 || watchError.error.status === 409);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
-    watchlistQuery.errorUpdatedAt,
+    watchlistQuery.errorUpdatedAt + (watchError?.count ?? 0),
   );
 
   if (isConnectionsPending) {
@@ -86,7 +95,7 @@ export function WatchlistView() {
   const watchlistById = new Map<string, WatchlistMedia>();
   for (const page of watchlistQuery.data?.pages ?? []) {
     for (const item of page.items) {
-      watchlistById.set(item.id, item);
+      watchlistById.set(item.mediaId, item);
     }
   }
   const items = [...watchlistById.values()].map(watchlistToMedia);
@@ -184,22 +193,43 @@ export function WatchlistView() {
             logoUrl: watchlistById.get(media.id)?.logoUrl,
             showTitleOverlay: true,
           })}
+          renderStageFooter={(media) => (
+            <WatchStatusToggles
+              mediaId={media.id}
+              status="PLAN_TO_WATCH"
+              sound={sound}
+              variant="stage"
+              onError={(err) =>
+                setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+              }
+            />
+          )}
         />
       )}
 
       <ErrorToast
         message={visibleMessage}
-        diagnostics={visibleMessage ? formatErrorDiagnostics(watchlistQuery.error) : null}
-        onRetry={
-          watchlistQuery.error
-            ? () => {
-                feedback(sound, "open");
-                reset();
-                void watchlistQuery.refetch();
-              }
-            : undefined
+        diagnostics={
+          visibleMessage && !needsSimklAccounts
+            ? formatErrorDiagnostics(watchlistQuery.error)
+            : null
         }
-        onDismiss={dismiss}
+        actionLabel={needsSimklAccounts ? "Accounts" : undefined}
+        onRetry={
+          needsSimklAccounts
+            ? () => router.push("/accounts")
+            : watchlistQuery.error
+              ? () => {
+                  feedback(sound, "open");
+                  reset();
+                  void watchlistQuery.refetch();
+                }
+              : undefined
+        }
+        onDismiss={() => {
+          setWatchError(null);
+          dismiss();
+        }}
       />
     </div>
   );

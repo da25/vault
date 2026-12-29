@@ -4,10 +4,18 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 private val SIMKL_MOVIE_PATH_REGEX = Regex("/movies/(\\d+)")
+private const val SIMKL_WRITE_RATE_LIMIT_MARKER = "RATE_LIMIT"
+private const val PLAN_TO_WATCH_LIST = "plantowatch"
 
 /**
  * Typed Simkl API facade backed by Spring Boot 4.2 declarative HTTP Service Clients:
@@ -19,7 +27,15 @@ class SimklClient(
     private val usersApi: SimklUsersApi,
     private val syncApi: SimklSyncApi,
     private val catalogApi: SimklCatalogApi,
+    private val settings: SimklSettings = SimklSettings(),
+    private val clock: Clock = Clock.systemUTC(),
 ) {
+    private val writeLock = ReentrantLock()
+    private var nextWriteAllowedAt: Instant = Instant.EPOCH
+
+    @Volatile
+    private var writeLockedUntil: Instant = Instant.EPOCH
+
     /**
      * Resolves a TMDB movie ID to a Simkl movie ID using Simkl's unauthenticated, Cloudflare-cached
      * `GET /redirect?to=simkl&type=movie&tmdb={id}` endpoint (`301` `Location` header, no JSON body).
@@ -227,6 +243,122 @@ class SimklClient(
             }
 
             else -> throw ex
+        }
+    }
+
+    /** Adds a movie to the authenticated user's Simkl `plantowatch` list (`POST /sync/add-to-list`). */
+    fun addMovieToWatchlist(creds: SimklCredentials, ids: SimklMovieIds) {
+        val dto = toWriteIds(ids)
+        callAuthorizedWrite {
+            syncApi.addToList(
+                bearer(creds.accessToken),
+                SimklAddToListRequest(movies = listOf(SimklAddToListRequest.EntryDto(PLAN_TO_WATCH_LIST, dto))),
+            )
+        }
+    }
+
+    /** Marks a movie as watched in Simkl history (`POST /sync/history`). */
+    fun markMovieWatched(creds: SimklCredentials, ids: SimklMovieIds, watchedAt: OffsetDateTime) {
+        val dto = toWriteIds(ids)
+        val formatted = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(watchedAt)
+        callAuthorizedWrite {
+            syncApi.addToHistory(
+                bearer(creds.accessToken),
+                SimklHistoryRequest(movies = listOf(SimklHistoryRequest.EntryDto(dto, formatted))),
+            )
+        }
+    }
+
+    /** Removes a movie from Simkl watchlist and watched history (`POST /sync/history/remove`). */
+    fun removeMovieFromLists(creds: SimklCredentials, ids: SimklMovieIds) {
+        val dto = toWriteIds(ids)
+        callAuthorizedWrite {
+            syncApi.removeFromHistory(
+                bearer(creds.accessToken),
+                SimklHistoryRequest(movies = listOf(SimklHistoryRequest.EntryDto(dto))),
+            )
+        }
+    }
+
+    /** Records an active movie check-in (`POST /scrobble/checkin`). */
+    fun checkinMovie(creds: SimklCredentials, ids: SimklMovieIds) {
+        val dto = toWriteIds(ids)
+        callAuthorizedWrite {
+            syncApi.checkin(
+                bearer(creds.accessToken),
+                SimklCheckinRequest(movie = SimklCheckinRequest.MovieDto(dto)),
+            )
+        }
+    }
+
+    private fun toWriteIds(ids: SimklMovieIds): SimklWriteIdsDto {
+        require(ids.hasAny()) { "At least one external ID is required for Simkl writes" }
+        return SimklWriteIdsDto(
+            simkl = ids.simklId?.takeIf { it > 0L },
+            imdb = ids.imdbId?.takeIf { it.isNotBlank() },
+            tmdb = ids.tmdbId?.takeIf { it > 0L },
+        )
+    }
+
+    private inline fun <T> callAuthorizedWrite(block: () -> T): T {
+        awaitWriteSlot()
+        return try {
+            block()
+        } catch (ex: HttpClientErrorException) {
+            when (ex.statusCode) {
+                HttpStatus.UNAUTHORIZED -> throw SimklUnauthorizedException()
+
+                HttpStatus.FORBIDDEN -> throw SimklInsufficientScopeException()
+
+                HttpStatus.BAD_REQUEST -> {
+                    val body = ex.responseBodyAsString
+                    if (body.contains(SIMKL_WRITE_RATE_LIMIT_MARKER, ignoreCase = true)) {
+                        val lockoutSeconds = settings.writeLockoutDuration.seconds.coerceAtLeast(1L)
+                        writeLockedUntil = clock.instant().plus(settings.writeLockoutDuration)
+                        throw SimklRateLimitException(
+                            "Simkl write rate limit reached; retry in ${lockoutSeconds}s",
+                            lockoutSeconds,
+                        )
+                    }
+                    throw ex
+                }
+
+                HttpStatus.TOO_MANY_REQUESTS -> {
+                    val retryAfter = ex.responseHeaders?.getFirst(HttpHeaders.RETRY_AFTER)?.toLongOrNull()
+                    throw SimklRateLimitException("Simkl rate limit reached; retry shortly", retryAfter)
+                }
+
+                else -> throw ex
+            }
+        }
+    }
+
+    private fun awaitWriteSlot() {
+        val now = clock.instant()
+        val lockedUntil = writeLockedUntil
+        if (now.isBefore(lockedUntil)) {
+            val remaining = Duration.between(now, lockedUntil).seconds.coerceAtLeast(1L)
+            throw SimklRateLimitException("Simkl write rate limit active; retry in ${remaining}s", remaining)
+        }
+        val waitMillis =
+            writeLock.withLock {
+                val current = clock.instant()
+                val scheduled =
+                    if (current.isBefore(nextWriteAllowedAt)) {
+                        nextWriteAllowedAt
+                    } else {
+                        current
+                    }
+                nextWriteAllowedAt = scheduled.plus(settings.writeInterval)
+                Duration.between(current, scheduled).toMillis().coerceAtLeast(0L)
+            }
+        if (waitMillis > 0L) {
+            try {
+                Thread.sleep(waitMillis)
+            } catch (ex: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw SimklRateLimitException("Interrupted waiting for Simkl write budget")
+            }
         }
     }
 

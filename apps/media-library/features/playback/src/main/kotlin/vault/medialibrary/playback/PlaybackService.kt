@@ -1,8 +1,10 @@
 package vault.medialibrary.playback
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
 import vault.medialibrary.PlayableFile
+import vault.medialibrary.PlaybackCheckin
 import vault.medialibrary.connection.PlaybackSource
 import java.net.URI
 import java.time.Clock
@@ -16,8 +18,9 @@ class PlaybackService(
     private val source: PlaybackSource,
     private val tickets: PlaybackTicketService,
     private val settings: PlaybackSettings,
+    private val checkin: ObjectProvider<PlaybackCheckin>,
 ) {
-    fun resolve(userId: UUID, entryId: UUID): Playback {
+    fun resolve(userId: UUID, entryId: UUID, intent: PlaybackIntent = PlaybackIntent.PLAY): Playback {
         val entry = repository.findOwnedEntry(userId, entryId) ?: throw PlaybackEntryNotFound()
         val playback = source.playableSource(entry.connection, entry.sourceId)
         val selected = playback.files.filter { it.selected }
@@ -38,7 +41,10 @@ class PlaybackService(
         val expiresAt = Clock.systemUTC().instant().plus(settings.ticketLifetime)
         logger.atInfo {
             message = "Playback stream issued"
-            payload = mapOf("entryId" to entry.id)
+            payload = mapOf("entryId" to entry.id, "intent" to intent.name)
+        }
+        if (intent == PlaybackIntent.PLAY) {
+            checkin.ifAvailable?.recordMovieCheckin(userId, entry.mediaId)
         }
         return Playback(
             streamUrl = URI.create("${PlaybackController.STREAMS_PATH}/$streamTicket"),

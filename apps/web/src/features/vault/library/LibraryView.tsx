@@ -6,13 +6,14 @@ import { ArrowDownAZ, CheckCircle2, ClockArrowDown, Eye, EyeOff } from "lucide-r
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { getListMediaInfiniteQueryKey, useListMediaInfinite } from "@/lib/api/vault";
-import { formatErrorDiagnostics } from "@/lib/http";
+import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
 import { PAGE_SIZE, type Media } from "../lib/queries";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { useSyncState } from "../lib/useSyncState";
 import { MediaGrid } from "../media/MediaGrid";
+import { WatchStatusToggles } from "../media/WatchStatusToggles";
 import { DockRightControls } from "../shell/DockRightControls";
 import { SearchPill, SortSelect, VaultDock, VaultTabs } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
@@ -67,6 +68,7 @@ export function LibraryView() {
   const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
   const deferredSearch = useDeferredValue(search.trim());
   const [searchOpen, setSearchOpen] = useState(false);
+  const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
   const hasDebrid = !isConnectionsPending && debridAccounts.length > 0;
   const debridIdSet = new Set(debridAccounts.map((a) => a.id));
@@ -113,12 +115,16 @@ export function LibraryView() {
   });
 
   const rawError =
+    (watchError?.error instanceof Error ? watchError.error.message : null) ??
     signOutError ??
     syncState.error ??
     (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
+  const needsSimklAccounts =
+    watchError?.error instanceof VaultError &&
+    (watchError.error.status === 403 || watchError.error.status === 409);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
-    mediaQuery.errorUpdatedAt,
+    mediaQuery.errorUpdatedAt + (watchError?.count ?? 0),
   );
 
   if (isConnectionsPending) {
@@ -282,22 +288,41 @@ export function LibraryView() {
             logoUrl: media.logoUrl,
             showTitleOverlay: true,
           })}
+          renderStageFooter={(media) => (
+            <WatchStatusToggles
+              mediaId={media.id}
+              status={media.watched ? "WATCHED" : "NONE"}
+              sound={sound}
+              variant="stage"
+              onError={(err) =>
+                setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+              }
+            />
+          )}
         />
       )}
 
       <ErrorToast
         message={visibleMessage}
-        diagnostics={visibleMessage ? formatErrorDiagnostics(mediaQuery.error) : null}
-        onRetry={
-          mediaQuery.error
-            ? () => {
-                feedback(sound, "open");
-                reset();
-                void mediaQuery.refetch();
-              }
-            : undefined
+        diagnostics={
+          visibleMessage && !needsSimklAccounts ? formatErrorDiagnostics(mediaQuery.error) : null
         }
-        onDismiss={dismiss}
+        actionLabel={needsSimklAccounts ? "Accounts" : undefined}
+        onRetry={
+          needsSimklAccounts
+            ? () => router.push("/accounts")
+            : mediaQuery.error
+              ? () => {
+                  feedback(sound, "open");
+                  reset();
+                  void mediaQuery.refetch();
+                }
+              : undefined
+        }
+        onDismiss={() => {
+          setWatchError(null);
+          dismiss();
+        }}
       />
     </div>
   );

@@ -144,9 +144,13 @@
           "entryId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "intent" : {
+            "enum" : [ "PLAY", "COPY" ],
+            "type" : "string"
           }
         },
-        "required" : [ "entryId" ],
+        "required" : [ "entryId", "intent" ],
         "type" : "object"
       },
       "CreateSyncRequest" : {
@@ -513,6 +517,23 @@
         "required" : [ "mediaId" ],
         "type" : "object"
       },
+      "MediaWatchStatusResponse" : {
+        "properties" : {
+          "watchStatus" : {
+            "enum" : [ "NONE", "PLAN_TO_WATCH", "WATCHED", "DROPPED" ],
+            "type" : "string"
+          },
+          "watched" : {
+            "type" : "boolean"
+          },
+          "watchedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "watchStatus", "watched" ],
+        "type" : "object"
+      },
       "Pending" : {
         "properties" : {
           "expiresAt" : {
@@ -666,6 +687,16 @@
         "required" : [ "failed", "identified", "removed", "skipped", "unresolved" ],
         "type" : "object"
       },
+      "UpdateWatchStatusRequest" : {
+        "properties" : {
+          "status" : {
+            "enum" : [ "NONE", "PLAN_TO_WATCH", "WATCHED", "DROPPED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
       "WatchlistMedia" : {
         "properties" : {
           "backdropUrl" : {
@@ -691,6 +722,10 @@
           "logoUrl" : {
             "format" : "uri",
             "type" : [ "string", "null" ]
+          },
+          "mediaId" : {
+            "format" : "uuid",
+            "type" : "string"
           },
           "releasedDate" : {
             "format" : "date",
@@ -723,7 +758,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "genres", "id", "simklId", "simklUrl", "title" ],
+        "required" : [ "genres", "id", "mediaId", "simklId", "simklUrl", "title" ],
         "type" : "object"
       },
       "WatchlistPage" : {
@@ -1239,6 +1274,43 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CursorPageMediaEntry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
+    "/api/media/{id}/watch-status" : {
+      "put" : {
+        "operationId" : "updateWatchStatus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateWatchStatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaWatchStatusResponse"
                 }
               }
             },

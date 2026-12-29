@@ -99,7 +99,22 @@ sealed interface SimklDevicePollResult {
     data object Denied : SimklDevicePollResult
 }
 
+data class SimklMovieIds(
+    val simklId: Long? = null,
+    val imdbId: String? = null,
+    val tmdbId: Long? = null,
+) {
+    fun hasAny(): Boolean =
+        (simklId != null && simklId > 0L) || !imdbId.isNullOrBlank() || (tmdbId != null && tmdbId > 0L)
+}
+
 class SimklUnauthorizedException : RuntimeException("Simkl access token rejected (401)")
+
+class SimklInsufficientScopeException :
+    DomainException(
+        HttpStatus.FORBIDDEN,
+        "Reconnect Simkl in Accounts to enable Watchlist and Watched updates.",
+    )
 
 class SimklOAuthRejectedException(message: String) : DomainException(HttpStatus.UNAUTHORIZED, message)
 

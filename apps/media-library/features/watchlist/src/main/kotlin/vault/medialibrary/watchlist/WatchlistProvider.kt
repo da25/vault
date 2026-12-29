@@ -8,6 +8,7 @@ enum class WatchlistSort { RECENT, RELEASED, TITLE }
 
 data class WatchlistMedia(
     val id: String,
+    val mediaId: UUID,
     val simklId: Long,
     val title: String,
     val year: Int?,
