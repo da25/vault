@@ -557,8 +557,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       />
 
       <main className="flex-1 pb-12">
-        {/* 1. FULL-BLEED HERO (56vh) — Cross-faded ambient looping trailer over LCP fanart */}
-        <section className="relative w-full overflow-hidden">
+        {/* 1. CONTAINED HERO STAGE (1680px, 56vh) — Cross-faded ambient looping trailer over LCP fanart */}
+        <section className="vault-container pt-4">
           <div
             ref={heroRef}
             onPointerMove={wakeHeroChrome}
@@ -567,7 +567,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
               setHeroActive(false);
             }}
-            className="relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-black"
+            className={`relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-black ${
+              isFullscreen
+                ? "rounded-none"
+                : "rounded-[var(--radius-stage)] ring-1 ring-white/[0.06]"
+            }`}
           >
             {movie.backdropUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -622,7 +626,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             {/* Calm manual Play Trailer control when reduced-motion suppresses ambient autoplay */}
             {reducedMotion && !trailerVisible && youtubeTrailerKey && (
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
-                <div className="vault-container flex items-center justify-end pt-5">
+                <div className="flex w-full items-center justify-end px-5 pt-5">
                   <MediaControlButton
                     tier="glass"
                     disabled={manualTrailerEnabled}
@@ -657,13 +661,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   heroActive ? "opacity-100" : "opacity-0"
                 }`}
               >
-                <div
-                  className={
-                    isFullscreen
-                      ? "flex w-full items-center justify-between px-5 pt-5"
-                      : "vault-container flex items-center justify-between pt-5"
-                  }
-                >
+                <div className="flex w-full items-center justify-between px-5 pt-5">
                   <MediaControlButton
                     tier="ghost"
                     aria-pressed={!muted}
@@ -700,7 +698,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               ref={heroBottomRef}
               className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}
             >
-              <div className="vault-container flex items-end justify-between gap-6 pb-8">
+              <div className="flex items-end justify-between gap-6 px-6 pb-7 sm:px-8 sm:pb-8">
                 <div className="flex min-w-0 flex-col gap-3">
                   {movie.logoUrl ? (
                     <>
