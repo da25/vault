@@ -516,12 +516,12 @@
 
 .cinema-card-glow {
   position: absolute;
-  inset: -6px;
+  inset: -10px;
   z-index: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
   pointer-events: none;
-  filter: blur(20px) saturate(1.2) brightness(0.65);
+  filter: blur(24px) saturate(1.35) brightness(0.8);
   transform: translateZ(0);
 }
 
@@ -608,13 +608,13 @@
 
 .cinema-ambilight {
   position: absolute;
-  inset: -16px;
+  inset: -18px;
   z-index: -1;
-  border-radius: 22px;
+  border-radius: 24px;
   overflow: hidden;
   pointer-events: none;
-  filter: blur(40px) saturate(1.2) brightness(0.55);
-  opacity: 0.34;
+  filter: blur(44px) saturate(1.35) brightness(0.7);
+  opacity: 0.44;
   transform: translateZ(0);
 }
 

@@ -69,7 +69,7 @@ export function TitleCard({
             className="cinema-card-glow"
             aria-hidden="true"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.24 }}
+            animate={{ opacity: 0.38 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24, ease: "easeOut" }}
           >
