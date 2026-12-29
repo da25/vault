@@ -20,7 +20,6 @@ import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
 import { ConnectionFilterControl } from "./ConnectionFilterControl";
-import { LibraryPlaybackBar } from "./LibraryPlaybackBar";
 import { TopBarSyncControl } from "./TopBarSyncControl";
 
 const MEDIA_STALE_TIME_MS = 60_000;
@@ -283,9 +282,6 @@ export function LibraryView() {
             logoUrl: media.logoUrl,
             showTitleOverlay: true,
           })}
-          renderStageFooter={(media) => (
-            <LibraryPlaybackBar mediaId={media.id} connectionIds={effectiveConnectionIds} />
-          )}
         />
       )}
 

@@ -7,12 +7,14 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Repository
 import vault.medialibrary.CursorPage
 import vault.medialibrary.DomainException
+import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.UserLibraryLookup
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
+import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS
 import java.net.URI
 import java.time.LocalDate
@@ -20,10 +22,19 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 private const val WATCHED_STATUS = "watched"
+private const val PLAN_TO_WATCH_STATUS = "plan_to_watch"
+private const val DROPPED_STATUS = "dropped"
 
 enum class MediaSort { RECENT, TITLE }
 
 enum class MediaWatchedFilter { ALL, UNWATCHED, WATCHED }
+
+enum class MediaWatchStatus {
+    NONE,
+    PLAN_TO_WATCH,
+    WATCHED,
+    DROPPED,
+}
 
 @Suppress("EnumEntryName")
 enum class MediaType { movie, }
@@ -31,6 +42,14 @@ enum class MediaType { movie, }
 class MediaNotFound : DomainException(HttpStatus.NOT_FOUND, "Media not found")
 
 class MediaConnectionNotFound : DomainException(HttpStatus.NOT_FOUND, "Connection not found")
+
+data class MediaExternalIds(
+    val simklId: Long? = null,
+    val simklSlug: String? = null,
+    val simklUrl: URI? = null,
+    val tmdbId: Long? = null,
+    val imdbId: String? = null,
+)
 
 data class Media(
     val id: UUID,
@@ -45,6 +64,28 @@ data class Media(
     val releasedDate: LocalDate? = null,
     val runtimeMinutes: Int? = null,
     val genres: List<String> = emptyList(),
+)
+
+data class MediaDetail(
+    val id: UUID,
+    val type: MediaType,
+    val title: String,
+    val year: Int? = null,
+    val overview: String? = null,
+    val director: String? = null,
+    val certification: String? = null,
+    val releasedDate: LocalDate? = null,
+    val runtimeMinutes: Int? = null,
+    val genres: List<String> = emptyList(),
+    val backdropUrl: URI? = null,
+    val posterUrl: URI? = null,
+    val logoUrl: URI? = null,
+    val youtubeTrailerKey: String? = null,
+    val watchStatus: MediaWatchStatus = MediaWatchStatus.NONE,
+    val watched: Boolean = false,
+    val watchedAt: OffsetDateTime? = null,
+    val externalIds: MediaExternalIds = MediaExternalIds(),
+    val entries: List<MediaEntry> = emptyList(),
 )
 
 data class MediaEntry(
@@ -222,81 +263,196 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         )
     }
 
-    fun get(userId: UUID, mediaId: UUID): Media {
-        val mediaConnections = DSL.arrayAggDistinct(INVENTORY_ENTRY.ACCOUNT_ID).`as`("connection_ids")
-        val watchedMediaId = WATCH_STATUS.MEDIA_ID.`as`("watched_media_id")
-        val lastWatchedAt = DSL.max(WATCH_STATUS.WATCHED_AT).`as`("last_watched_at")
-        val watchedSubquery =
-            DSL
-                .select(watchedMediaId, lastWatchedAt)
-                .from(WATCH_STATUS)
-                .join(LINKED_ACCOUNT)
-                .on(LINKED_ACCOUNT.ID.eq(WATCH_STATUS.ACCOUNT_ID))
-                .where(
-                    LINKED_ACCOUNT.USER_ID
-                        .eq(userId)
-                        .and(WATCH_STATUS.STATUS.eq(WATCHED_STATUS)),
-                ).groupBy(WATCH_STATUS.MEDIA_ID)
-                .asTable("watched_media")
-        val joinedWatchedMediaId = requireNotNull(watchedSubquery.field(watchedMediaId))
-        val joinedWatchedAt = requireNotNull(watchedSubquery.field("last_watched_at", OffsetDateTime::class.java))
+    fun get(userId: UUID, mediaId: UUID): MediaDetail {
         val row =
             dsl
                 .select(
                     MEDIA.ID,
                     MEDIA.TYPE,
                     MEDIA.TITLE,
-                    MEDIA.BACKDROP_URL,
-                    MEDIA.LOGO_URL,
-                    MEDIA.YOUTUBE_TRAILER_KEY,
+                    MEDIA.YEAR,
+                    MEDIA.OVERVIEW,
+                    MEDIA.DIRECTOR,
+                    MEDIA.CERTIFICATION,
                     MEDIA.RELEASED_DATE,
                     MEDIA.RUNTIME_MINUTES,
                     MEDIA.GENRES,
-                    mediaConnections,
-                    joinedWatchedMediaId,
-                    joinedWatchedAt,
+                    MEDIA.BACKDROP_URL,
+                    MEDIA.POSTER_URL,
+                    MEDIA.LOGO_URL,
+                    MEDIA.YOUTUBE_TRAILER_KEY,
                 ).from(MEDIA)
-                .join(ENTRY_IDENTIFICATION)
-                .on(ENTRY_IDENTIFICATION.MEDIA_ID.eq(MEDIA.ID))
-                .join(INVENTORY_ENTRY)
-                .on(INVENTORY_ENTRY.ID.eq(ENTRY_IDENTIFICATION.ENTRY_ID))
+                .where(MEDIA.ID.eq(mediaId))
+                .fetchOne() ?: throw MediaNotFound()
+
+        val externalIds = loadExternalIds(mediaId)
+        val (watchStatus, watchedAt) = loadWatchStatus(userId, mediaId)
+        val entries = loadActiveEntries(userId, mediaId)
+
+        return MediaDetail(
+            id = requireNotNull(row[MEDIA.ID]),
+            type = MediaType.valueOf(requireNotNull(row[MEDIA.TYPE])),
+            title = requireNotNull(row[MEDIA.TITLE]),
+            year = row[MEDIA.YEAR],
+            overview = row[MEDIA.OVERVIEW],
+            director = row[MEDIA.DIRECTOR],
+            certification = row[MEDIA.CERTIFICATION],
+            releasedDate = row[MEDIA.RELEASED_DATE],
+            runtimeMinutes = row[MEDIA.RUNTIME_MINUTES],
+            genres = row[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
+            backdropUrl = row[MEDIA.BACKDROP_URL]?.let(URI::create),
+            posterUrl = row[MEDIA.POSTER_URL]?.let(URI::create),
+            logoUrl = row[MEDIA.LOGO_URL]?.let(URI::create),
+            youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
+            watchStatus = watchStatus,
+            watched = watchStatus == MediaWatchStatus.WATCHED,
+            watchedAt = watchedAt,
+            externalIds = externalIds,
+            entries = entries,
+        )
+    }
+
+    fun findExternalIds(mediaId: UUID): MediaExternalIds? {
+        val exists =
+            dsl
+                .fetchExists(
+                    dsl
+                        .selectOne()
+                        .from(MEDIA)
+                        .where(MEDIA.ID.eq(mediaId)),
+                )
+        if (!exists) {
+            return null
+        }
+        return loadExternalIds(mediaId)
+    }
+
+    private fun loadExternalIds(mediaId: UUID): MediaExternalIds {
+        val rows =
+            dsl
+                .select(
+                    MEDIA_EXTERNAL_ID.SOURCE,
+                    MEDIA_EXTERNAL_ID.EXTERNAL_ID,
+                    MEDIA_EXTERNAL_ID.SLUG,
+                ).from(MEDIA_EXTERNAL_ID)
+                .where(MEDIA_EXTERNAL_ID.MEDIA_ID.eq(mediaId))
+                .fetch()
+        var simklId: Long? = null
+        var simklSlug: String? = null
+        var tmdbId: Long? = null
+        var imdbId: String? = null
+        for (r in rows) {
+            val source = r[MEDIA_EXTERNAL_ID.SOURCE]?.lowercase()
+            val extId = r[MEDIA_EXTERNAL_ID.EXTERNAL_ID]?.trim()
+            when (source) {
+                MediaMetadataSources.SIMKL -> {
+                    simklId = extId?.toLongOrNull()
+                    simklSlug = r[MEDIA_EXTERNAL_ID.SLUG]?.trim()?.takeIf { it.isNotEmpty() }
+                }
+
+                MediaMetadataSources.TMDB -> {
+                    tmdbId = extId?.toLongOrNull()
+                }
+
+                MediaMetadataSources.IMDB -> {
+                    imdbId = extId?.takeIf { it.isNotEmpty() }
+                }
+            }
+        }
+        val simklUrl =
+            simklId?.let { id ->
+                if (simklSlug != null) {
+                    URI.create("https://simkl.com/movies/$id/$simklSlug")
+                } else {
+                    URI.create("https://simkl.com/movies/$id")
+                }
+            }
+        return MediaExternalIds(
+            simklId = simklId,
+            simklSlug = simklSlug,
+            simklUrl = simklUrl,
+            tmdbId = tmdbId,
+            imdbId = imdbId,
+        )
+    }
+
+    private fun loadWatchStatus(userId: UUID, mediaId: UUID): Pair<MediaWatchStatus, OffsetDateTime?> {
+        val rows =
+            dsl
+                .select(WATCH_STATUS.STATUS, WATCH_STATUS.WATCHED_AT)
+                .from(WATCH_STATUS)
+                .join(LINKED_ACCOUNT)
+                .on(LINKED_ACCOUNT.ID.eq(WATCH_STATUS.ACCOUNT_ID))
+                .where(
+                    LINKED_ACCOUNT.USER_ID
+                        .eq(userId)
+                        .and(WATCH_STATUS.MEDIA_ID.eq(mediaId)),
+                ).fetch()
+        if (rows.isEmpty()) {
+            return MediaWatchStatus.NONE to null
+        }
+        val statuses = rows.mapNotNull { it[WATCH_STATUS.STATUS] }.toSet()
+        val resolvedStatus =
+            when {
+                WATCHED_STATUS in statuses -> MediaWatchStatus.WATCHED
+                PLAN_TO_WATCH_STATUS in statuses -> MediaWatchStatus.PLAN_TO_WATCH
+                DROPPED_STATUS in statuses -> MediaWatchStatus.DROPPED
+                else -> MediaWatchStatus.NONE
+            }
+        val latestWatchedAt =
+            rows
+                .filter { it[WATCH_STATUS.STATUS] == WATCHED_STATUS }
+                .mapNotNull { it[WATCH_STATUS.WATCHED_AT] }
+                .maxOrNull()
+        return resolvedStatus to latestWatchedAt
+    }
+
+    private fun loadActiveEntries(userId: UUID, mediaId: UUID): List<MediaEntry> {
+        val entries =
+            dsl
+                .select(
+                    INVENTORY_ENTRY.ID,
+                    INVENTORY_ENTRY.ACCOUNT_ID,
+                    INVENTORY_ENTRY.NAME,
+                    INVENTORY_ENTRY.SIZE_BYTES,
+                    ENTRY_IDENTIFICATION.VIDEO_RESOLUTION,
+                ).from(INVENTORY_ENTRY)
                 .join(INVENTORY_SYNC)
                 .on(INVENTORY_SYNC.ACCOUNT_ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
                 .join(LINKED_ACCOUNT)
                 .on(LINKED_ACCOUNT.ID.eq(INVENTORY_ENTRY.ACCOUNT_ID))
-                .leftJoin(watchedSubquery)
-                .on(joinedWatchedMediaId.eq(MEDIA.ID))
+                .join(ENTRY_IDENTIFICATION)
+                .on(ENTRY_IDENTIFICATION.ENTRY_ID.eq(INVENTORY_ENTRY.ID))
                 .where(
-                    MEDIA.ID
-                        .eq(mediaId)
-                        .and(LINKED_ACCOUNT.USER_ID.eq(userId))
+                    LINKED_ACCOUNT.USER_ID
+                        .eq(userId)
+                        .and(ENTRY_IDENTIFICATION.MEDIA_ID.eq(mediaId))
                         .and(INVENTORY_ENTRY.LAST_SEEN_EPOCH.ge(INVENTORY_SYNC.COMPLETED_EPOCH)),
-                ).groupBy(
-                    MEDIA.ID,
-                    MEDIA.TYPE,
-                    MEDIA.TITLE,
-                    MEDIA.BACKDROP_URL,
-                    MEDIA.LOGO_URL,
-                    MEDIA.YOUTUBE_TRAILER_KEY,
-                    MEDIA.RELEASED_DATE,
-                    MEDIA.RUNTIME_MINUTES,
-                    MEDIA.GENRES,
-                    joinedWatchedMediaId,
-                    joinedWatchedAt,
-                ).fetchOne() ?: throw MediaNotFound()
-        return Media(
-            id = requireNotNull(row[MEDIA.ID]),
-            type = MediaType.valueOf(requireNotNull(row[MEDIA.TYPE])),
-            title = requireNotNull(row[MEDIA.TITLE]),
-            backdropUrl = row[MEDIA.BACKDROP_URL]?.let(URI::create),
-            youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
-            connectionIds = row[mediaConnections]?.filterNotNull()?.sorted()?.toSet() ?: emptySet(),
-            watched = row[joinedWatchedMediaId] != null,
-            watchedAt = row[joinedWatchedAt],
-            releasedDate = row[MEDIA.RELEASED_DATE],
-            runtimeMinutes = row[MEDIA.RUNTIME_MINUTES],
-            genres = row[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
+                ).orderBy(INVENTORY_ENTRY.SIZE_BYTES.desc(), INVENTORY_ENTRY.ID.asc())
+                .fetch { row ->
+                    MediaEntry(
+                        id = requireNotNull(row[INVENTORY_ENTRY.ID]),
+                        connectionId = requireNotNull(row[INVENTORY_ENTRY.ACCOUNT_ID]),
+                        name = requireNotNull(row[INVENTORY_ENTRY.NAME]),
+                        sizeBytes = requireNotNull(row[INVENTORY_ENTRY.SIZE_BYTES]),
+                        videoResolution = row[ENTRY_IDENTIFICATION.VIDEO_RESOLUTION],
+                    )
+                }
+        return entries.sortedWith(
+            compareBy<MediaEntry> { resolutionRank(it.videoResolution) }
+                .thenByDescending { it.sizeBytes }
+                .thenBy { it.id },
         )
+    }
+
+    private fun resolutionRank(videoResolution: String?): Int {
+        val normalized = videoResolution?.lowercase() ?: return 3
+        return when {
+            "2160" in normalized || "4k" in normalized -> 0
+            "1080" in normalized -> 1
+            "720" in normalized -> 2
+            else -> 3
+        }
     }
 
     /** Hot-path query for identified entries of a single movie — only joins entry, identification, and connection. */

@@ -14,7 +14,6 @@ import {
   type WatchlistSort,
 } from "../lib/watchlist";
 import { MediaGrid } from "../media/MediaGrid";
-import { LibraryPlaybackBar } from "../library/LibraryPlaybackBar";
 import { DockRightControls } from "../shell/DockRightControls";
 import {
   SearchPill,
@@ -27,9 +26,7 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
-import { WatchlistActionsBar } from "./WatchlistActionsBar";
 
-const EMPTY_IDS: string[] = [];
 const WATCHLIST_SORT_OPTIONS: readonly SortOption<WatchlistSort>[] = [
   { value: "RELEASED", label: "Recently released", icon: CalendarArrowDown },
   { value: "RECENT", label: "Recently added", icon: ClockArrowDown },
@@ -187,22 +184,6 @@ export function WatchlistView() {
             logoUrl: watchlistById.get(media.id)?.logoUrl,
             showTitleOverlay: true,
           })}
-          renderStageFooter={(media) => {
-            const watchlistItem = watchlistById.get(media.id);
-            if (!watchlistItem) return null;
-            if (watchlistItem.libraryMediaId != null) {
-              return (
-                <div className="flex w-full min-w-0 flex-col items-start gap-2">
-                  <LibraryPlaybackBar
-                    mediaId={watchlistItem.libraryMediaId}
-                    connectionIds={EMPTY_IDS}
-                  />
-                  <WatchlistActionsBar item={watchlistItem} />
-                </div>
-              );
-            }
-            return <WatchlistActionsBar item={watchlistItem} />;
-          }}
         />
       )}
 

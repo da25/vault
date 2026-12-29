@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Size
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -24,7 +26,11 @@ private const val MAX_PAGE_LIMIT = 100L
 
 @RestController
 @RequestMapping(MEDIA_PATH, produces = [HttpMediaType.APPLICATION_JSON_VALUE])
-internal class MediaController(private val media: MediaRepository) {
+internal class MediaController(
+    private val media: MediaRepository,
+    private val enrichment: MediaEnrichmentService,
+    private val resolver: MediaResolveService,
+) {
     @GetMapping
     fun listMedia(
         @AuthenticationPrincipal
@@ -56,7 +62,31 @@ internal class MediaController(private val media: MediaRepository) {
         principal: AppPrincipal,
         @PathVariable
         id: UUID,
-    ): Media = media.get(principal.userId, id)
+    ): MediaDetail = media.get(principal.userId, id)
+
+    @GetMapping("/{id}/enrichment")
+    fun getMediaEnrichment(
+        @PathVariable
+        id: UUID,
+    ): MediaEnrichment = enrichment.getEnrichment(id)
+
+    @GetMapping("/lookup")
+    fun lookupMedia(
+        @RequestParam
+        provider: String,
+        @RequestParam(defaultValue = "movie")
+        type: String,
+        @RequestParam
+        externalId: String,
+    ): MediaResolveResponse = resolver.lookup(provider, type, externalId)
+
+    @PostMapping("/resolve")
+    fun resolveMedia(
+        @AuthenticationPrincipal
+        principal: AppPrincipal,
+        @RequestBody
+        request: MediaResolveRequest,
+    ): MediaResolveResponse = resolver.resolve(principal.userId, request)
 
     @GetMapping("/{id}/entries")
     fun listMediaEntries(

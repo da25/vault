@@ -395,4 +395,20 @@ class CanonicalMediaRepository(private val dsl: DSLContext) : CanonicalMediaStor
             .set(MEDIA_METADATA_SYNC.SYNCED_AT, currentOffsetDateTime())
             .execute()
     }
+
+    override fun findMediaIdByExternalId(source: String, externalId: String): UUID? {
+        val cleanedSource = source.trim().lowercase()
+        val cleanedId = externalId.trim()
+        if (cleanedSource.isEmpty() || cleanedId.isEmpty()) {
+            return null
+        }
+        return dsl
+            .select(MEDIA_EXTERNAL_ID.MEDIA_ID)
+            .from(MEDIA_EXTERNAL_ID)
+            .where(
+                MEDIA_EXTERNAL_ID.SOURCE
+                    .eq(cleanedSource)
+                    .and(MEDIA_EXTERNAL_ID.EXTERNAL_ID.eq(cleanedId)),
+            ).fetchOne(MEDIA_EXTERNAL_ID.MEDIA_ID)
+    }
 }

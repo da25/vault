@@ -27,4 +27,6 @@ interface MediaCatalog {
     fun movieDetails(id: Long, arguments: Map<String, JsonNode> = emptyMap()): JsonNode
 
     fun canonicalMovie(id: Long): MovieMetadata
+
+    fun movieCast(tmdbId: Long, limit: Int = 15): List<CastMember> = emptyList()
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { Maximize2, Minimize2, X } from "lucide-react";
+import { Maximize2, Minimize2, Play, X } from "lucide-react";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
@@ -61,6 +63,7 @@ export function TrailerStage({
   trailerPositions: React.RefObject<Map<string, number>>;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const shellRef = useRef<HTMLDivElement>(null);
   const quietTimer = useRef<number | null>(null);
   const lastWakeRef = useRef(0);
@@ -96,6 +99,19 @@ export function TrailerStage({
       ) {
         event.preventDefault();
         toggleFullscreen();
+      } else if (
+        event.key === "Enter" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !(target instanceof HTMLElement && target.closest(INTERACTIVE_CONTROL_SELECTOR))
+      ) {
+        event.preventDefault();
+        if (document.fullscreenElement === shellRef.current) {
+          void document.exitFullscreen().catch(() => {});
+        }
+        feedback(sound, "open");
+        router.push(`/media/${media.id}`);
       }
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
@@ -104,7 +120,7 @@ export function TrailerStage({
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [toggleFullscreen]);
+  }, [media.id, router, sound, toggleFullscreen]);
 
   const isQuiet = quiet && !hoveringControls;
 
@@ -293,11 +309,25 @@ export function TrailerStage({
             </div>
 
             <div
-              className="cinema-bottom-bar cinema-stage-chrome"
+              className="cinema-bottom-bar cinema-stage-chrome justify-between"
               onPointerEnter={() => setHoveringControls(true)}
               onPointerLeave={() => setHoveringControls(false)}
             >
-              {footer}
+              <Link
+                href={`/media/${media.id}`}
+                aria-label={`Open ${media.title}`}
+                title={`Open ${media.title} (Enter)`}
+                onClick={() => {
+                  if (document.fullscreenElement === shellRef.current) {
+                    void document.exitFullscreen().catch(() => {});
+                  }
+                  feedback(sound, "open");
+                }}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-zinc-950 no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition hover:scale-[1.06] active:scale-[0.95]"
+              >
+                <Play size={16} fill="currentColor" className="translate-x-[1px]" />
+              </Link>
+              {footer && <div className="flex items-center gap-2">{footer}</div>}
             </div>
           </div>
         </motion.div>

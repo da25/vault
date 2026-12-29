@@ -11,6 +11,15 @@ export interface AppUser {
   id: string;
 }
 
+export interface CastMember {
+  /** @nullable */
+  character?: string | null;
+  id: number;
+  name: string;
+  /** @nullable */
+  profileUrl?: string | null;
+}
+
 export type CompletedProvider = (typeof CompletedProvider)[keyof typeof CompletedProvider];
 
 export const CompletedProvider = {
@@ -279,6 +288,97 @@ export interface ItemsSync {
   items: Sync[];
 }
 
+export type MediaDetailType = (typeof MediaDetailType)[keyof typeof MediaDetailType];
+
+export const MediaDetailType = {
+  movie: "movie",
+} as const;
+
+export type MediaDetailWatchStatus =
+  (typeof MediaDetailWatchStatus)[keyof typeof MediaDetailWatchStatus];
+
+export const MediaDetailWatchStatus = {
+  NONE: "NONE",
+  PLAN_TO_WATCH: "PLAN_TO_WATCH",
+  WATCHED: "WATCHED",
+  DROPPED: "DROPPED",
+} as const;
+
+export interface MediaExternalIds {
+  /** @nullable */
+  imdbId?: string | null;
+  /** @nullable */
+  simklId?: number | null;
+  /** @nullable */
+  simklSlug?: string | null;
+  /** @nullable */
+  simklUrl?: string | null;
+  /** @nullable */
+  tmdbId?: number | null;
+}
+
+export interface MediaDetail {
+  /** @nullable */
+  backdropUrl?: string | null;
+  /** @nullable */
+  certification?: string | null;
+  /** @nullable */
+  director?: string | null;
+  entries: MediaEntry[];
+  externalIds: MediaExternalIds;
+  genres: string[];
+  id: string;
+  /** @nullable */
+  logoUrl?: string | null;
+  /** @nullable */
+  overview?: string | null;
+  /** @nullable */
+  posterUrl?: string | null;
+  /** @nullable */
+  releasedDate?: string | null;
+  /** @nullable */
+  runtimeMinutes?: number | null;
+  title: string;
+  type: MediaDetailType;
+  watchStatus: MediaDetailWatchStatus;
+  watched: boolean;
+  /** @nullable */
+  watchedAt?: string | null;
+  /** @nullable */
+  year?: number | null;
+  /** @nullable */
+  youtubeTrailerKey?: string | null;
+}
+
+export interface RecommendedMovie {
+  /** @nullable */
+  backdropUrl?: string | null;
+  /** @nullable */
+  logoUrl?: string | null;
+  simklId: number;
+  /** @nullable */
+  slug?: string | null;
+  title: string;
+  /** @nullable */
+  year?: number | null;
+}
+
+export interface MediaEnrichment {
+  cast: CastMember[];
+  recommendations: RecommendedMovie[];
+  similar: RecommendedMovie[];
+}
+
+export interface MediaResolveRequest {
+  externalId: string;
+  provider: string;
+  type: string;
+}
+
+export interface MediaResolveResponse {
+  mediaId: string;
+}
+
 export interface Playback {
   expiresAt: string;
   streamUrl: string;
@@ -365,6 +465,12 @@ export const ListMediaWatched = {
   UNWATCHED: "UNWATCHED",
   WATCHED: "WATCHED",
 } as const;
+
+export type LookupMediaParams = {
+  provider: string;
+  type?: string;
+  externalId: string;
+};
 
 export type ListMediaEntriesParams = {
   /**

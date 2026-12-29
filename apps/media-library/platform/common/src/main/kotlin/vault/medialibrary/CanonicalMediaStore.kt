@@ -48,6 +48,8 @@ data class CanonicalMovieUpsert(
 
 /** Single write port for Vault's canonical `media`, `media_external_id`, and `media_metadata_sync` tables. */
 interface CanonicalMediaStore {
+    fun findMediaIdByExternalId(source: String, externalId: String): UUID? = null
+
     fun upsertMovie(upsert: CanonicalMovieUpsert): UUID
 
     fun findOutdatedExternalIds(source: String, schemaVersion: Int, limit: Int): List<String>

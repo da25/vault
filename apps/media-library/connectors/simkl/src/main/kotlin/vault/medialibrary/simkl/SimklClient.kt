@@ -25,10 +25,14 @@ class SimklClient(
      * `GET /redirect?to=simkl&type=movie&tmdb={id}` endpoint (`301` `Location` header, no JSON body).
      * Relies on `spring.http.clients.redirects: dont-follow` so the redirect is never followed.
      */
-    fun resolveSimklIdByTmdb(tmdbId: Long): Long? {
+    fun resolveSimklIdByTmdb(tmdbId: Long): Long? = resolveRedirect { catalogApi.redirectByTmdb(tmdbId) }
+
+    fun resolveSimklIdByImdb(imdbId: String): Long? = resolveRedirect { catalogApi.redirectByImdb(imdbId) }
+
+    private inline fun resolveRedirect(call: () -> org.springframework.http.ResponseEntity<Void>): Long? {
         val response =
             try {
-                catalogApi.redirectByTmdb(tmdbId)
+                call()
             } catch (ex: HttpClientErrorException) {
                 when (ex.statusCode) {
                     HttpStatus.NOT_FOUND -> return null
@@ -153,8 +157,12 @@ class SimklClient(
             trailers.firstOrNull { it.second == "trailer" }?.first
                 ?: trailers.firstOrNull { it.second == "teaser" }?.first
                 ?: trailers.firstOrNull()?.first
+        val recommendations = mapRelatedMovies(dto.usersRecommendations)
+        val similar = mapRelatedMovies(dto.similar)
         return SimklMovieDetail(
             simklId = simklId,
+            title = dto.title?.takeIf { it.isNotBlank() },
+            year = dto.year,
             slug = dto.ids.slug?.takeIf { it.isNotBlank() },
             imdbId = dto.ids.imdb?.takeIf { it.isNotBlank() },
             fanartPath = dto.fanart?.takeIf { it.isNotBlank() },
@@ -170,8 +178,24 @@ class SimklClient(
             country = dto.country?.takeIf { it.isNotBlank() },
             certification = dto.certification?.takeIf { it.isNotBlank() },
             tmdbId = parseTmdbId(dto.ids.tmdb),
+            recommendations = recommendations,
+            similar = similar,
         )
     }
+
+    private fun mapRelatedMovies(items: List<SimklMovieDetailDto.RecommendationDto>?): List<SimklRecommendedMovie> =
+        items.orEmpty().mapNotNull { rec ->
+            val recId = rec.ids?.simkl?.takeIf { it > 0L } ?: return@mapNotNull null
+            val recTitle = rec.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SimklRecommendedMovie(
+                simklId = recId,
+                slug = rec.ids.slug?.takeIf { it.isNotBlank() },
+                title = recTitle,
+                year = rec.year,
+                fanartPath = rec.fanart?.takeIf { it.isNotBlank() },
+                logoPath = rec.logo?.takeIf { it.isNotBlank() },
+            )
+        }
 
     private fun parseStatus(raw: String?): SimklMovieStatus? = when (raw?.trim()?.lowercase()) {
         "plantowatch" -> SimklMovieStatus.PLAN_TO_WATCH

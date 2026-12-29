@@ -17,6 +17,25 @@
         "required" : [ "email", "id" ],
         "type" : "object"
       },
+      "CastMember" : {
+        "properties" : {
+          "character" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "profileUrl" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "Completed" : {
         "properties" : {
           "connectionId" : {
@@ -319,6 +338,109 @@
         "required" : [ "connectionIds", "genres", "id", "title", "type", "watched" ],
         "type" : "object"
       },
+      "MediaDetail" : {
+        "properties" : {
+          "backdropUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "certification" : {
+            "type" : [ "string", "null" ]
+          },
+          "director" : {
+            "type" : [ "string", "null" ]
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MediaEntry"
+            },
+            "type" : "array"
+          },
+          "externalIds" : {
+            "$ref" : "#/components/schemas/MediaExternalIds"
+          },
+          "genres" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "logoUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "overview" : {
+            "type" : [ "string", "null" ]
+          },
+          "posterUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "releasedDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "runtimeMinutes" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "movie" ],
+            "type" : "string"
+          },
+          "watchStatus" : {
+            "enum" : [ "NONE", "PLAN_TO_WATCH", "WATCHED", "DROPPED" ],
+            "type" : "string"
+          },
+          "watched" : {
+            "type" : "boolean"
+          },
+          "watchedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "youtubeTrailerKey" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "entries", "externalIds", "genres", "id", "title", "type", "watchStatus", "watched" ],
+        "type" : "object"
+      },
+      "MediaEnrichment" : {
+        "properties" : {
+          "cast" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CastMember"
+            },
+            "type" : "array"
+          },
+          "recommendations" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RecommendedMovie"
+            },
+            "type" : "array"
+          },
+          "similar" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RecommendedMovie"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "cast", "recommendations", "similar" ],
+        "type" : "object"
+      },
       "MediaEntry" : {
         "properties" : {
           "connectionId" : {
@@ -341,6 +463,54 @@
           }
         },
         "required" : [ "connectionId", "id", "name", "sizeBytes" ],
+        "type" : "object"
+      },
+      "MediaExternalIds" : {
+        "properties" : {
+          "imdbId" : {
+            "type" : [ "string", "null" ]
+          },
+          "simklId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "simklSlug" : {
+            "type" : [ "string", "null" ]
+          },
+          "simklUrl" : {
+            "format" : "uri",
+            "type" : [ "string", "null" ]
+          },
+          "tmdbId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "MediaResolveRequest" : {
+        "properties" : {
+          "externalId" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "externalId", "provider", "type" ],
+        "type" : "object"
+      },
+      "MediaResolveResponse" : {
+        "properties" : {
+          "mediaId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "mediaId" ],
         "type" : "object"
       },
       "Pending" : {
@@ -409,6 +579,32 @@
           }
         },
         "required" : [ "authFlow", "capabilities", "displayName", "id", "logoUrl" ],
+        "type" : "object"
+      },
+      "RecommendedMovie" : {
+        "properties" : {
+          "backdropUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "logoUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "simklId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "slug" : {
+            "type" : [ "string", "null" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "simklId", "title" ],
         "type" : "object"
       },
       "Sync" : {
@@ -867,6 +1063,75 @@
         "tags" : [ "media-controller" ]
       }
     },
+    "/api/media/lookup" : {
+      "get" : {
+        "operationId" : "lookupMedia",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "provider",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "default" : "movie",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "externalId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaResolveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
+    "/api/media/resolve" : {
+      "post" : {
+        "operationId" : "resolveMedia",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MediaResolveRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaResolveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
     "/api/media/{id}" : {
       "get" : {
         "operationId" : "getMedia",
@@ -884,7 +1149,34 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Media"
+                  "$ref" : "#/components/schemas/MediaDetail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
+    "/api/media/{id}/enrichment" : {
+      "get" : {
+        "operationId" : "getMediaEnrichment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaEnrichment"
                 }
               }
             },

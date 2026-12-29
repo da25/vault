@@ -51,7 +51,7 @@ export function MediaGrid({
     logoUrl?: string | null;
     showTitleOverlay?: boolean;
   };
-  renderStageFooter: (media: Media) => React.ReactNode;
+  renderStageFooter?: (media: Media) => React.ReactNode;
 }) {
   const [openMediaId, setOpenMediaId] = useState<string | null>(null);
   const shelfRef = useRef<HTMLElement>(null);
@@ -207,7 +207,7 @@ export function MediaGrid({
               <TrailerStage
                 key={activeMedia.id}
                 media={activeMedia}
-                footer={renderStageFooter(activeMedia)}
+                footer={renderStageFooter?.(activeMedia)}
                 sound={sound}
                 shelfRef={shelfRef}
                 cardRefs={cardRefs}

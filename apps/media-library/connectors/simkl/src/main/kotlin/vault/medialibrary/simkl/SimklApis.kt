@@ -42,6 +42,9 @@ interface SimklCatalogApi {
 
     @GetExchange("/redirect?to=simkl&type=movie")
     fun redirectByTmdb(@RequestParam tmdb: Long): ResponseEntity<Void>
+
+    @GetExchange("/redirect?to=simkl&type=movie")
+    fun redirectByImdb(@RequestParam imdb: String): ResponseEntity<Void>
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -114,6 +117,8 @@ data class SimklIdsDto(
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class SimklMovieDetailDto(
     val ids: SimklIdsDto,
+    val title: String? = null,
+    val year: Int? = null,
     val fanart: String? = null,
     val logo: String? = null,
     val poster: String? = null,
@@ -127,10 +132,22 @@ data class SimklMovieDetailDto(
     val trailers: List<TrailerDto>? = null,
     val genres: List<String>? = null,
     val director: String? = null,
+    @param:JsonProperty("users_recommendations")
+    val usersRecommendations: List<RecommendationDto>? = null,
+    val similar: List<RecommendationDto>? = null,
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class TrailerDto(
         val youtube: String? = null,
         val type: String? = null,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class RecommendationDto(
+        val title: String? = null,
+        val year: Int? = null,
+        val fanart: String? = null,
+        val logo: String? = null,
+        val ids: SimklIdsDto? = null,
     )
 }
