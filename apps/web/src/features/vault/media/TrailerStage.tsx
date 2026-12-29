@@ -355,6 +355,7 @@ export function TrailerStage({
             >
               <Link
                 href={`/media/${media.id}`}
+                transitionTypes={["nav-forward"]}
                 aria-label={`Open ${media.title}`}
                 title={`Open ${media.title} (Enter)`}
                 onClick={() => {

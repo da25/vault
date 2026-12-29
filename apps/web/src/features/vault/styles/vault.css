@@ -65,6 +65,12 @@
 
 ::view-transition-group(vault-dock) {
   z-index: 30;
+  animation: none;
+}
+
+::view-transition-old(vault-dock),
+::view-transition-new(vault-dock) {
+  animation: none;
 }
 
 ::view-transition-old(vault-hero),
@@ -78,7 +84,7 @@
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
-    animation: none !important;
+    animation-duration: 0s !important;
   }
 }
 
