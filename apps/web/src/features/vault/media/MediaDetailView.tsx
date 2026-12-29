@@ -167,6 +167,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
   const launchToastTimer = useRef<number | null>(null);
+  const wasFullscreenRef = useRef(false);
   const [lastPlaybackAttempt, setLastPlaybackAttempt] = useState<{
     entry: MediaEntry;
     mode: "play" | "copy";
@@ -308,6 +309,14 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     }
   }, [sound]);
 
+  const setTrailerMuted = useCallback((next: boolean) => {
+    setMuted(next);
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: next ? "mute" : "unMute", args: [] }),
+      "*",
+    );
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
@@ -321,7 +330,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   useEffect(() => {
     function onFullscreenChange() {
-      setIsFullscreen(document.fullscreenElement === heroRef.current);
+      const enteringFullscreen = document.fullscreenElement === heroRef.current;
+      const wasFullscreen = wasFullscreenRef.current;
+      wasFullscreenRef.current = enteringFullscreen;
+      setIsFullscreen(enteringFullscreen);
+      if (enteringFullscreen && !wasFullscreen) {
+        setTrailerMuted(false);
+      } else if (!enteringFullscreen && wasFullscreen) {
+        setTrailerMuted(true);
+      }
     }
     function onKeyDown(event: KeyboardEvent) {
       if (!trailerVisible || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -343,7 +360,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
       if (launchToastTimer.current !== null) window.clearTimeout(launchToastTimer.current);
     };
-  }, [handleToggleFullscreen, handleToggleMute, trailerVisible]);
+  }, [handleToggleFullscreen, handleToggleMute, setTrailerMuted, trailerVisible]);
 
   useEffect(() => {
     const sentinel = heroBottomRef.current;
