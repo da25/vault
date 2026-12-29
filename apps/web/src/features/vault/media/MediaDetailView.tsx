@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Check,
   Copy,
@@ -28,12 +26,14 @@ import { extractReleaseBadges, formatBytes, launchInPlayer } from "../lib/prefer
 import { useCopyFeedback } from "../lib/useCopyFeedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { DockRightControls } from "../shell/DockRightControls";
-import { VaultTabs } from "../shell/ShelfControls";
+import { DockBackButton, SearchPill, VaultDock, VaultTabs } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
 import { ProviderLogo } from "../ui/BrandLogos";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
+import { MediaControlButton } from "./MediaControlButton";
 import { ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
+import { TitleCard } from "./TitleCard";
 import { WatchStatusToggles } from "./WatchStatusToggles";
 
 const TRAILER_INTRO_SKIP_SECONDS = 5;
@@ -123,48 +123,19 @@ function RelatedMoviesSection({
         {heading}
       </h2>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-[var(--shelf-space)] sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => (
-          <Link
+          <TitleCard
             key={item.simklId}
+            item={{
+              id: `simkl-${item.simklId}`,
+              title: item.title,
+              backdropUrl: item.backdropUrl,
+              logoUrl: item.logoUrl,
+            }}
             href={`/media/simkl/movie/${item.simklId}`}
             onClick={() => feedback(sound, "open")}
-            className="group relative aspect-video w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#141417] text-left no-underline transition duration-200 hover:scale-[1.015] hover:border-white/20"
-          >
-            {item.backdropUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={item.backdropUrl}
-                alt={item.title}
-                width={640}
-                height={360}
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-              />
-            ) : (
-              <div className="h-full w-full bg-[#141417]" aria-hidden="true" />
-            )}
-            <div className="cinema-card-scrim" aria-hidden="true" />
-            {item.logoUrl ? (
-              <div className="cinema-card-logo-wrap" aria-hidden="true">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={item.logoUrl}
-                  alt=""
-                  width={240}
-                  height={90}
-                  loading="lazy"
-                  decoding="async"
-                  className="cinema-card-logo"
-                />
-              </div>
-            ) : (
-              <div className="absolute inset-x-0 bottom-0 p-3">
-                <span className="text-[13px] font-medium text-white/90">{item.title}</span>
-              </div>
-            )}
-          </Link>
+          />
         ))}
       </div>
     </section>
@@ -181,7 +152,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const heroBottomRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const castRailRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const [muted, setMuted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -461,48 +435,25 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   return (
     <div className="vault-app relative min-h-dvh bg-[#08080a] text-white/90">
-      {/* Sticky Dock — Back + Tabs on left, scroll-revealed centered title, standard right controls */}
-      <header className="vault-dock">
-        <div className="vault-dock-inner relative">
-          <div className="flex items-center gap-2">
+      {/* Option B Sticky Dock — Back left, centered Tabs morphing to Title on scroll, Watchlist/Watched + Search + Options right */}
+      <VaultDock
+        left={<DockBackButton />}
+        center={
+          scrolledPastHero ? (
             <button
               type="button"
-              className="dock-icon-btn cursor-pointer"
-              aria-label="Back"
-              title="Back"
-              onClick={() => {
-                feedback(sound, "close");
-                const isExternalReferrer =
-                  Boolean(document.referrer) &&
-                  !document.referrer.startsWith(window.location.origin);
-                if (window.history.length > 1 && !isExternalReferrer) {
-                  router.back();
-                } else {
-                  router.push("/library");
-                }
-              }}
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              title="Scroll to top"
+              className="max-w-[40vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition hover:text-white"
             >
-              <ArrowLeft size={14} />
+              {movie.title}
             </button>
+          ) : (
             <VaultTabs />
-          </div>
-
-          <button
-            type="button"
-            tabIndex={scrolledPastHero ? 0 : -1}
-            aria-hidden={!scrolledPastHero}
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            title="Scroll to top"
-            className={`pointer-events-auto absolute left-1/2 max-w-[40vw] -translate-x-1/2 cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition duration-200 hover:text-white ${
-              scrolledPastHero
-                ? "translate-y-0 opacity-100"
-                : "pointer-events-none translate-y-1 opacity-0"
-            }`}
-          >
-            {movie.title}
-          </button>
-
-          <div className="flex items-center gap-2">
+          )
+        }
+        right={
+          <>
             <div
               aria-hidden={!scrolledPastHero}
               className={`flex items-center gap-1.5 transition duration-200 ${
@@ -521,10 +472,19 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               />
               <span className="mx-0.5 h-4 w-px bg-white/[0.08]" aria-hidden="true" />
             </div>
+            <SearchPill
+              value={searchQuery}
+              expanded={searchOpen || searchQuery.length > 0}
+              inputRef={searchInputRef}
+              sound={sound}
+              onExpandedChange={setSearchOpen}
+              onChange={setSearchQuery}
+              onSubmit={(query) => router.push(`/library?q=${encodeURIComponent(query)}`)}
+            />
             <DockRightControls />
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <main className="flex-1 pb-12">
         {/* 1. FULL-BLEED HERO (56vh) — Cross-faded ambient looping trailer over LCP fanart */}
@@ -600,29 +560,29 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   className={
                     isFullscreen
                       ? "flex w-full items-center justify-between px-5 pt-5"
-                      : "mx-auto flex w-full max-w-[1400px] items-center justify-between px-6 pt-5 sm:px-10"
+                      : "vault-container flex items-center justify-between pt-5"
                   }
                 >
-                  <button
-                    type="button"
+                  <MediaControlButton
+                    tier="ghost"
                     aria-pressed={!muted}
                     aria-label={muted ? "Unmute trailer" : "Mute trailer"}
                     title={muted ? "Unmute trailer" : "Mute trailer"}
                     onClick={handleToggleMute}
-                    className="pointer-events-auto grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-transparent text-white/75 transition hover:bg-white/[0.14] hover:text-white active:scale-[0.94]"
+                    className="pointer-events-auto"
                   >
                     {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-                  </button>
+                  </MediaControlButton>
 
-                  <button
-                    type="button"
+                  <MediaControlButton
+                    tier="ghost"
                     aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
                     title={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
                     onClick={handleToggleFullscreen}
-                    className="pointer-events-auto grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-transparent text-white/75 transition hover:bg-white/[0.14] hover:text-white active:scale-[0.94]"
+                    className="pointer-events-auto"
                   >
                     {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                  </button>
+                  </MediaControlButton>
                 </div>
               </div>
             )}
@@ -631,7 +591,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               ref={heroBottomRef}
               className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}
             >
-              <div className="mx-auto flex w-full max-w-[1400px] items-end justify-between gap-6 px-6 pb-8 sm:px-10">
+              <div className="vault-container flex items-end justify-between gap-6 pb-8">
                 <div className="flex min-w-0 flex-col gap-3">
                   {movie.logoUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
@@ -697,8 +657,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
           </div>
         </section>
 
-        {/* BELOW THE FOLD — Copies (+ prominent DMM action) → Synopsis + Director → Cast → More Like This → External Logos */}
-        <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-12 px-6 pt-4 sm:px-10">
+        {/* BELOW THE FOLD — Copies (+ prominent DMM action) → Synopsis + Director → Cast → Recommended & Similar → External Logos */}
+        <div className="vault-container flex flex-col gap-12 pt-4">
           {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
           {(movie.entries.length > 0 || imdbId) && (
             <section aria-label="Copies" className="flex max-w-[660px] flex-col gap-2.5">

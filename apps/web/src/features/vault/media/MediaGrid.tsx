@@ -5,7 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
-import { MediaCard } from "./MediaCard";
+import { TitleCard } from "./TitleCard";
 import { TrailerStage } from "./TrailerStage";
 
 const EAGER_CARD_COUNT = 9;
@@ -176,20 +176,23 @@ export function MediaGrid({
           : items.map((media, index) => {
               const artwork = getCardArtworkProps?.(media);
               return (
-                <MediaCard
+                <TitleCard
                   key={media.id}
-                  media={media}
-                  logoUrl={artwork?.logoUrl}
-                  showTitleOverlay={artwork?.showTitleOverlay}
+                  item={{
+                    id: media.id,
+                    title: media.title,
+                    backdropUrl: media.backdropUrl,
+                    logoUrl: artwork?.logoUrl ?? media.logoUrl,
+                  }}
                   isOpen={openMediaId === media.id}
                   eager={index < EAGER_CARD_COUNT}
                   priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
                   registerRef={registerCardRef}
-                  onToggleOpen={(id, currentlyOpen) => {
-                    if (currentlyOpen) {
+                  onClick={() => {
+                    if (openMediaId === media.id) {
                       closePreview();
                     } else {
-                      openMedia(id);
+                      openMedia(media.id);
                     }
                   }}
                 />

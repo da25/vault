@@ -2,20 +2,64 @@
 
 import { useId } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Select } from "@base-ui/react/select";
-import { Bookmark, Check, Film, Search, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, Film, Search, X, type LucideIcon } from "lucide-react";
 import { feedback } from "../lib/feedback";
 import { useVaultShell } from "./VaultShellContext";
 
-export function VaultDock({ left, right }: { left: React.ReactNode; right: React.ReactNode }) {
+/**
+ * Shared 3-zone sticky top dock (Option B: Centered Navigation, Circular Pills, 1680px canvas):
+ * - Left: contextual controls (`← Back` on detail/accounts, sort/filters on shelves)
+ * - Center: pinned dead-center navigation (`VaultTabs` by default, or scroll-revealed movie title)
+ * - Right: search, sync, and global options
+ */
+export function VaultDock({
+  left,
+  center,
+  right,
+}: {
+  left?: React.ReactNode;
+  center?: React.ReactNode;
+  right?: React.ReactNode;
+}) {
   return (
     <header className="vault-dock">
       <div className="vault-dock-inner">
         <div className="flex items-center gap-2">{left}</div>
+        <div className="absolute left-1/2 flex -translate-x-1/2 items-center">
+          {center === undefined ? <VaultTabs /> : center}
+        </div>
         <div className="flex items-center gap-2">{right}</div>
       </div>
     </header>
+  );
+}
+
+/** Smart Back button: steps back in-app history when available, otherwise returns to `/library`. */
+export function DockBackButton({ fallbackHref = "/library" }: { fallbackHref?: string }) {
+  const router = useRouter();
+  const { sound } = useVaultShell();
+
+  return (
+    <button
+      type="button"
+      className="dock-icon-btn"
+      aria-label="Back"
+      title="Back"
+      onClick={() => {
+        feedback(sound, "close");
+        const isExternalReferrer =
+          Boolean(document.referrer) && !document.referrer.startsWith(window.location.origin);
+        if (window.history.length > 1 && !isExternalReferrer) {
+          router.back();
+        } else {
+          router.push(fallbackHref);
+        }
+      }}
+    >
+      <ArrowLeft size={14} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -132,6 +176,7 @@ export function SearchPill({
   sound,
   onExpandedChange,
   onChange,
+  onSubmit,
 }: {
   value: string;
   expanded: boolean;
@@ -139,6 +184,7 @@ export function SearchPill({
   sound: boolean;
   onExpandedChange: (next: boolean) => void;
   onChange: (next: string) => void;
+  onSubmit?: (query: string) => void;
 }) {
   const inputId = useId();
 
@@ -181,6 +227,13 @@ export function SearchPill({
             onChange("");
             onExpandedChange(false);
             inputRef.current?.blur();
+          } else if (e.key === "Enter" && onSubmit) {
+            const trimmed = value.trim();
+            if (trimmed) {
+              e.preventDefault();
+              feedback(sound, "open");
+              onSubmit(trimmed);
+            }
           }
         }}
         onChange={(e) => onChange(e.target.value)}

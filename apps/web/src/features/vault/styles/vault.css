@@ -15,9 +15,11 @@
   --text-muted: #a1a1aa;
   --dock-h: 48px;
   --control-h: 30px;
-  --shelf-max: 1680px;
-  --shelf-space: clamp(16px, 2.2vw, 32px);
-  --radius-control: 8px;
+  --page-max: 1680px;
+  --page-gutter: clamp(16px, 2.2vw, 32px);
+  --shelf-max: var(--page-max);
+  --shelf-space: var(--page-gutter);
+  --radius-control: 999px;
   --radius-card: 8px;
   --radius-popover: 10px;
   --radius-stage: 12px;
@@ -48,12 +50,20 @@
   backdrop-filter: blur(18px);
 }
 
-.vault-dock-inner {
+.vault-container {
   width: 100%;
-  max-width: var(--shelf-max);
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding-inline: var(--page-gutter);
+}
+
+.vault-dock-inner {
+  position: relative;
+  width: 100%;
+  max-width: var(--page-max);
   height: 100%;
   margin: 0 auto;
-  padding: 0 var(--shelf-space);
+  padding: 0 var(--page-gutter);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -111,9 +121,9 @@
   align-items: center;
   gap: 5px;
   height: 24px;
-  padding: 0 9px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
   font-size: 12px;
@@ -330,7 +340,7 @@
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -649,23 +659,24 @@
 }
 
 .cinema-close-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border: 0;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  background: rgb(14 14 16 / 0.62);
-  color: #fff;
-  backdrop-filter: blur(12px);
+  background: transparent;
+  color: rgb(255 255 255 / 0.75);
   cursor: pointer;
   transition:
     background-color 140ms ease-out,
+    color 140ms ease-out,
     scale 100ms ease-out;
 }
 
 .cinema-close-btn:hover {
-  background: rgb(42 42 48 / 0.85);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
 }
 
 .cinema-close-btn:active {
@@ -841,23 +852,24 @@
 }
 
 .vault-app .vault-media-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  background: rgb(14 14 16 / 0.62);
-  color: #fff;
-  backdrop-filter: blur(12px);
+  background: transparent;
+  color: rgb(255 255 255 / 0.75);
   cursor: pointer;
   transition:
     background-color 140ms ease-out,
+    color 140ms ease-out,
     scale 100ms ease-out;
 }
 
 .vault-app .vault-media-btn:hover {
-  background: rgb(42 42 48 / 0.85);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
 }
 
 .vault-app .vault-media-btn:active {

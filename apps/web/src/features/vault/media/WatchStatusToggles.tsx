@@ -10,6 +10,7 @@ import {
 } from "@/lib/api/vault";
 import type { MediaDetailWatchStatus } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
+import { MediaControlButton } from "./MediaControlButton";
 
 export function WatchStatusToggles({
   mediaId,
@@ -55,53 +56,65 @@ export function WatchStatusToggles({
     mutation.mutate({ id: mediaId, data: { status: next } });
   }
 
-  const bookmarkClass =
-    variant === "dock"
-      ? "dock-icon-btn cursor-pointer"
-      : `grid h-10 w-10 cursor-pointer place-items-center rounded-full border backdrop-blur-md transition active:scale-[0.95] ${
-          inWatchlist
-            ? "border-white/30 bg-white/[0.18] text-white"
-            : "border-white/12 bg-white/[0.06] text-white/65 hover:border-white/25 hover:bg-white/[0.12] hover:text-white"
-        }`;
+  if (variant === "dock") {
+    return (
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          tabIndex={tabIndex}
+          disabled={mutation.isPending}
+          aria-pressed={inWatchlist}
+          aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+          title={inWatchlist ? "In Watchlist" : "Add to Watchlist"}
+          onClick={() => toggle(inWatchlist ? "NONE" : "PLAN_TO_WATCH")}
+          className="dock-icon-btn"
+        >
+          <Bookmark size={13} fill={inWatchlist ? "currentColor" : "none"} />
+        </button>
 
-  const watchedClass =
-    variant === "dock"
-      ? `dock-icon-btn cursor-pointer ${watched ? "!border-emerald-400/40 !text-emerald-300" : ""}`
-      : `grid h-10 w-10 cursor-pointer place-items-center rounded-full border backdrop-blur-md transition active:scale-[0.95] ${
-          watched
-            ? "border-emerald-400/45 bg-emerald-400/15 text-emerald-300"
-            : "border-white/12 bg-white/[0.06] text-white/65 hover:border-white/25 hover:bg-white/[0.12] hover:text-white"
-        }`;
-
-  const iconSize = variant === "dock" ? 13 : 16;
+        <button
+          type="button"
+          tabIndex={tabIndex}
+          disabled={mutation.isPending}
+          aria-pressed={watched}
+          aria-label={watched ? "Mark as unwatched" : "Mark as watched"}
+          title={watched ? "Watched" : "Mark as Watched"}
+          onClick={() => toggle(watched ? "NONE" : "WATCHED")}
+          className={`dock-icon-btn ${watched ? "!border-emerald-400/40 !text-emerald-300" : ""}`}
+        >
+          <Check size={13} strokeWidth={2.4} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <button
-        type="button"
+      <MediaControlButton
+        tier="glass"
         tabIndex={tabIndex}
         disabled={mutation.isPending}
+        active={inWatchlist}
         aria-pressed={inWatchlist}
         aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
         title={inWatchlist ? "In Watchlist" : "Add to Watchlist"}
         onClick={() => toggle(inWatchlist ? "NONE" : "PLAN_TO_WATCH")}
-        className={bookmarkClass}
       >
-        <Bookmark size={iconSize} fill={inWatchlist ? "currentColor" : "none"} />
-      </button>
+        <Bookmark size={15} fill={inWatchlist ? "currentColor" : "none"} />
+      </MediaControlButton>
 
-      <button
-        type="button"
+      <MediaControlButton
+        tier="glass"
         tabIndex={tabIndex}
         disabled={mutation.isPending}
+        emerald={watched}
         aria-pressed={watched}
         aria-label={watched ? "Mark as unwatched" : "Mark as watched"}
         title={watched ? "Watched" : "Mark as Watched"}
         onClick={() => toggle(watched ? "NONE" : "WATCHED")}
-        className={watchedClass}
       >
-        <Check size={iconSize} strokeWidth={2.4} />
-      </button>
+        <Check size={15} strokeWidth={2.4} />
+      </MediaControlButton>
     </div>
   );
 }

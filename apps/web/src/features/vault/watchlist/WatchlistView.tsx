@@ -17,13 +17,7 @@ import {
 import { MediaGrid } from "../media/MediaGrid";
 import { WatchStatusToggles } from "../media/WatchStatusToggles";
 import { DockRightControls } from "../shell/DockRightControls";
-import {
-  SearchPill,
-  SortSelect,
-  VaultDock,
-  VaultTabs,
-  type SortOption,
-} from "../shell/ShelfControls";
+import { SearchPill, SortSelect, VaultDock, type SortOption } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
@@ -122,17 +116,14 @@ export function WatchlistView() {
     <div className="vault-app">
       <VaultDock
         left={
-          <>
-            <VaultTabs />
-            {hasBrowseableItems && (
-              <SortSelect
-                value={sort}
-                options={WATCHLIST_SORT_OPTIONS}
-                sound={sound}
-                onChange={(next) => void setSort(next)}
-              />
-            )}
-          </>
+          hasBrowseableItems ? (
+            <SortSelect
+              value={sort}
+              options={WATCHLIST_SORT_OPTIONS}
+              sound={sound}
+              onChange={(next) => void setSort(next)}
+            />
+          ) : null
         }
         right={
           <>
