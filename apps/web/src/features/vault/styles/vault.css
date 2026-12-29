@@ -45,9 +45,55 @@
   top: 0;
   z-index: var(--z-dock);
   height: var(--dock-h);
+  view-transition-name: vault-dock;
   background: rgb(10 10 10 / 0.9);
   border-bottom: 1px solid var(--border-hairline);
   backdrop-filter: blur(18px);
+}
+
+/* Native View Transitions — cross-document opt-in + TrailerStage (16:9) ↔ /media/[id] Hero morph */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition {
+  background: var(--bg-canvas);
+}
+
+::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-group(vault-dock) {
+  z-index: 30;
+  animation: none;
+}
+
+::view-transition-old(vault-dock),
+::view-transition-new(vault-dock) {
+  animation: none;
+}
+
+::view-transition-old(vault-hero),
+::view-transition-new(vault-hero) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+  }
 }
 
 .vault-container {
