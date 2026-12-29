@@ -263,17 +263,66 @@ export function TrueHdGlyph() {
   );
 }
 
+export interface SpecColumnMask {
+  resolution: boolean;
+  hdr: boolean;
+  audio: boolean;
+  remux: boolean;
+}
+
+const ALL_SPEC_COLUMNS: SpecColumnMask = {
+  resolution: true,
+  hdr: true,
+  audio: true,
+  remux: true,
+};
+
+/** Computes which spec columns have at least one value across all release rows. */
+export function computeSpecColumns(
+  rows: ReadonlyArray<{ videoResolution?: string | null; badges: readonly string[] }>,
+): SpecColumnMask {
+  let resolution = false;
+  let hdr = false;
+  let audio = false;
+  let remux = false;
+  for (const row of rows) {
+    if (row.videoResolution) resolution = true;
+    if (row.badges.includes("DV") || row.badges.includes("HDR10+") || row.badges.includes("HDR")) {
+      hdr = true;
+    }
+    if (
+      row.badges.includes("Atmos") ||
+      row.badges.includes("TrueHD") ||
+      row.badges.includes("DTS-HD")
+    ) {
+      audio = true;
+    }
+    if (row.badges.includes("Remux")) remux = true;
+  }
+  return { resolution, hdr, audio, remux };
+}
+
 /**
- * Fixed 4-column semantic glyph grid so every spec aligns vertically across rows:
+ * Compact semantic glyph grid rendering only columns active in at least one row,
+ * keeping every badge and trailing filename vertically aligned across all rows:
  * Col 1 (Resolution) · Col 2 (Dynamic Range) · Col 3 (Audio) · Col 4 (Lossless Source)
  */
 export function ReleaseSpecGlyphs({
   resolution,
   badges,
+  columns = ALL_SPEC_COLUMNS,
 }: {
   resolution?: string | null;
   badges: string[];
+  columns?: SpecColumnMask;
 }) {
+  const tracks: string[] = [];
+  if (columns.resolution) tracks.push("44px");
+  if (columns.hdr) tracks.push("44px");
+  if (columns.audio) tracks.push("44px");
+  if (columns.remux) tracks.push("28px");
+  if (tracks.length === 0) return null;
+
   const hasRemux = badges.includes("Remux");
   const hasDv = badges.includes("DV");
   const hasHdrPlus = badges.includes("HDR10+");
@@ -283,30 +332,40 @@ export function ReleaseSpecGlyphs({
   const hasDtsHd = badges.includes("DTS-HD");
 
   return (
-    <span className="grid grid-cols-[44px_44px_44px_28px] items-center">
-      {/* Col 1: Resolution */}
-      <span className="flex items-center">
-        <ResolutionGlyph resolution={resolution} />
-      </span>
+    <span className="grid shrink-0 items-center" style={{ gridTemplateColumns: tracks.join(" ") }}>
+      {columns.resolution && (
+        <span className="flex items-center">
+          <ResolutionGlyph resolution={resolution} />
+        </span>
+      )}
 
-      {/* Col 2: Dynamic Range (DV / HDR10+ / HDR) */}
-      <span className="flex items-center">
-        {hasDv ? (
-          <DolbyVisionGlyph />
-        ) : hasHdrPlus ? (
-          <HdrGlyph plus />
-        ) : hasHdr ? (
-          <HdrGlyph />
-        ) : null}
-      </span>
+      {columns.hdr && (
+        <span className="flex items-center">
+          {hasDv ? (
+            <DolbyVisionGlyph />
+          ) : hasHdrPlus ? (
+            <HdrGlyph plus />
+          ) : hasHdr ? (
+            <HdrGlyph />
+          ) : null}
+        </span>
+      )}
 
-      {/* Col 3: Spatial / Lossless Audio (Atmos / TrueHD / DTS-HD) */}
-      <span className="flex items-center">
-        {hasAtmos ? <AtmosGlyph /> : hasTrueHd ? <TrueHdGlyph /> : hasDtsHd ? <DtsHdGlyph /> : null}
-      </span>
+      {columns.audio && (
+        <span className="flex items-center">
+          {hasAtmos ? (
+            <AtmosGlyph />
+          ) : hasTrueHd ? (
+            <TrueHdGlyph />
+          ) : hasDtsHd ? (
+            <DtsHdGlyph />
+          ) : null}
+        </span>
+      )}
 
-      {/* Col 4: Lossless Disc (Remux) */}
-      <span className="flex items-center">{hasRemux ? <RemuxGlyph /> : null}</span>
+      {columns.remux && (
+        <span className="flex items-center">{hasRemux ? <RemuxGlyph /> : null}</span>
+      )}
     </span>
   );
 }

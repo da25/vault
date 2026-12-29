@@ -40,7 +40,7 @@ import { ProviderLogo } from "../ui/BrandLogos";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
 import { MediaControlButton } from "./MediaControlButton";
-import { ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
+import { computeSpecColumns, ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
 import { TitleCard } from "./TitleCard";
 import { WatchStatusToggles } from "./WatchStatusToggles";
 
@@ -167,6 +167,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
   const launchToastTimer = useRef<number | null>(null);
+  const wasFullscreenRef = useRef(false);
   const [lastPlaybackAttempt, setLastPlaybackAttempt] = useState<{
     entry: MediaEntry;
     mode: "play" | "copy";
@@ -308,6 +309,14 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     }
   }, [sound]);
 
+  const setTrailerMuted = useCallback((next: boolean) => {
+    setMuted(next);
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: next ? "mute" : "unMute", args: [] }),
+      "*",
+    );
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
@@ -321,7 +330,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   useEffect(() => {
     function onFullscreenChange() {
-      setIsFullscreen(document.fullscreenElement === heroRef.current);
+      const enteringFullscreen = document.fullscreenElement === heroRef.current;
+      const wasFullscreen = wasFullscreenRef.current;
+      wasFullscreenRef.current = enteringFullscreen;
+      setIsFullscreen(enteringFullscreen);
+      if (enteringFullscreen && !wasFullscreen) {
+        setTrailerMuted(false);
+      } else if (!enteringFullscreen && wasFullscreen) {
+        setTrailerMuted(true);
+      }
     }
     function onKeyDown(event: KeyboardEvent) {
       if (!trailerVisible || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -343,7 +360,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
       if (launchToastTimer.current !== null) window.clearTimeout(launchToastTimer.current);
     };
-  }, [handleToggleFullscreen, handleToggleMute, trailerVisible]);
+  }, [handleToggleFullscreen, handleToggleMute, setTrailerMuted, trailerVisible]);
 
   useEffect(() => {
     const sentinel = heroBottomRef.current;
@@ -501,6 +518,16 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const { simklUrl, imdbId, tmdbId } = movie.externalIds;
   const hasExternalLinks = Boolean(simklUrl || imdbId || tmdbId);
   const debridAccountById = new Map(debridAccounts.map((a) => [a.id, a]));
+  const entriesWithBadges = movie.entries.map((entry) => ({
+    entry,
+    badges: extractReleaseBadges(entry.name),
+  }));
+  const specColumns = computeSpecColumns(
+    entriesWithBadges.map(({ entry, badges }) => ({
+      videoResolution: entry.videoResolution,
+      badges,
+    })),
+  );
 
   return (
     <div className="vault-app relative min-h-dvh bg-[#08080a] text-white/90">
@@ -803,8 +830,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
               {(movie.entries.length > 0 || imdbId) && (
                 <section aria-label="Copies" className="flex max-w-[660px] flex-col gap-2.5">
-                  {movie.entries.map((entry) => {
-                    const badges = extractReleaseBadges(entry.name);
+                  {entriesWithBadges.map(({ entry, badges }) => {
                     const account = debridAccountById.get(entry.connectionId);
                     const isOpening =
                       playback.isPending &&
@@ -816,7 +842,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                       pendingAction.mode === "copy";
                     const playCopied = copiedKey === `play:${entry.id}`;
                     const copied = copiedKey === `copy:${entry.id}`;
-                    const hasSpecs = Boolean(entry.videoResolution) || badges.length > 0;
                     const tooltip = account ? `${entry.name} · ${account.accountName}` : entry.name;
 
                     return (
@@ -847,17 +872,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                             )}
                           </span>
 
-                          <div className="flex min-w-0 flex-1 items-center">
-                            {hasSpecs ? (
-                              <ReleaseSpecGlyphs
-                                resolution={entry.videoResolution}
-                                badges={badges}
-                              />
-                            ) : (
-                              <span className="truncate text-[13px] text-white/60 transition-colors group-hover:text-white/85">
-                                {entry.name}
-                              </span>
-                            )}
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <ReleaseSpecGlyphs
+                              resolution={entry.videoResolution}
+                              badges={badges}
+                              columns={specColumns}
+                            />
+                            <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/50 transition-colors group-hover:text-white/75">
+                              {entry.name}
+                            </span>
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2.5">
