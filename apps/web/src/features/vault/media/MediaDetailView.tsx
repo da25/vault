@@ -679,7 +679,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   return (
     <div className="vault-app relative min-h-dvh bg-[#08080a] text-white/90">
-      {/* Option B Sticky Dock — Back left, centered Tabs morphing to Title on scroll, Watchlist/Watched + Search + Options right */}
+      {/* Option B Sticky Dock — Back left, centered Tabs morphing to Title + Watchlist/Watched on scroll, global Search + Options right */}
       <VaultDock
         left={<DockBackButton />}
         center={
@@ -695,32 +695,24 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             >
               <VaultTabs />
             </div>
-            <button
-              type="button"
-              tabIndex={scrolledPastHero ? 0 : -1}
-              aria-hidden={!scrolledPastHero}
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              title="Scroll to top"
-              className={`col-start-1 row-start-1 max-w-[40vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition-[opacity,transform,color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-white ${
-                scrolledPastHero
-                  ? "translate-y-0 opacity-100"
-                  : "pointer-events-none translate-y-1 opacity-0"
-              }`}
-            >
-              {movie.title}
-            </button>
-          </div>
-        }
-        right={
-          <>
             <div
               aria-hidden={!scrolledPastHero}
-              className={`flex items-center gap-1.5 transition-[opacity,transform] duration-200 ${
+              inert={!scrolledPastHero}
+              className={`col-start-1 row-start-1 flex items-center gap-2.5 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 scrolledPastHero
                   ? "translate-y-0 opacity-100"
                   : "pointer-events-none translate-y-1 opacity-0"
               }`}
             >
+              <button
+                type="button"
+                tabIndex={scrolledPastHero ? 0 : -1}
+                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                title="Scroll to top"
+                className="max-w-[36vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition-colors duration-150 hover:text-white sm:max-w-[40vw]"
+              >
+                {movie.title}
+              </button>
               <WatchStatusToggles
                 mediaId={movie.id}
                 status={movie.watchStatus}
@@ -729,8 +721,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 tabIndex={scrolledPastHero ? 0 : -1}
                 onError={handleWatchStatusError}
               />
-              <span className="mx-0.5 h-4 w-px bg-white/[0.08]" aria-hidden="true" />
             </div>
+          </div>
+        }
+        right={
+          <>
             <SearchPill
               value={searchQuery}
               expanded={searchOpen || searchQuery.length > 0}
