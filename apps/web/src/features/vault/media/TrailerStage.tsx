@@ -57,6 +57,9 @@ function sameBox(a: StageBox | null, b: StageBox): boolean {
 /** Domain-agnostic, shelf-anchored 16:9 trailer stage with auto-hide chrome, fullscreen, and a `footer` slot. */
 export function TrailerStage({
   media,
+  anchorId,
+  detailHref,
+  canPrefetch = true,
   footer,
   sound,
   shelfRef,
@@ -65,6 +68,9 @@ export function TrailerStage({
   onClose,
 }: {
   media: Media;
+  anchorId?: string;
+  detailHref?: string;
+  canPrefetch?: boolean;
   footer?: React.ReactNode;
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
@@ -72,6 +78,8 @@ export function TrailerStage({
   trailerPositions: React.RefObject<Map<string, number>>;
   onClose: () => void;
 }) {
+  const targetHref = detailHref ?? `/media/${media.id}`;
+  const cardAnchorId = anchorId ?? media.id;
   const router = useRouter();
   const queryClient = useQueryClient();
   const shellRef = useRef<HTMLDivElement>(null);
@@ -117,13 +125,14 @@ export function TrailerStage({
   }, []);
 
   useEffect(() => {
+    if (!canPrefetch) return;
     void queryClient.prefetchQuery(
       getGetMediaQueryOptions(media.id, { query: { staleTime: 60_000 } }),
     );
     void queryClient.prefetchQuery(
       getGetMediaEnrichmentQueryOptions(media.id, { query: { staleTime: 5 * 60_000 } }),
     );
-  }, [media.id, queryClient]);
+  }, [canPrefetch, media.id, queryClient]);
 
   useEffect(() => {
     function onFullscreenChange() {
@@ -165,7 +174,7 @@ export function TrailerStage({
         feedback(sound, "open");
         captureTrailerHandoff();
         startTransition(() => {
-          router.push(`/media/${media.id}`);
+          router.push(targetHref);
         });
       }
     }
@@ -175,7 +184,7 @@ export function TrailerStage({
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [captureTrailerHandoff, media.id, router, sound, toggleFullscreen]);
+  }, [captureTrailerHandoff, router, sound, targetHref, toggleFullscreen]);
 
   const isQuiet = quiet && !hoveringControls;
 
@@ -202,12 +211,12 @@ export function TrailerStage({
 
   useLayoutEffect(() => {
     const shelfEl = shelfRef.current;
-    const cardEl = cardRefs.current.get(media.id);
+    const cardEl = cardRefs.current.get(cardAnchorId);
     if (!shelfEl || !cardEl) return;
 
     function measure() {
       const shelf = shelfRef.current;
-      const anchor = cardRefs.current.get(media.id);
+      const anchor = cardRefs.current.get(cardAnchorId);
       if (!shelf || !anchor) return;
       const card = anchor.getBoundingClientRect();
       const shelfRect = shelf.getBoundingClientRect();
@@ -279,7 +288,7 @@ export function TrailerStage({
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [media.id, shelfRef, cardRefs]);
+  }, [cardAnchorId, shelfRef, cardRefs]);
 
   return (
     <div className="cinema-sticky-track">
@@ -374,7 +383,7 @@ export function TrailerStage({
               onPointerLeave={() => setHoveringControls(false)}
             >
               <Link
-                href={`/media/${media.id}`}
+                href={targetHref}
                 transitionTypes={["nav-forward"]}
                 aria-label={`Open ${media.title}`}
                 title={`Open ${media.title} (Enter)`}
