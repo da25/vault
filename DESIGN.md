@@ -190,7 +190,7 @@ Vault uses **Tonal & Frosted Depth**: surfaces step subtly from Carbon (`#08080a
 - **Floating Popover & Toast:** `0 18px 48px rgb(0 0 0 / 0.72)`.
 - **Modal Dialog:** `0 24px 64px rgb(0 0 0 / 0.80)`.
 - **Primary Play Float:** `0 6px 22px rgb(0 0 0 / 0.45)`.
-- **Ambient Backlight Glow:** Blurred (`20px–40px`) duplicate of the film's artwork behind hovered cards (`opacity: 0.24`) and open trailer stages (`opacity: 0.34`).
+- **Ambient Backlight Glow:** Blurred (`24px–44px`) duplicate of the film's artwork behind hovered cards (`opacity: 0.38`) and open trailer stages (`opacity: 0.44`).
 
 ## Motion & Physicality
 
