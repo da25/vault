@@ -4,8 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { m } from "motion/react";
 import { Maximize2, Minimize2, Play, X } from "lucide-react";
+import { getGetMediaEnrichmentQueryOptions, getGetMediaQueryOptions } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
@@ -69,6 +71,7 @@ export function TrailerStage({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const shellRef = useRef<HTMLDivElement>(null);
   const quietTimer = useRef<number | null>(null);
   const lastWakeRef = useRef(0);
@@ -92,6 +95,15 @@ export function TrailerStage({
   useEffect(() => {
     shellRef.current?.focus({ preventScroll: true });
   }, []);
+
+  useEffect(() => {
+    void queryClient.prefetchQuery(
+      getGetMediaQueryOptions(media.id, { query: { staleTime: 60_000 } }),
+    );
+    void queryClient.prefetchQuery(
+      getGetMediaEnrichmentQueryOptions(media.id, { query: { staleTime: 5 * 60_000 } }),
+    );
+  }, [media.id, queryClient]);
 
   useEffect(() => {
     function onFullscreenChange() {

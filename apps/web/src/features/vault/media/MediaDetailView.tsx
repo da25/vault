@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, m } from "motion/react";
 import {
   ArrowUpRight,
@@ -20,11 +20,18 @@ import {
 import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import {
   getListConnectionsQueryKey,
+  getListMediaInfiniteQueryKey,
   useCreatePlayback,
   useGetMedia,
   useGetMediaEnrichment,
 } from "@/lib/api/vault";
-import type { MediaEntry, RecommendedMovie } from "@/lib/api/vault.schemas";
+import type {
+  Media,
+  MediaDetail,
+  MediaEntry,
+  RecommendedMovie,
+  WatchlistMedia,
+} from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
 import {
   PLAYER_OPTIONS,
@@ -114,6 +121,148 @@ function TmdbBadge() {
         TMDB
       </text>
     </svg>
+  );
+}
+
+function findCachedMediaSeed(client: QueryClient, mediaId: string): MediaDetail | undefined {
+  const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: Media[] }> }>({
+    queryKey: getListMediaInfiniteQueryKey(),
+  });
+  for (const [, data] of libraryQueries) {
+    for (const page of data?.pages ?? []) {
+      const hit = page.items?.find((item) => item.id === mediaId);
+      if (hit) {
+        return {
+          id: hit.id,
+          type: hit.type,
+          title: hit.title,
+          backdropUrl: hit.backdropUrl,
+          logoUrl: hit.logoUrl,
+          youtubeTrailerKey: hit.youtubeTrailerKey,
+          watchStatus: hit.watchStatus,
+          watched: hit.watched,
+          releasedDate: hit.releasedDate,
+          runtimeMinutes: hit.runtimeMinutes,
+          genres: hit.genres,
+          entries: [],
+          externalIds: {},
+        };
+      }
+    }
+  }
+
+  const watchlistQueries = client.getQueriesData<{ pages?: Array<{ items?: WatchlistMedia[] }> }>({
+    queryKey: ["watchlist"],
+  });
+  for (const [, data] of watchlistQueries) {
+    for (const page of data?.pages ?? []) {
+      const hit = page.items?.find((item) => item.mediaId === mediaId);
+      if (hit) {
+        return {
+          id: hit.mediaId,
+          type: "movie",
+          title: hit.title,
+          backdropUrl: hit.backdropUrl,
+          logoUrl: hit.logoUrl,
+          youtubeTrailerKey: hit.youtubeTrailerKey,
+          watchStatus: "PLAN_TO_WATCH",
+          watched: false,
+          releasedDate: hit.releasedDate,
+          runtimeMinutes: hit.runtimeMinutes,
+          genres: hit.genres,
+          entries: [],
+          externalIds: {},
+        };
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function DetailCopiesSynopsisSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
+    >
+      <div className="flex flex-col gap-2.5">
+        <div className="h-[50px] w-full rounded-xl border border-white/[0.04] bg-[#141417]/75" />
+        <div className="h-[50px] w-full rounded-xl border border-white/[0.04] bg-[#141417]/55" />
+      </div>
+      <div className="flex flex-col gap-2.5 lg:pt-1">
+        <div className="h-3.5 w-full rounded-full bg-white/[0.06]" />
+        <div className="h-3.5 w-[92%] rounded-full bg-white/[0.05]" />
+        <div className="h-3.5 w-[74%] rounded-full bg-white/[0.04]" />
+        <div className="mt-2 h-3 w-40 rounded-full bg-white/[0.05]" />
+      </div>
+    </div>
+  );
+}
+
+function DetailEnrichmentSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-12">
+      <div>
+        <div className="mb-4 h-4 w-12 rounded-full bg-white/[0.07]" />
+        <div className="flex gap-4 overflow-hidden pb-2">
+          {Array.from({ length: 8 }, (_, idx) => (
+            <div key={idx} className="w-[118px] shrink-0">
+              <div className="aspect-[3/4] w-full rounded-lg border border-white/[0.05] bg-[#141417]" />
+              <div className="mt-2 h-3 w-20 rounded-full bg-white/[0.06]" />
+              <div className="mt-1.5 h-2.5 w-14 rounded-full bg-white/[0.04]" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-4 h-4 w-28 rounded-full bg-white/[0.07]" />
+        <div className="grid grid-cols-1 gap-[var(--shelf-space)] sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }, (_, idx) => (
+            <div
+              key={idx}
+              className="aspect-video w-full rounded-lg border border-white/[0.05] bg-[#141417]"
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MediaDetailColdSkeleton() {
+  return (
+    <div
+      className="vault-app relative min-h-dvh bg-[#08080a] text-white/90"
+      aria-busy="true"
+      aria-label="Loading title"
+    >
+      <VaultDock left={<DockBackButton />} center={<VaultTabs />} right={<DockRightControls />} />
+      <main className="flex-1 pb-12">
+        <section className="relative w-full overflow-hidden">
+          <div className="relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-[#0b0b0d]">
+            <div className="absolute inset-x-0 bottom-0 z-10">
+              <div className="vault-container flex items-end justify-between gap-6 pb-8">
+                <div className="flex flex-col gap-3">
+                  <div className="h-12 w-64 rounded-lg bg-white/[0.07] sm:h-14 sm:w-80" />
+                  <div className="h-3.5 w-52 rounded-full bg-white/[0.05]" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="h-9 w-9 rounded-full border border-white/[0.08] bg-white/[0.05]" />
+                  <div className="h-9 w-9 rounded-full border border-white/[0.08] bg-white/[0.05]" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="vault-container flex flex-col gap-12 pt-4">
+          <DetailCopiesSynopsisSkeleton />
+          <DetailEnrichmentSkeleton />
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -208,6 +357,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     query: {
       staleTime: DETAIL_STALE_TIME_MS,
       refetchOnWindowFocus: false,
+      placeholderData: () => findCachedMediaSeed(client, mediaId),
     },
   });
 
@@ -519,8 +669,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }));
   }
 
-  if (mediaQuery.isPending) {
-    return <GateStatus loading label="Loading title" />;
+  if (mediaQuery.isPending && !movie) {
+    return <MediaDetailColdSkeleton />;
   }
 
   if (mediaQuery.error || !movie) {
@@ -790,28 +940,30 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             >
               <div className="vault-container flex items-end justify-between gap-6 pb-8">
                 <div className="flex min-w-0 flex-col gap-3">
-                  {movie.logoUrl ? (
-                    <>
-                      <h1 className="sr-only">{movie.title}</h1>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={movie.logoUrl}
-                        alt={movie.title}
-                        width={420}
-                        height={140}
-                        fetchPriority="high"
-                        style={{
-                          filter:
-                            "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
-                        }}
-                        className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
-                      />
-                    </>
-                  ) : (
-                    <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
-                      {movie.title}
-                    </h1>
-                  )}
+                  <div className="flex min-h-14 items-end">
+                    {movie.logoUrl ? (
+                      <>
+                        <h1 className="sr-only">{movie.title}</h1>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={movie.logoUrl}
+                          alt={movie.title}
+                          width={420}
+                          height={140}
+                          fetchPriority="high"
+                          style={{
+                            filter:
+                              "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
+                          }}
+                          className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
+                        />
+                      </>
+                    ) : (
+                      <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
+                        {movie.title}
+                      </h1>
+                    )}
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] tracking-[-0.005em] text-white/65">
                     {displayYear != null && displayYear > 0 ? (
@@ -863,308 +1015,323 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
         {/* BELOW THE FOLD — Copies (+ DMM) & Synopsis/Director (side-by-side on lg+, stacked below) → Cast → Recommended & Similar → External Logos */}
         <div className="vault-container flex flex-col gap-12 pt-4">
-          {(movie.entries.length > 0 || imdbId || movie.overview || movie.director) && (
-            <div
-              className={
-                movie.entries.length > 0 && (movie.overview || movie.director)
-                  ? "grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
-                  : "flex flex-col gap-5"
-              }
-            >
-              {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
-              {(movie.entries.length > 0 || imdbId) && (
-                <section
-                  aria-label="Copies"
-                  className={`flex flex-col gap-2.5 ${
-                    movie.entries.length > 0 && (movie.overview || movie.director)
-                      ? "min-w-0"
-                      : "max-w-[660px]"
-                  }`}
-                >
-                  {entriesWithBadges.map(({ entry, badges, sizeLabel }) => {
-                    const account = debridAccountById.get(entry.connectionId);
-                    const isOpening =
-                      playback.isPending &&
-                      pendingAction?.entryId === entry.id &&
-                      pendingAction.mode === "play";
-                    const isCopying =
-                      playback.isPending &&
-                      pendingAction?.entryId === entry.id &&
-                      pendingAction.mode === "copy";
-                    const playCopied = copiedKey === `play:${entry.id}`;
-                    const copied = copiedKey === `copy:${entry.id}`;
-                    const tooltip = account ? `${entry.name} · ${account.accountName}` : entry.name;
+          {mediaQuery.isPlaceholderData ? (
+            <DetailCopiesSynopsisSkeleton />
+          ) : (
+            (movie.entries.length > 0 || imdbId || movie.overview || movie.director) && (
+              <div
+                className={
+                  movie.entries.length > 0 && (movie.overview || movie.director)
+                    ? "grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
+                    : "flex flex-col gap-5"
+                }
+              >
+                {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
+                {(movie.entries.length > 0 || imdbId) && (
+                  <section
+                    aria-label="Copies"
+                    className={`flex flex-col gap-2.5 ${
+                      movie.entries.length > 0 && (movie.overview || movie.director)
+                        ? "min-w-0"
+                        : "max-w-[660px]"
+                    }`}
+                  >
+                    {entriesWithBadges.map(({ entry, badges, sizeLabel }) => {
+                      const account = debridAccountById.get(entry.connectionId);
+                      const isOpening =
+                        playback.isPending &&
+                        pendingAction?.entryId === entry.id &&
+                        pendingAction.mode === "play";
+                      const isCopying =
+                        playback.isPending &&
+                        pendingAction?.entryId === entry.id &&
+                        pendingAction.mode === "copy";
+                      const playCopied = copiedKey === `play:${entry.id}`;
+                      const copied = copiedKey === `copy:${entry.id}`;
+                      const tooltip = account
+                        ? `${entry.name} · ${account.accountName}`
+                        : entry.name;
 
-                    return (
-                      <div
-                        key={entry.id}
-                        className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition-[background-color,border-color] duration-150 hover:border-white/[0.15] hover:bg-white/[0.045]"
-                      >
-                        <button
-                          type="button"
-                          disabled={playback.isPending}
-                          onClick={() => handlePlayCopy(entry)}
-                          title={tooltip}
-                          aria-label={`Play ${tooltip}`}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:opacity-60"
+                      return (
+                        <div
+                          key={entry.id}
+                          className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition-[background-color,border-color] duration-150 hover:border-white/[0.15] hover:bg-white/[0.045]"
                         >
-                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.09] text-white/85 transition-[transform,background-color,color] duration-150 group-hover:scale-[1.04] group-hover:bg-white group-hover:text-zinc-950">
-                            {isOpening ? (
-                              <span className="text-[11px] font-medium">…</span>
-                            ) : playCopied ? (
-                              <Check size={13} aria-hidden="true" />
-                            ) : (
-                              <Play
-                                size={12}
-                                fill="currentColor"
-                                className="translate-x-[1px]"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </span>
-
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <ReleaseSpecGlyphs
-                              resolution={entry.videoResolution}
-                              badges={badges}
-                              columns={specColumns}
-                            />
-                            {longestSizeLabel && (
-                              <span className="inline-grid shrink-0 text-[12px] tabular-nums text-white/60">
-                                <span
+                          <button
+                            type="button"
+                            disabled={playback.isPending}
+                            onClick={() => handlePlayCopy(entry)}
+                            title={tooltip}
+                            aria-label={`Play ${tooltip}`}
+                            className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:opacity-60"
+                          >
+                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.09] text-white/85 transition-[transform,background-color,color] duration-150 group-hover:scale-[1.04] group-hover:bg-white group-hover:text-zinc-950">
+                              {isOpening ? (
+                                <span className="text-[11px] font-medium">…</span>
+                              ) : playCopied ? (
+                                <Check size={13} aria-hidden="true" />
+                              ) : (
+                                <Play
+                                  size={12}
+                                  fill="currentColor"
+                                  className="translate-x-[1px]"
                                   aria-hidden="true"
-                                  className="invisible col-start-1 row-start-1 select-none whitespace-nowrap"
-                                >
-                                  {longestSizeLabel}
+                                />
+                              )}
+                            </span>
+
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <ReleaseSpecGlyphs
+                                resolution={entry.videoResolution}
+                                badges={badges}
+                                columns={specColumns}
+                              />
+                              {longestSizeLabel && (
+                                <span className="inline-grid shrink-0 text-[12px] tabular-nums text-white/60">
+                                  <span
+                                    aria-hidden="true"
+                                    className="invisible col-start-1 row-start-1 select-none whitespace-nowrap"
+                                  >
+                                    {longestSizeLabel}
+                                  </span>
+                                  <span className="col-start-1 row-start-1 whitespace-nowrap text-right">
+                                    {sizeLabel}
+                                  </span>
                                 </span>
-                                <span className="col-start-1 row-start-1 whitespace-nowrap text-right">
-                                  {sizeLabel}
-                                </span>
+                              )}
+                              <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/50 transition-colors group-hover:text-white/75">
+                                {entry.name}
+                              </span>
+                            </div>
+
+                            {account && (
+                              <span
+                                title={`${account.providerLabel} · ${account.accountName}`}
+                                className="inline-flex shrink-0 opacity-70 transition-opacity group-hover:opacity-95"
+                              >
+                                <ProviderLogo
+                                  logoUrl={account.logoUrl}
+                                  label={account.providerLabel}
+                                  size={14}
+                                />
                               </span>
                             )}
-                            <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/50 transition-colors group-hover:text-white/75">
-                              {entry.name}
-                            </span>
-                          </div>
+                          </button>
 
-                          {account && (
-                            <span
-                              title={`${account.providerLabel} · ${account.accountName}`}
-                              className="inline-flex shrink-0 opacity-70 transition-opacity group-hover:opacity-95"
-                            >
-                              <ProviderLogo
-                                logoUrl={account.logoUrl}
-                                label={account.providerLabel}
-                                size={14}
-                              />
-                            </span>
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            disabled={playback.isPending}
+                            aria-label="Copy stream URL"
+                            title={copied ? "Copied stream URL" : "Copy stream URL"}
+                            onClick={() => handleCopyLink(entry)}
+                            className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94] disabled:opacity-50"
+                          >
+                            {isCopying ? (
+                              <span className="text-[11px]">…</span>
+                            ) : (
+                              <span className="inline-grid place-items-center">
+                                <Copy
+                                  size={13}
+                                  aria-hidden="true"
+                                  className={`col-start-1 row-start-1 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                    copied ? "scale-75 opacity-0" : "scale-100 opacity-100"
+                                  }`}
+                                />
+                                <Check
+                                  size={13}
+                                  aria-hidden="true"
+                                  className={`col-start-1 row-start-1 text-emerald-300 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                    copied ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                                  }`}
+                                />
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
 
-                        <button
-                          type="button"
-                          disabled={playback.isPending}
-                          aria-label="Copy stream URL"
-                          title={copied ? "Copied stream URL" : "Copy stream URL"}
-                          onClick={() => handleCopyLink(entry)}
-                          className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94] disabled:opacity-50"
+                    {imdbId && (
+                      <div className={movie.entries.length > 0 ? "pt-2" : ""}>
+                        <a
+                          href={`https://debridmediamanager.com/movie/${imdbId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Open ${movie.title} on Debrid Media Manager`}
+                          title="Open in Debrid Media Manager"
+                          className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.03] px-3.5 no-underline transition-[background-color,border-color] duration-150 hover:border-white/[0.24] hover:bg-white/[0.08]"
                         >
-                          {isCopying ? (
-                            <span className="text-[11px]">…</span>
-                          ) : (
-                            <span className="inline-grid place-items-center">
-                              <Copy
-                                size={13}
-                                aria-hidden="true"
-                                className={`col-start-1 row-start-1 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                  copied ? "scale-75 opacity-0" : "scale-100 opacity-100"
-                                }`}
-                              />
-                              <Check
-                                size={13}
-                                aria-hidden="true"
-                                className={`col-start-1 row-start-1 text-emerald-300 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                  copied ? "scale-100 opacity-100" : "scale-75 opacity-0"
-                                }`}
-                              />
-                            </span>
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-
-                  {imdbId && (
-                    <div className={movie.entries.length > 0 ? "pt-2" : ""}>
-                      <a
-                        href={`https://debridmediamanager.com/movie/${imdbId}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Open ${movie.title} on Debrid Media Manager`}
-                        title="Open in Debrid Media Manager"
-                        className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.03] px-3.5 no-underline transition-[background-color,border-color] duration-150 hover:border-white/[0.24] hover:bg-white/[0.08]"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src="/logos/dmm.svg"
-                          alt="DMM"
-                          width={15}
-                          height={15}
-                          className="opacity-80 transition-opacity duration-150 group-hover:opacity-100"
-                        />
-                        <ArrowUpRight
-                          size={13}
-                          aria-hidden="true"
-                          className="text-white/55 transition-[transform,color] duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/90"
-                        />
-                      </a>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* 3. SYNOPSIS + DIRECTOR */}
-              {(movie.overview || movie.director) && (
-                <section className={movie.entries.length > 0 ? "min-w-0 lg:pt-1" : "max-w-[660px]"}>
-                  {movie.overview && (
-                    <p className="text-pretty text-[15px] leading-[1.7] text-white/72">
-                      {movie.overview}
-                    </p>
-                  )}
-                  {movie.director && (
-                    <p className="mt-3 text-[13px] text-white/58">
-                      Directed by{" "}
-                      <span className="font-medium text-white/85">{movie.director}</span>
-                    </p>
-                  )}
-                </section>
-              )}
-            </div>
-          )}
-
-          {/* 4. CAST RAIL — continuous scroll-linked edge fades */}
-          {cast.length > 0 && (
-            <section aria-labelledby="cast-heading">
-              <h2
-                id="cast-heading"
-                className="mb-4 text-[15px] font-medium tracking-[-0.015em] text-white/88"
-              >
-                Cast
-              </h2>
-
-              <div className="group/cast relative">
-                <div
-                  ref={castRailRef}
-                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region requires keyboard focus
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Cast members"
-                  onScroll={updateCastFadeDom}
-                  className="flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain scroll-smooth pb-2 [scrollbar-width:none]"
-                >
-                  {cast.map((person) => (
-                    <div key={person.id} className="w-[118px] shrink-0 snap-start">
-                      <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#141417]">
-                        {person.profileUrl ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={person.profileUrl}
-                            alt={person.name}
-                            width={200}
-                            height={267}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover object-top"
+                            src="/logos/dmm.svg"
+                            alt="DMM"
+                            width={15}
+                            height={15}
+                            className="opacity-80 transition-opacity duration-150 group-hover:opacity-100"
                           />
-                        ) : (
-                          <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
-                            {person.name.slice(0, 1)}
-                          </div>
-                        )}
+                          <ArrowUpRight
+                            size={13}
+                            aria-hidden="true"
+                            className="text-white/55 transition-[transform,color] duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/90"
+                          />
+                        </a>
                       </div>
-                      <p className="mt-2 truncate text-[12px] font-medium text-white/85">
-                        {person.name}
+                    )}
+                  </section>
+                )}
+
+                {/* 3. SYNOPSIS + DIRECTOR */}
+                {(movie.overview || movie.director) && (
+                  <section
+                    className={movie.entries.length > 0 ? "min-w-0 lg:pt-1" : "max-w-[660px]"}
+                  >
+                    {movie.overview && (
+                      <p className="text-pretty text-[15px] leading-[1.7] text-white/72">
+                        {movie.overview}
                       </p>
-                      {person.character && (
-                        <p className="truncate text-[11px] text-white/58">{person.character}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div
-                  ref={castFadeLeftRef}
-                  aria-hidden="true"
-                  style={{ opacity: 0 }}
-                  className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                />
-                <div
-                  ref={castFadeRightRef}
-                  aria-hidden="true"
-                  style={{ opacity: 0 }}
-                  className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                />
-
-                <div
-                  ref={castBtnLeftWrapRef}
-                  style={{ opacity: 0 }}
-                  className={`absolute left-2 top-[38%] z-10 -translate-y-1/2 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    canScrollCastLeft
-                      ? "translate-x-0 scale-100"
-                      : "pointer-events-none -translate-x-1 scale-[0.92]"
-                  }`}
-                >
-                  <MediaControlButton
-                    tier="glass"
-                    aria-label="Scroll cast left"
-                    title="Scroll cast left"
-                    aria-hidden={!canScrollCastLeft}
-                    tabIndex={canScrollCastLeft ? 0 : -1}
-                    onClick={() => scrollCastRail(-1)}
-                    className="opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cast:opacity-100 focus-visible:opacity-100"
-                  >
-                    <ChevronLeft size={16} aria-hidden="true" />
-                  </MediaControlButton>
-                </div>
-
-                <div
-                  ref={castBtnRightWrapRef}
-                  style={{ opacity: 0 }}
-                  className={`absolute right-2 top-[38%] z-10 -translate-y-1/2 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    canScrollCastRight
-                      ? "translate-x-0 scale-100"
-                      : "pointer-events-none translate-x-1 scale-[0.92]"
-                  }`}
-                >
-                  <MediaControlButton
-                    tier="glass"
-                    aria-label="Scroll cast right"
-                    title="Scroll cast right"
-                    aria-hidden={!canScrollCastRight}
-                    tabIndex={canScrollCastRight ? 0 : -1}
-                    onClick={() => scrollCastRail(1)}
-                    className="opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cast:opacity-100 focus-visible:opacity-100"
-                  >
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </MediaControlButton>
-                </div>
+                    )}
+                    {movie.director && (
+                      <p className="mt-3 text-[13px] text-white/58">
+                        Directed by{" "}
+                        <span className="font-medium text-white/85">{movie.director}</span>
+                      </p>
+                    )}
+                  </section>
+                )}
               </div>
-            </section>
+            )
           )}
 
-          {/* 5. RECOMMENDED & SIMILAR — pure fanart + logo cards */}
-          <RelatedMoviesSection
-            id="recommended-heading"
-            heading="Recommended"
-            items={recommendations}
-            sound={sound}
-          />
-          <RelatedMoviesSection
-            id="similar-heading"
-            heading="Similar"
-            items={similar}
-            sound={sound}
-          />
+          {/* 4. CAST RAIL & 5. RECOMMENDED / SIMILAR — matched skeleton while enrichment loads */}
+          {enrichmentQuery.isPending ? (
+            <DetailEnrichmentSkeleton />
+          ) : (
+            <>
+              {cast.length > 0 && (
+                <section aria-labelledby="cast-heading">
+                  <h2
+                    id="cast-heading"
+                    className="mb-4 text-[15px] font-medium tracking-[-0.015em] text-white/88"
+                  >
+                    Cast
+                  </h2>
+
+                  <div className="group/cast relative">
+                    <div
+                      ref={castRailRef}
+                      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region requires keyboard focus
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Cast members"
+                      onScroll={updateCastFadeDom}
+                      className="flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain scroll-smooth pb-2 [scrollbar-width:none]"
+                    >
+                      {cast.map((person) => (
+                        <div key={person.id} className="w-[118px] shrink-0 snap-start">
+                          <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#141417]">
+                            {person.profileUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={person.profileUrl}
+                                alt={person.name}
+                                width={200}
+                                height={267}
+                                loading="lazy"
+                                fetchPriority="low"
+                                decoding="async"
+                                className="h-full w-full object-cover object-top"
+                              />
+                            ) : (
+                              <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
+                                {person.name.slice(0, 1)}
+                              </div>
+                            )}
+                          </div>
+                          <p className="mt-2 truncate text-[12px] font-medium text-white/85">
+                            {person.name}
+                          </p>
+                          {person.character && (
+                            <p className="truncate text-[11px] text-white/58">{person.character}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div
+                      ref={castFadeLeftRef}
+                      aria-hidden="true"
+                      style={{ opacity: 0 }}
+                      className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    />
+                    <div
+                      ref={castFadeRightRef}
+                      aria-hidden="true"
+                      style={{ opacity: 0 }}
+                      className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    />
+
+                    <div
+                      ref={castBtnLeftWrapRef}
+                      style={{ opacity: 0 }}
+                      className={`absolute left-2 top-[38%] z-10 -translate-y-1/2 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        canScrollCastLeft
+                          ? "translate-x-0 scale-100"
+                          : "pointer-events-none -translate-x-1 scale-[0.92]"
+                      }`}
+                    >
+                      <MediaControlButton
+                        tier="glass"
+                        aria-label="Scroll cast left"
+                        title="Scroll cast left"
+                        aria-hidden={!canScrollCastLeft}
+                        tabIndex={canScrollCastLeft ? 0 : -1}
+                        onClick={() => scrollCastRail(-1)}
+                        className="opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cast:opacity-100 focus-visible:opacity-100"
+                      >
+                        <ChevronLeft size={16} aria-hidden="true" />
+                      </MediaControlButton>
+                    </div>
+
+                    <div
+                      ref={castBtnRightWrapRef}
+                      style={{ opacity: 0 }}
+                      className={`absolute right-2 top-[38%] z-10 -translate-y-1/2 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        canScrollCastRight
+                          ? "translate-x-0 scale-100"
+                          : "pointer-events-none translate-x-1 scale-[0.92]"
+                      }`}
+                    >
+                      <MediaControlButton
+                        tier="glass"
+                        aria-label="Scroll cast right"
+                        title="Scroll cast right"
+                        aria-hidden={!canScrollCastRight}
+                        tabIndex={canScrollCastRight ? 0 : -1}
+                        onClick={() => scrollCastRail(1)}
+                        className="opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cast:opacity-100 focus-visible:opacity-100"
+                      >
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </MediaControlButton>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* 5. RECOMMENDED & SIMILAR — pure fanart + logo cards */}
+              <RelatedMoviesSection
+                id="recommended-heading"
+                heading="Recommended"
+                items={recommendations}
+                sound={sound}
+              />
+              <RelatedMoviesSection
+                id="similar-heading"
+                heading="Similar"
+                items={similar}
+                sound={sound}
+              />
+            </>
+          )}
 
           {/* 6. QUIET EXTERNAL LOGO PILLS (Simkl, IMDb, TMDB) */}
           {hasExternalLinks && (
