@@ -44,6 +44,7 @@ import { ProviderLogo } from "../ui/BrandLogos";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
 import { VaultViewTransition } from "../ui/VaultViewTransition";
+import { DetailDockMorph } from "./DetailDockMorph";
 import { MediaControlButton } from "./MediaControlButton";
 import { computeSpecColumns, ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
 import { RelatedMoviesShelf } from "./RelatedMoviesShelf";
@@ -679,50 +680,18 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   return (
     <div className="vault-app relative min-h-dvh bg-[#08080a] text-white/90">
-      {/* Option B Sticky Dock — Back left, centered Tabs morphing to Title + Watchlist/Watched on scroll, global Search + Options right */}
+      {/* Option B Sticky Dock — Back left, Liquid Split Tabs ↔ Title + Watchlist/Watched center, global Search + Options right */}
       <VaultDock
         left={<DockBackButton />}
         center={
-          <div className="inline-grid place-items-center">
-            <div
-              aria-hidden={scrolledPastHero}
-              inert={scrolledPastHero}
-              className={`col-start-1 row-start-1 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                scrolledPastHero
-                  ? "pointer-events-none -translate-y-1 opacity-0"
-                  : "translate-y-0 opacity-100"
-              }`}
-            >
-              <VaultTabs />
-            </div>
-            <div
-              aria-hidden={!scrolledPastHero}
-              inert={!scrolledPastHero}
-              className={`col-start-1 row-start-1 flex items-center gap-2.5 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                scrolledPastHero
-                  ? "translate-y-0 opacity-100"
-                  : "pointer-events-none translate-y-1 opacity-0"
-              }`}
-            >
-              <button
-                type="button"
-                tabIndex={scrolledPastHero ? 0 : -1}
-                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-                title="Scroll to top"
-                className="max-w-[36vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition-colors duration-150 hover:text-white sm:max-w-[40vw]"
-              >
-                {movie.title}
-              </button>
-              <WatchStatusToggles
-                mediaId={movie.id}
-                status={movie.watchStatus}
-                sound={sound}
-                variant="dock"
-                tabIndex={scrolledPastHero ? 0 : -1}
-                onError={handleWatchStatusError}
-              />
-            </div>
-          </div>
+          <DetailDockMorph
+            mediaId={movie.id}
+            title={movie.title}
+            status={movie.watchStatus}
+            scrolled={scrolledPastHero}
+            sound={sound}
+            onError={handleWatchStatusError}
+          />
         }
         right={
           <>
