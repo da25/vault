@@ -776,9 +776,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
           {(movie.entries.length > 0 || imdbId || movie.overview || movie.director) && (
             <div
               className={
-                (movie.entries.length > 0 || imdbId) && (movie.overview || movie.director)
+                movie.entries.length > 0 && (movie.overview || movie.director)
                   ? "grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,660px)_minmax(0,1fr)] lg:items-start lg:gap-12 xl:gap-16"
-                  : "flex flex-col"
+                  : "flex flex-col gap-5"
               }
             >
               {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
@@ -912,9 +912,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               {/* 3. SYNOPSIS + DIRECTOR */}
               {(movie.overview || movie.director) && (
                 <section
-                  className={
-                    movie.entries.length > 0 || imdbId ? "max-w-[60ch] lg:pt-1" : "max-w-[660px]"
-                  }
+                  className={movie.entries.length > 0 ? "max-w-[60ch] lg:pt-1" : "max-w-[660px]"}
                 >
                   {movie.overview && (
                     <p className="text-[15px] leading-[1.7] text-white/72">{movie.overview}</p>
