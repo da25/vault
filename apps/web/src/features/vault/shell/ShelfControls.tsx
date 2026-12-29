@@ -266,21 +266,22 @@ export function SearchPill({
         aria-label="Search media"
         className="vault-search-input"
       />
-      {value.length > 0 && (
-        <button
-          type="button"
-          className="vault-search-clear"
-          aria-label="Clear search"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            feedback(sound, "close");
-            onChange("");
-            inputRef.current?.focus();
-          }}
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
-      )}
+      <button
+        type="button"
+        className="vault-search-clear"
+        data-visible={value.length > 0 || undefined}
+        aria-hidden={value.length === 0}
+        tabIndex={value.length > 0 ? 0 : -1}
+        aria-label="Clear search"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          feedback(sound, "close");
+          onChange("");
+          inputRef.current?.focus();
+        }}
+      >
+        <X size={12} aria-hidden="true" />
+      </button>
     </div>
   );
 }

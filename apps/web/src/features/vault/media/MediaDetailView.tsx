@@ -556,18 +556,33 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       <VaultDock
         left={<DockBackButton />}
         center={
-          scrolledPastHero ? (
+          <div className="inline-grid place-items-center">
+            <div
+              aria-hidden={scrolledPastHero}
+              inert={scrolledPastHero}
+              className={`col-start-1 row-start-1 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                scrolledPastHero
+                  ? "pointer-events-none -translate-y-1 opacity-0"
+                  : "translate-y-0 opacity-100"
+              }`}
+            >
+              <VaultTabs />
+            </div>
             <button
               type="button"
+              tabIndex={scrolledPastHero ? 0 : -1}
+              aria-hidden={!scrolledPastHero}
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
               title="Scroll to top"
-              className="max-w-[40vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition-colors duration-150 hover:text-white"
+              className={`col-start-1 row-start-1 max-w-[40vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition-[opacity,transform,color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-white ${
+                scrolledPastHero
+                  ? "translate-y-0 opacity-100"
+                  : "pointer-events-none translate-y-1 opacity-0"
+              }`}
             >
               {movie.title}
             </button>
-          ) : (
-            <VaultTabs />
-          )
+          </div>
         }
         right={
           <>
@@ -942,16 +957,29 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                           type="button"
                           disabled={playback.isPending}
                           aria-label="Copy stream URL"
-                          title="Copy stream URL"
+                          title={copied ? "Copied stream URL" : "Copy stream URL"}
                           onClick={() => handleCopyLink(entry)}
                           className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94] disabled:opacity-50"
                         >
                           {isCopying ? (
                             <span className="text-[11px]">…</span>
-                          ) : copied ? (
-                            <Check size={13} aria-hidden="true" />
                           ) : (
-                            <Copy size={13} aria-hidden="true" />
+                            <span className="inline-grid place-items-center">
+                              <Copy
+                                size={13}
+                                aria-hidden="true"
+                                className={`col-start-1 row-start-1 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  copied ? "scale-75 opacity-0" : "scale-100 opacity-100"
+                                }`}
+                              />
+                              <Check
+                                size={13}
+                                aria-hidden="true"
+                                className={`col-start-1 row-start-1 text-emerald-300 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  copied ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                                }`}
+                              />
+                            </span>
                           )}
                         </button>
                       </div>
