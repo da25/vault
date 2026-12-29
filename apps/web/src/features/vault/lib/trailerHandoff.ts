@@ -4,7 +4,6 @@ export interface TrailerHandoff {
   mediaId: string;
   videoId: string;
   currentTime: number;
-  muted: boolean;
 }
 
 interface StoredHandoff extends TrailerHandoff {
@@ -30,7 +29,6 @@ export function peekTrailerHandoff(mediaId: string): TrailerHandoff | null {
     mediaId: pending.mediaId,
     videoId: pending.videoId,
     currentTime: pending.currentTime,
-    muted: pending.muted,
   };
 }
 
