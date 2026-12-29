@@ -7,6 +7,8 @@ import { AnimatePresence, m } from "motion/react";
 import {
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   LoaderCircle,
   Maximize2,
@@ -179,6 +181,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [heroActive, setHeroActive] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [canScrollCastLeft, setCanScrollCastLeft] = useState(false);
+  const [canScrollCastRight, setCanScrollCastRight] = useState(false);
   const [trailerPlaying, setTrailerPlaying] = useState(false);
   const [dwellElapsed, setDwellElapsed] = useState(false);
   const [manualTrailerEnabled, setManualTrailerEnabled] = useState(false);
@@ -384,6 +388,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     if (maxScroll <= 1) {
       leftEl.style.opacity = "0";
       rightEl.style.opacity = "0";
+      setCanScrollCastLeft(false);
+      setCanScrollCastRight(false);
       return;
     }
     const FADE_RANGE_PX = 56;
@@ -391,7 +397,17 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     const right = Math.min(1, Math.max(0, (maxScroll - el.scrollLeft) / FADE_RANGE_PX));
     leftEl.style.opacity = String(left);
     rightEl.style.opacity = String(right);
+    setCanScrollCastLeft(el.scrollLeft > 2);
+    setCanScrollCastRight(maxScroll - el.scrollLeft > 2);
   }, []);
+
+  function scrollCastRail(direction: -1 | 1) {
+    const el = castRailRef.current;
+    if (!el) return;
+    feedback(sound, "open");
+    const step = Math.max(260, Math.round(el.clientWidth * 0.75));
+    el.scrollBy({ left: direction * step, behavior: "smooth" });
+  }
 
   const castCount = enrichmentQuery.data?.cast.length ?? 0;
 
@@ -987,7 +1003,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 Cast
               </h2>
 
-              <div className="relative">
+              <div className="group/cast relative">
                 <div
                   ref={castRailRef}
                   // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region requires keyboard focus
@@ -1039,6 +1055,30 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   style={{ opacity: 0 }}
                   className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-150 ease-out"
                 />
+
+                {canScrollCastLeft && (
+                  <MediaControlButton
+                    tier="glass"
+                    aria-label="Scroll cast left"
+                    title="Scroll cast left"
+                    onClick={() => scrollCastRail(-1)}
+                    className="absolute left-2 top-[38%] z-10 -translate-y-1/2 opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-150 ease-out group-hover/cast:opacity-100 focus-visible:opacity-100"
+                  >
+                    <ChevronLeft size={16} aria-hidden="true" />
+                  </MediaControlButton>
+                )}
+
+                {canScrollCastRight && (
+                  <MediaControlButton
+                    tier="glass"
+                    aria-label="Scroll cast right"
+                    title="Scroll cast right"
+                    onClick={() => scrollCastRail(1)}
+                    className="absolute right-2 top-[38%] z-10 -translate-y-1/2 opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-150 ease-out group-hover/cast:opacity-100 focus-visible:opacity-100"
+                  >
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </MediaControlButton>
+                )}
               </div>
             </section>
           )}
