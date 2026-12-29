@@ -227,6 +227,42 @@ export function DtsHdGlyph() {
   );
 }
 
+/** Monochrome etched Dolby TrueHD symbol. */
+export function TrueHdGlyph() {
+  return (
+    <span
+      title="Dolby TrueHD"
+      aria-label="Dolby TrueHD"
+      className="inline-flex shrink-0 items-center text-white/68"
+    >
+      <svg width="36" height="16" viewBox="0 0 36 16" fill="none" aria-hidden="true">
+        <rect
+          x="0.75"
+          y="0.75"
+          width="34.5"
+          height="14.5"
+          rx="3"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeOpacity="0.45"
+        />
+        <text
+          x="18"
+          y="11"
+          textAnchor="middle"
+          fill="currentColor"
+          fontSize="7.4"
+          fontWeight="700"
+          fontFamily="-apple-system, BlinkMacSystemFont, system-ui, sans-serif"
+          letterSpacing="0.2"
+        >
+          TrueHD
+        </text>
+      </svg>
+    </span>
+  );
+}
+
 /**
  * Fixed 4-column semantic glyph grid so every spec aligns vertically across rows:
  * Col 1 (Resolution) · Col 2 (Dynamic Range) · Col 3 (Audio) · Col 4 (Lossless Source)
@@ -243,10 +279,11 @@ export function ReleaseSpecGlyphs({
   const hasHdrPlus = badges.includes("HDR10+");
   const hasHdr = badges.includes("HDR");
   const hasAtmos = badges.includes("Atmos");
+  const hasTrueHd = badges.includes("TrueHD");
   const hasDtsHd = badges.includes("DTS-HD");
 
   return (
-    <span className="grid grid-cols-[44px_44px_40px_28px] items-center">
+    <span className="grid grid-cols-[44px_44px_44px_28px] items-center">
       {/* Col 1: Resolution */}
       <span className="flex items-center">
         <ResolutionGlyph resolution={resolution} />
@@ -263,9 +300,9 @@ export function ReleaseSpecGlyphs({
         ) : null}
       </span>
 
-      {/* Col 3: Spatial / Lossless Audio (Atmos / DTS-HD) */}
+      {/* Col 3: Spatial / Lossless Audio (Atmos / TrueHD / DTS-HD) */}
       <span className="flex items-center">
-        {hasAtmos ? <AtmosGlyph /> : hasDtsHd ? <DtsHdGlyph /> : null}
+        {hasAtmos ? <AtmosGlyph /> : hasTrueHd ? <TrueHdGlyph /> : hasDtsHd ? <DtsHdGlyph /> : null}
       </span>
 
       {/* Col 4: Lossless Disc (Remux) */}

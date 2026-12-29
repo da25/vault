@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   Link2,
+  LoaderCircle,
   LogOut,
   RefreshCw,
   Unlink,
@@ -54,7 +55,7 @@ function DeviceAuthStep({ device, sound }: { device: DevicePrompt; sound: boolea
   }, [device.userCode, copyCodeText]);
 
   return (
-    <motion.div
+    <m.div
       key="device"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -111,7 +112,11 @@ function DeviceAuthStep({ device, sound }: { device: DevicePrompt; sound: boolea
           )}
         </button>
       </div>
-    </motion.div>
+
+      <p className="m-0 text-center text-[11.5px] text-white/55" role="status">
+        {codeCopy.copied ? "Code copied · waiting for approval…" : "Waiting for approval…"}
+      </p>
+    </m.div>
   );
 }
 
@@ -120,6 +125,7 @@ function ProviderListStage({
   sound,
   providers,
   connectedAccounts,
+  disconnectingId,
   pending,
   onStart,
   onReconnectAccount,
@@ -128,13 +134,14 @@ function ProviderListStage({
   sound: boolean;
   providers: ProviderOption[];
   connectedAccounts: ManagedAccount[];
+  disconnectingId?: string | null;
   pending: boolean;
   onStart: (providerId: Provider["id"]) => void;
   onReconnectAccount?: (account: ManagedAccount) => void;
   onDisconnectAccount?: (account: ManagedAccount) => void;
 }) {
   return (
-    <motion.div
+    <m.div
       key="providers"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -147,8 +154,12 @@ function ProviderListStage({
           <div className="flex w-full flex-col gap-1.5">
             {connectedAccounts.map((acc) => {
               const stale = acc.status === REAUTH_REQUIRED_STATUS;
+              const isDisconnecting = disconnectingId === acc.id;
               return (
-                <div key={acc.id} className="vault-account-row px-2.5 py-2">
+                <div
+                  key={acc.id}
+                  className={`vault-account-row px-2.5 py-2 ${isDisconnecting ? "opacity-55" : ""}`}
+                >
                   <span className="vault-account-info">
                     <ProviderLogo logoUrl={acc.logoUrl} label={acc.providerLabel} size={16} />
                     <span
@@ -157,28 +168,28 @@ function ProviderListStage({
                     >
                       {acc.accountName}
                     </span>
-                    {stale && (
+                    {stale && !isDisconnecting && (
                       <span className="vault-attention-dot" title="Reconnection required" />
                     )}
                   </span>
                   <span className="vault-account-actions">
-                    {acc.accountUrl && (
+                    {acc.accountUrl && !isDisconnecting && (
                       <a
                         href={acc.accountUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="vault-account-unlink"
+                        className="vault-account-action"
                         aria-label={`Open ${acc.providerLabel} profile`}
                         title={`Open ${acc.providerLabel} profile`}
                         onClick={() => feedback(sound, "open")}
                       >
-                        <ArrowUpRight size={12} aria-hidden="true" />
+                        <ArrowUpRight size={13} aria-hidden="true" />
                       </a>
                     )}
-                    {stale && onReconnectAccount && (
+                    {stale && onReconnectAccount && !isDisconnecting && (
                       <button
                         type="button"
-                        className="vault-account-unlink"
+                        className="vault-account-action"
                         aria-label={`Reconnect ${acc.accountName}`}
                         title={`Reconnect ${acc.accountName}`}
                         onClick={() => {
@@ -186,21 +197,38 @@ function ProviderListStage({
                           onReconnectAccount(acc);
                         }}
                       >
-                        <RefreshCw size={12} aria-hidden="true" />
+                        <RefreshCw size={13} aria-hidden="true" />
                       </button>
                     )}
                     {onDisconnectAccount && (
                       <button
                         type="button"
                         className="vault-account-unlink"
-                        aria-label={`Disconnect ${acc.accountName}`}
-                        title={`Disconnect ${acc.accountName}`}
+                        disabled={isDisconnecting}
+                        aria-label={
+                          isDisconnecting
+                            ? `Disconnecting ${acc.accountName}…`
+                            : `Disconnect ${acc.accountName}`
+                        }
+                        title={
+                          isDisconnecting
+                            ? `Disconnecting ${acc.accountName}…`
+                            : `Disconnect ${acc.accountName}`
+                        }
                         onClick={() => {
                           feedback(sound, "close");
                           onDisconnectAccount(acc);
                         }}
                       >
-                        <Unlink size={12} aria-hidden="true" />
+                        {isDisconnecting ? (
+                          <LoaderCircle
+                            size={13}
+                            className="motion-safe:animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Unlink size={13} aria-hidden="true" />
+                        )}
                       </button>
                     )}
                   </span>
@@ -230,7 +258,7 @@ function ProviderListStage({
           <ArrowRight size={13} className="vault-provider-arrow" aria-hidden="true" />
         </button>
       ))}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -240,6 +268,7 @@ export function ConnectGate({
   title = "Connect",
   providers,
   connectedAccounts = [],
+  disconnectingId,
   device,
   pending = false,
   error,
@@ -254,6 +283,7 @@ export function ConnectGate({
   title?: string;
   providers: ProviderOption[];
   connectedAccounts?: ManagedAccount[];
+  disconnectingId?: string | null;
   device?: DevicePrompt;
   pending?: boolean;
   error?: string;
@@ -327,6 +357,7 @@ export function ConnectGate({
                   sound={sound}
                   providers={providers}
                   connectedAccounts={connectedAccounts}
+                  disconnectingId={disconnectingId}
                   pending={pending}
                   onStart={onStart}
                   onReconnectAccount={onReconnectAccount}

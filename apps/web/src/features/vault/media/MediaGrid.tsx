@@ -29,48 +29,44 @@ function gridColumnCount(container: HTMLElement | null): number {
  */
 export function MediaGrid({
   items,
+  filterKey = "",
   isPending,
   hasNextPage,
   isFetchingNextPage,
   isFetchNextPageError,
   onLoadMore,
-  onFocusSearch,
   sound,
-  getCardArtworkProps,
   renderStageFooter,
 }: {
   items: Media[];
+  filterKey?: string;
   isPending: boolean;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
   onLoadMore: () => void;
-  onFocusSearch?: () => void;
   sound: boolean;
-  getCardArtworkProps?: (media: Media) => {
-    logoUrl?: string | null;
-    showTitleOverlay?: boolean;
-  };
   renderStageFooter?: (media: Media) => React.ReactNode;
 }) {
-  const [openMediaId, setOpenMediaId] = useState<string | null>(null);
+  const [openState, setOpenState] = useState<{ id: string; filterKey: string } | null>(null);
   const shelfRef = useRef<HTMLElement>(null);
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const trailerPositions = useRef(new Map<string, number>());
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
 
+  const openMediaId = openState?.filterKey === filterKey ? openState.id : null;
   const activeMedia = openMediaId ? (items.find((m) => m.id === openMediaId) ?? null) : null;
 
   function openMedia(nextId: string) {
     feedback(sound, "open");
-    setOpenMediaId(nextId);
+    setOpenState({ id: nextId, filterKey });
   }
 
   function closePreview() {
     if (!openMediaId) return;
     feedback(sound, "close");
     cardRefs.current.get(openMediaId)?.focus({ preventScroll: true });
-    setOpenMediaId(null);
+    setOpenState(null);
   }
 
   const handleLoadMore = useEffectEvent(() => {
@@ -99,13 +95,6 @@ export function MediaGrid({
     const target = event.target;
     const inField =
       target instanceof HTMLElement && Boolean(target.closest(EDITABLE_FIELD_SELECTOR));
-
-    if (event.key === "/" && !inField && items.length > 0 && onFocusSearch) {
-      event.preventDefault();
-      feedback(sound, "open");
-      onFocusSearch();
-      return;
-    }
 
     if (event.key === "Escape" && openMediaId) {
       event.preventDefault();
@@ -173,31 +162,28 @@ export function MediaGrid({
           ? Array.from({ length: SKELETON_COUNT }, (_, i) => (
               <div key={i} className="vault-skeleton-card" aria-hidden="true" />
             ))
-          : items.map((media, index) => {
-              const artwork = getCardArtworkProps?.(media);
-              return (
-                <TitleCard
-                  key={media.id}
-                  item={{
-                    id: media.id,
-                    title: media.title,
-                    backdropUrl: media.backdropUrl,
-                    logoUrl: artwork?.logoUrl ?? media.logoUrl,
-                  }}
-                  isOpen={openMediaId === media.id}
-                  eager={index < EAGER_CARD_COUNT}
-                  priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
-                  registerRef={registerCardRef}
-                  onClick={() => {
-                    if (openMediaId === media.id) {
-                      closePreview();
-                    } else {
-                      openMedia(media.id);
-                    }
-                  }}
-                />
-              );
-            })}
+          : items.map((media, index) => (
+              <TitleCard
+                key={media.id}
+                item={{
+                  id: media.id,
+                  title: media.title,
+                  backdropUrl: media.backdropUrl,
+                  logoUrl: media.logoUrl,
+                }}
+                isOpen={openMediaId === media.id}
+                eager={index < EAGER_CARD_COUNT}
+                priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
+                registerRef={registerCardRef}
+                onClick={() => {
+                  if (openMediaId === media.id) {
+                    closePreview();
+                  } else {
+                    openMedia(media.id);
+                  }
+                }}
+              />
+            ))}
 
         {isFetchingNextPage &&
           Array.from({ length: NEXT_PAGE_SKELETON_COUNT }, (_, i) => (
@@ -224,7 +210,7 @@ export function MediaGrid({
       {hasNextPage && <div ref={loadMoreSentinel} className="h-4" aria-hidden="true" />}
       {isFetchingNextPage && (
         <span className="sr-only" role="status">
-          Loading more titles
+          Loading more titles…
         </span>
       )}
       {isFetchNextPageError && (

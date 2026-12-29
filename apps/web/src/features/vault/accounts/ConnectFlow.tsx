@@ -29,6 +29,7 @@ export function ConnectFlow({
   title,
   capability,
   connectedAccounts,
+  disconnectingId,
   externalError,
   onConnected,
   onDisconnectAccount,
@@ -39,6 +40,7 @@ export function ConnectFlow({
   title?: string;
   capability?: Provider["capabilities"][number];
   connectedAccounts?: ManagedAccount[];
+  disconnectingId?: string | null;
   externalError?: string;
   onConnected: (startedSyncs?: Sync[]) => void;
   onDisconnectAccount?: (account: ManagedAccount) => void;
@@ -169,6 +171,7 @@ export function ConnectFlow({
       title={title}
       providers={providerOptions}
       connectedAccounts={connectedAccounts}
+      disconnectingId={disconnectingId}
       pending={start.isPending || cancel.isPending || providers.isPending}
       error={errorMessage}
       device={

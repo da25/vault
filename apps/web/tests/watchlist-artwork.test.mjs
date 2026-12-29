@@ -82,6 +82,7 @@ test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
     logoUrl: undefined,
     youtubeTrailerKey: "AhKLpJmHhIg",
     connectionIds: [],
+    watchStatus: "PLAN_TO_WATCH",
     watched: false,
     releasedDate: "2023-10-27",
     runtimeMinutes: 133,

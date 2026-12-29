@@ -55,6 +55,7 @@ export function watchlistToMedia(item: WatchlistMedia): Media {
     logoUrl: item.logoUrl ?? undefined,
     youtubeTrailerKey: item.youtubeTrailerKey ?? undefined,
     connectionIds: [],
+    watchStatus: "PLAN_TO_WATCH",
     watched: false,
     releasedDate: item.releasedDate ?? undefined,
     runtimeMinutes: item.runtimeMinutes ?? undefined,

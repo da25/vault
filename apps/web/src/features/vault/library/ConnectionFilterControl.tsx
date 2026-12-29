@@ -56,9 +56,7 @@ export function ConnectionFilterControl({
       trigger={
         <>
           <ListFilter size={14} aria-hidden="true" />
-          {!allSelected && (
-            <span className="vault-attention-dot vault-dock-dot" aria-hidden="true" />
-          )}
+          {!allSelected && <span className="vault-active-dot vault-dock-dot" aria-hidden="true" />}
         </>
       }
     >

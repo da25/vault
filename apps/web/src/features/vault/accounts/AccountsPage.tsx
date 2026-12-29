@@ -26,10 +26,12 @@ export function AccountsPage() {
     signOutError,
   } = useVaultShell();
   const [pendingDisconnect, setPendingDisconnect] = useState<ManagedAccount | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
 
   const disconnect = useDeleteConnection({
     mutation: {
       onSuccess: () => refreshConnections(),
+      onSettled: () => setDisconnectingId(null),
     },
   });
 
@@ -57,6 +59,7 @@ export function AccountsPage() {
         sound={sound}
         title={hasConnections ? "Accounts" : "Connect"}
         connectedAccounts={allAccounts}
+        disconnectingId={disconnectingId}
         externalError={
           (disconnect.error instanceof Error ? disconnect.error.message : undefined) ??
           signOutError ??
@@ -70,7 +73,6 @@ export function AccountsPage() {
           });
         }}
         onDisconnectAccount={setPendingDisconnect}
-        onBack={hasConnections ? () => router.push("/") : undefined}
         onSignOut={!hasConnections ? onSignOut : undefined}
       />
 
@@ -81,11 +83,16 @@ export function AccountsPage() {
             ? `Disconnect ${pendingDisconnect.providerLabel} (${pendingDisconnect.accountName})?`
             : "Disconnect account?"
         }
-        description="You can reconnect this account anytime."
+        description={
+          pendingDisconnect?.provider === "simkl"
+            ? "Watchlist and watched-state sync will pause until you reconnect."
+            : "Library titles from this account will be hidden until you reconnect."
+        }
         confirmLabel="Disconnect"
         onConfirm={() => {
           feedback(sound, "close");
           if (pendingDisconnect) {
+            setDisconnectingId(pendingDisconnect.id);
             disconnect.mutate({ id: pendingDisconnect.id });
           }
           setPendingDisconnect(null);

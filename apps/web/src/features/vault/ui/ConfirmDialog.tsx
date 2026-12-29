@@ -60,9 +60,9 @@ export function ConfirmDialog({
         }
       }}
     >
-      <h1 id={titleId} className="vault-dialog-title">
+      <h2 id={titleId} className="vault-dialog-title">
         {title}
-      </h1>
+      </h2>
       <p id={descId} className="vault-dialog-desc">
         {description}
       </p>

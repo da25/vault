@@ -53,6 +53,7 @@ data class Media(
     val logoUrl: URI? = null,
     val youtubeTrailerKey: String?,
     val connectionIds: Set<UUID>,
+    val watchStatus: WatchStatus = WatchStatus.NONE,
     val watched: Boolean = false,
     val watchedAt: OffsetDateTime? = null,
     val releasedDate: LocalDate? = null,
@@ -149,27 +150,31 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         val joinedMediaId = requireNotNull(recency.field(recentMediaId))
         val joinedAddedAt = requireNotNull(recency.field("recent_added_at", OffsetDateTime::class.java))
         val joinedConnections = requireNotNull(recency.field("connection_ids", Array<UUID>::class.java))
-        val watchedMediaId = WATCH_STATUS.MEDIA_ID.`as`("watched_media_id")
-        val lastWatchedAt = DSL.max(WATCH_STATUS.WATCHED_AT).`as`("last_watched_at")
-        val watchedSubquery =
+        val statusMediaId = WATCH_STATUS.MEDIA_ID.`as`("status_media_id")
+        val statusArray = DSL.arrayAggDistinct(WATCH_STATUS.STATUS).`as`("watch_statuses")
+        val isWatchedField = DSL.boolOr(WATCH_STATUS.STATUS.eq(WATCHED_STATUS)).`as`("is_watched")
+        val lastWatchedAt =
             DSL
-                .select(watchedMediaId, lastWatchedAt)
+                .max(DSL.`when`(WATCH_STATUS.STATUS.eq(WATCHED_STATUS), WATCH_STATUS.WATCHED_AT))
+                .`as`("last_watched_at")
+        val watchStatusSubquery =
+            DSL
+                .select(statusMediaId, statusArray, isWatchedField, lastWatchedAt)
                 .from(WATCH_STATUS)
                 .join(LINKED_ACCOUNT)
                 .on(LINKED_ACCOUNT.ID.eq(WATCH_STATUS.ACCOUNT_ID))
-                .where(
-                    LINKED_ACCOUNT.USER_ID
-                        .eq(userId)
-                        .and(WATCH_STATUS.STATUS.eq(WATCHED_STATUS)),
-                ).groupBy(WATCH_STATUS.MEDIA_ID)
-                .asTable("watched_media")
-        val joinedWatchedMediaId = requireNotNull(watchedSubquery.field(watchedMediaId))
-        val joinedWatchedAt = requireNotNull(watchedSubquery.field("last_watched_at", OffsetDateTime::class.java))
+                .where(LINKED_ACCOUNT.USER_ID.eq(userId))
+                .groupBy(WATCH_STATUS.MEDIA_ID)
+                .asTable("user_watch_status")
+        val joinedStatusMediaId = requireNotNull(watchStatusSubquery.field(statusMediaId))
+        val joinedStatuses = requireNotNull(watchStatusSubquery.field("watch_statuses", Array<String>::class.java))
+        val joinedIsWatched = requireNotNull(watchStatusSubquery.field("is_watched", Boolean::class.java))
+        val joinedWatchedAt = requireNotNull(watchStatusSubquery.field("last_watched_at", OffsetDateTime::class.java))
         val watchedCondition =
             when (watched) {
                 MediaWatchedFilter.ALL -> DSL.trueCondition()
-                MediaWatchedFilter.WATCHED -> joinedWatchedMediaId.isNotNull
-                MediaWatchedFilter.UNWATCHED -> joinedWatchedMediaId.isNull
+                MediaWatchedFilter.WATCHED -> joinedIsWatched.isTrue
+                MediaWatchedFilter.UNWATCHED -> joinedIsWatched.isNull.or(joinedIsWatched.isFalse)
             }
         val lowerTitle = DSL.lower(MEDIA.TITLE)
         val seekCondition =
@@ -209,13 +214,13 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                     MEDIA.GENRES,
                     joinedAddedAt,
                     joinedConnections,
-                    joinedWatchedMediaId,
+                    joinedStatuses,
                     joinedWatchedAt,
                 ).from(MEDIA)
                 .join(recency)
                 .on(joinedMediaId.eq(MEDIA.ID))
-                .leftJoin(watchedSubquery)
-                .on(joinedWatchedMediaId.eq(MEDIA.ID))
+                .leftJoin(watchStatusSubquery)
+                .on(joinedStatusMediaId.eq(MEDIA.ID))
                 .where(MEDIA.TYPE.eq(type.name))
                 .and(MEDIA.TITLE.containsIgnoreCase(search))
                 .and(watchedCondition)
@@ -227,6 +232,7 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
             rows = rows,
             limit = limit,
             transform = { row ->
+                val resolvedStatus = resolveWatchStatus(row[joinedStatuses]?.filterNotNull()?.toSet().orEmpty())
                 Media(
                     id = requireNotNull(row[MEDIA.ID]),
                     type = MediaType.valueOf(requireNotNull(row[MEDIA.TYPE])),
@@ -235,7 +241,8 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                     logoUrl = row[MEDIA.LOGO_URL]?.let(URI::create),
                     youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
                     connectionIds = row[joinedConnections]?.filterNotNull()?.sorted()?.toSet() ?: emptySet(),
-                    watched = row[joinedWatchedMediaId] != null,
+                    watchStatus = resolvedStatus,
+                    watched = resolvedStatus == WatchStatus.WATCHED,
                     watchedAt = row[joinedWatchedAt],
                     releasedDate = row[MEDIA.RELEASED_DATE],
                     runtimeMinutes = row[MEDIA.RUNTIME_MINUTES],
@@ -386,19 +393,20 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
             return WatchStatus.NONE to null
         }
         val statuses = rows.mapNotNull { it[WATCH_STATUS.STATUS] }.toSet()
-        val resolvedStatus =
-            when {
-                WATCHED_STATUS in statuses -> WatchStatus.WATCHED
-                PLAN_TO_WATCH_STATUS in statuses -> WatchStatus.PLAN_TO_WATCH
-                DROPPED_STATUS in statuses -> WatchStatus.DROPPED
-                else -> WatchStatus.NONE
-            }
+        val resolvedStatus = resolveWatchStatus(statuses)
         val latestWatchedAt =
             rows
                 .filter { it[WATCH_STATUS.STATUS] == WATCHED_STATUS }
                 .mapNotNull { it[WATCH_STATUS.WATCHED_AT] }
                 .maxOrNull()
         return resolvedStatus to latestWatchedAt
+    }
+
+    private fun resolveWatchStatus(statuses: Set<String>): WatchStatus = when {
+        WATCHED_STATUS in statuses -> WatchStatus.WATCHED
+        PLAN_TO_WATCH_STATUS in statuses -> WatchStatus.PLAN_TO_WATCH
+        DROPPED_STATUS in statuses -> WatchStatus.DROPPED
+        else -> WatchStatus.NONE
     }
 
     private fun loadActiveEntries(userId: UUID, mediaId: UUID): List<MediaEntry> {
