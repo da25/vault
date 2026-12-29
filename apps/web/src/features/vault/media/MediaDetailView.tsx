@@ -40,6 +40,7 @@ import {
   formatBytes,
   launchInPlayer,
 } from "../lib/preferences";
+import { clearTrailerHandoff, peekTrailerHandoff } from "../lib/trailerHandoff";
 import { useCopyFeedback } from "../lib/useCopyFeedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { DockRightControls } from "../shell/DockRightControls";
@@ -329,14 +330,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const [muted, setMuted] = useState(true);
+  const [handoff] = useState(() => peekTrailerHandoff(mediaId));
+  const [muted, setMuted] = useState(() => (handoff ? handoff.muted : true));
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [heroActive, setHeroActive] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [canScrollCastLeft, setCanScrollCastLeft] = useState(false);
   const [canScrollCastRight, setCanScrollCastRight] = useState(false);
   const [trailerPlaying, setTrailerPlaying] = useState(false);
-  const [dwellElapsed, setDwellElapsed] = useState(false);
+  const [dwellElapsed, setDwellElapsed] = useState(() => Boolean(handoff));
   const [manualTrailerEnabled, setManualTrailerEnabled] = useState(false);
   const [launchNotice, setLaunchNotice] = useState<{
     playerLabel: string;
@@ -397,16 +399,26 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     trailerPlaying &&
     (dwellElapsed || manualTrailerEnabled);
 
+  const initialMuted = handoff ? handoff.muted : true;
+  const initialStartSeconds =
+    handoff && handoff.videoId === youtubeTrailerKey
+      ? Math.max(0, Math.floor(handoff.currentTime))
+      : TRAILER_INTRO_SKIP_SECONDS;
+
   const ambientTrailerSrc = youtubeTrailerKey
     ? `https://www.youtube-nocookie.com/embed/${youtubeTrailerKey}` +
-      `?autoplay=1&mute=1&controls=0&start=${TRAILER_INTRO_SKIP_SECONDS}` +
+      `?autoplay=1&mute=${initialMuted ? 1 : 0}&controls=0&start=${initialStartSeconds}` +
       `&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&enablejsapi=1`
     : null;
 
   useEffect(() => {
+    if (handoff) {
+      clearTrailerHandoff(mediaId);
+      return;
+    }
     const timer = window.setTimeout(() => setDwellElapsed(true), HERO_FANART_DWELL_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [handoff, mediaId]);
 
   useEffect(() => {
     if (!trailerAllowed || !youtubeTrailerKey) return;
