@@ -25,13 +25,7 @@ import {
   useGetMedia,
   useGetMediaEnrichment,
 } from "@/lib/api/vault";
-import type {
-  Media,
-  MediaDetail,
-  MediaEntry,
-  RecommendedMovie,
-  WatchlistMedia,
-} from "@/lib/api/vault.schemas";
+import type { Media, MediaDetail, MediaEntry, WatchlistMedia } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
 import {
   PLAYER_OPTIONS,
@@ -52,7 +46,7 @@ import { GateStatus } from "../ui/GateStatus";
 import { VaultViewTransition } from "../ui/VaultViewTransition";
 import { MediaControlButton } from "./MediaControlButton";
 import { computeSpecColumns, ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
-import { TitleCard } from "./TitleCard";
+import { RelatedMoviesShelf } from "./RelatedMoviesShelf";
 import { WatchStatusToggles } from "./WatchStatusToggles";
 
 const TRAILER_INTRO_SKIP_SECONDS = 5;
@@ -265,43 +259,6 @@ function MediaDetailColdSkeleton() {
         </div>
       </main>
     </div>
-  );
-}
-
-function RelatedMoviesSection({
-  id,
-  heading,
-  items,
-  sound,
-}: {
-  id: string;
-  heading: string;
-  items: RecommendedMovie[];
-  sound: boolean;
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section aria-labelledby={id}>
-      <h2 id={id} className="mb-4 text-[15px] font-medium tracking-[-0.015em] text-white/88">
-        {heading}
-      </h2>
-
-      <div className="grid grid-cols-1 gap-[var(--shelf-space)] sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((item) => (
-          <TitleCard
-            key={item.simklId}
-            item={{
-              id: `simkl-${item.simklId}`,
-              title: item.title,
-              backdropUrl: item.backdropUrl,
-              logoUrl: item.logoUrl,
-            }}
-            href={`/media/simkl/movie/${item.simklId}`}
-            onClick={() => feedback(sound, "open")}
-          />
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -1332,18 +1289,20 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 </section>
               )}
 
-              {/* 5. RECOMMENDED & SIMILAR — pure fanart + logo cards */}
-              <RelatedMoviesSection
+              {/* 5. RECOMMENDED & SIMILAR — in-place lazy-resolving TrailerStage */}
+              <RelatedMoviesShelf
                 id="recommended-heading"
                 heading="Recommended"
                 items={recommendations}
                 sound={sound}
+                onWatchStatusError={handleWatchStatusError}
               />
-              <RelatedMoviesSection
+              <RelatedMoviesShelf
                 id="similar-heading"
                 heading="Similar"
                 items={similar}
                 sound={sound}
+                onWatchStatusError={handleWatchStatusError}
               />
             </>
           )}
