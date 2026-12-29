@@ -126,66 +126,70 @@ export function RelatedMoviesShelf({
         {heading}
       </h2>
 
-      <div ref={shelfRef} className="cinema-shelf relative">
-        <div className="grid grid-cols-1 gap-[var(--shelf-space)] sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => {
-            const cardId = `simkl-${item.simklId}`;
-            const isOpen = openSimklId === item.simklId;
-            return (
-              <TitleCard
-                key={item.simklId}
-                item={{
-                  id: cardId,
-                  title: item.title,
-                  backdropUrl: item.backdropUrl,
-                  logoUrl: item.logoUrl,
-                }}
-                isOpen={isOpen}
-                registerRef={registerCardRef}
-                onClick={() => {
-                  if (isOpen) {
-                    closePreview();
-                  } else {
-                    feedback(sound, "open");
-                    setOpenSimklId(item.simklId);
-                  }
-                }}
-              />
-            );
-          })}
-        </div>
-
-        <AnimatePresence>
-          {activeItem && stageMedia && (
-            <TrailerStage
-              key={`simkl-${activeItem.simklId}`}
-              media={stageMedia}
-              anchorId={`simkl-${activeItem.simklId}`}
-              detailHref={
-                resolvedDetail
-                  ? `/media/${resolvedDetail.id}`
-                  : `/media/simkl/movie/${activeItem.simklId}`
-              }
-              canPrefetch={Boolean(resolvedDetail)}
-              sound={sound}
-              shelfRef={shelfRef}
-              cardRefs={cardRefs}
-              trailerPositions={trailerPositions}
-              onClose={closePreview}
-              footer={
-                resolvedDetail ? (
-                  <WatchStatusToggles
-                    mediaId={resolvedDetail.id}
-                    status={resolvedDetail.watchStatus}
-                    sound={sound}
-                    variant="stage"
-                    onError={onWatchStatusError}
-                  />
-                ) : undefined
-              }
+      <div
+        ref={shelfRef}
+        className="cinema-shelf !p-0"
+        data-has-open={openSimklId !== null ? "true" : undefined}
+      >
+        {items.map((item) => {
+          const cardId = `simkl-${item.simklId}`;
+          const isOpen = openSimklId === item.simklId;
+          return (
+            <TitleCard
+              key={item.simklId}
+              item={{
+                id: cardId,
+                title: item.title,
+                backdropUrl: item.backdropUrl,
+                logoUrl: item.logoUrl,
+              }}
+              isOpen={isOpen}
+              registerRef={registerCardRef}
+              onClick={() => {
+                if (isOpen) {
+                  closePreview();
+                } else {
+                  feedback(sound, "open");
+                  setOpenSimklId(item.simklId);
+                }
+              }}
             />
-          )}
-        </AnimatePresence>
+          );
+        })}
+
+        <div className="cinema-sticky-layer">
+          <AnimatePresence>
+            {activeItem && stageMedia && (
+              <TrailerStage
+                key={`simkl-${activeItem.simklId}`}
+                media={stageMedia}
+                anchorId={`simkl-${activeItem.simklId}`}
+                detailHref={
+                  resolvedDetail
+                    ? `/media/${resolvedDetail.id}`
+                    : `/media/simkl/movie/${activeItem.simklId}`
+                }
+                canPrefetch={Boolean(resolvedDetail)}
+                sound={sound}
+                shelfRef={shelfRef}
+                cardRefs={cardRefs}
+                trailerPositions={trailerPositions}
+                onClose={closePreview}
+                footer={
+                  resolvedDetail ? (
+                    <WatchStatusToggles
+                      mediaId={resolvedDetail.id}
+                      status={resolvedDetail.watchStatus}
+                      sound={sound}
+                      variant="stage"
+                      onError={onWatchStatusError}
+                    />
+                  ) : undefined
+                }
+              />
+            )}
+          </AnimatePresence>
+        </div>
       </div>
     </section>
   );
