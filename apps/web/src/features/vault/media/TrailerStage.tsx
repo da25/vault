@@ -10,6 +10,7 @@ import { Maximize2, Minimize2, Play, X } from "lucide-react";
 import { getGetMediaEnrichmentQueryOptions, getGetMediaQueryOptions } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
+import { setTrailerHandoff } from "../lib/trailerHandoff";
 import { VaultViewTransition } from "../ui/VaultViewTransition";
 import { CinemaArtwork } from "./CinemaArtwork";
 import { MediaControlButton } from "./MediaControlButton";
@@ -93,6 +94,24 @@ export function TrailerStage({
     }
   }, [sound]);
 
+  const captureTrailerHandoff = useCallback(() => {
+    if (!media.youtubeTrailerKey) return;
+    const videoEl = shellRef.current?.querySelector<HTMLMediaElement>("youtube-video");
+    const liveTime = videoEl?.currentTime;
+    const trackedTime = trailerPositions.current.get(media.youtubeTrailerKey) ?? 0;
+    const currentTime =
+      typeof liveTime === "number" && Number.isFinite(liveTime) && liveTime > 0
+        ? liveTime
+        : trackedTime;
+    const muted = videoEl ? videoEl.muted : false;
+    setTrailerHandoff({
+      mediaId: media.id,
+      videoId: media.youtubeTrailerKey,
+      currentTime,
+      muted,
+    });
+  }, [media.id, media.youtubeTrailerKey, trailerPositions]);
+
   useEffect(() => {
     shellRef.current?.focus({ preventScroll: true });
   }, []);
@@ -144,6 +163,7 @@ export function TrailerStage({
           void document.exitFullscreen().catch(() => {});
         }
         feedback(sound, "open");
+        captureTrailerHandoff();
         startTransition(() => {
           router.push(`/media/${media.id}`);
         });
@@ -155,7 +175,7 @@ export function TrailerStage({
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [media.id, router, sound, toggleFullscreen]);
+  }, [captureTrailerHandoff, media.id, router, sound, toggleFullscreen]);
 
   const isQuiet = quiet && !hoveringControls;
 
@@ -363,6 +383,7 @@ export function TrailerStage({
                     void document.exitFullscreen().catch(() => {});
                   }
                   feedback(sound, "open");
+                  captureTrailerHandoff();
                 }}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-zinc-950 no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-transform duration-150 ease-out hover:scale-[1.06] active:scale-[0.95]"
               >
