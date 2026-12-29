@@ -103,12 +103,10 @@ export function TrailerStage({
       typeof liveTime === "number" && Number.isFinite(liveTime) && liveTime > 0
         ? liveTime
         : trackedTime;
-    const muted = videoEl ? videoEl.muted : false;
     setTrailerHandoff({
       mediaId: media.id,
       videoId: media.youtubeTrailerKey,
       currentTime,
-      muted,
     });
   }, [media.id, media.youtubeTrailerKey, trailerPositions]);
 

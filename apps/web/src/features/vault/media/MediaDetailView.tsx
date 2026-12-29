@@ -331,7 +331,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [searchOpen, setSearchOpen] = useState(false);
 
   const [handoff] = useState(() => peekTrailerHandoff(mediaId));
-  const [muted, setMuted] = useState(() => (handoff ? handoff.muted : true));
+  const [muted, setMuted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [heroActive, setHeroActive] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
@@ -399,7 +399,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     trailerPlaying &&
     (dwellElapsed || manualTrailerEnabled);
 
-  const initialMuted = handoff ? handoff.muted : true;
   const initialStartSeconds =
     handoff && handoff.videoId === youtubeTrailerKey
       ? Math.max(0, Math.floor(handoff.currentTime))
@@ -407,7 +406,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const ambientTrailerSrc = youtubeTrailerKey
     ? `https://www.youtube-nocookie.com/embed/${youtubeTrailerKey}` +
-      `?autoplay=1&mute=${initialMuted ? 1 : 0}&controls=0&start=${initialStartSeconds}` +
+      `?autoplay=1&mute=1&controls=0&start=${initialStartSeconds}` +
       `&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&enablejsapi=1`
     : null;
 
