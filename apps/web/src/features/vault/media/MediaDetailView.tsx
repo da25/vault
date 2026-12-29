@@ -457,7 +457,14 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               title="Back"
               onClick={() => {
                 feedback(sound, "close");
-                router.back();
+                const isExternalReferrer =
+                  Boolean(document.referrer) &&
+                  !document.referrer.startsWith(window.location.origin);
+                if (window.history.length > 1 && !isExternalReferrer) {
+                  router.back();
+                } else {
+                  router.push("/library");
+                }
               }}
             >
               <ArrowLeft size={14} />
