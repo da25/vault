@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownAZ, CheckCircle2, ClockArrowDown, Eye, EyeOff } from "lucide-react";
+import { ArrowDownAZ, ClockArrowDown, Eye, EyeOff } from "lucide-react";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { getListMediaInfiniteQueryKey, useListMediaInfinite } from "@/lib/api/vault";
@@ -33,7 +33,13 @@ const LIBRARY_SORT_VALUES = ["RECENT", "TITLE"] as const;
 const WATCHED_FILTER_OPTIONS = [
   { value: "ALL", label: "All", icon: Eye },
   { value: "UNWATCHED", label: "Unwatched", icon: EyeOff },
-  { value: "WATCHED", label: "Watched", icon: CheckCircle2 },
+  {
+    value: "WATCHED",
+    label: "Watched",
+    icon: Eye,
+    iconClassName: "text-emerald-300",
+    triggerClassName: "!border-emerald-400/40 !text-emerald-300",
+  },
 ] as const;
 const WATCHED_FILTER_VALUES = ["ALL", "UNWATCHED", "WATCHED"] as const;
 
