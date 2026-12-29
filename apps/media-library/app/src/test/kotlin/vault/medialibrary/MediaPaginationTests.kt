@@ -89,6 +89,7 @@ internal class MediaPaginationTests : ApplicationIntegrationTest() {
                 "logoUrl",
                 "youtubeTrailerKey",
                 "connectionIds",
+                "watchStatus",
                 "watched",
                 "watchedAt",
                 "releasedDate",
