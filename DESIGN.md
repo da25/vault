@@ -192,6 +192,15 @@ Vault uses **Tonal & Frosted Depth**: surfaces step subtly from Carbon (`#08080a
 - **Primary Play Float:** `0 6px 22px rgb(0 0 0 / 0.45)`.
 - **Ambient Backlight Glow:** Blurred (`20px–40px`) duplicate of the film's artwork behind hovered cards (`opacity: 0.24`) and open trailer stages (`opacity: 0.34`).
 
+## Motion & Physicality
+
+**The Continuity Rule ("Never Hard-Cut Transient Chrome").** Nothing in Vault should teleport in or snap out of existence. Controls that appear on hover, scroll, or state change—edge chevrons, sticky dock titles, hero controls, popovers, toasts, and hover backlights—must enter and exit smoothly with gentle opacity and subtle physical travel or scale (`0.92–0.96 → 1`), decelerating with natural weight so the eye tracks every change effortlessly.
+
+- **Scroll-Linked Continuity:** When an element's availability depends on scroll position (such as Cast rail edge shadows and scroll chevrons), tie its opacity continuously to scroll travel over a soft fade zone (`56px`) rather than toggling on a binary threshold or unmounting on the frame it hits zero.
+- **Weight & Deceleration:** Prefer smooth `ease-out` / expo-out curves (`cubic-bezier(0.22, 1, 0.36, 1)`) and lightly damped springs (`150ms–240ms`) over linear or jarring snaps. Interactive pills respond immediately on press (`scale: 0.95`) and settle cleanly on release.
+- **Keep Exit Nodes Mounted (or Presence-Wrapped):** Avoid bare conditional `{visible && <Control />}` for transient chrome; keep controls mounted with `pointer-events-none`, `aria-hidden`, and `tabIndex={-1}` when inactive (or wrap them in `<AnimatePresence>`) so exit transitions always play to completion.
+- **Calm at Rest:** Motion serves orientation, spatial continuity, and tactile confirmation only—never idle bouncing, pulsing, or decorative loops.
+
 ## Shapes
 
 - **Circular Pills (`999px`, `--radius-control`):** All dock buttons (`30px`), segmented tab switcher, expanding search pill, `MediaControlButton` tiers (`36px–40px`), action pills (`32px`), and toasts.
@@ -225,6 +234,7 @@ Frosted dark-glass overlays (`rgb(18 18 22 / 0.94)`, `backdrop-filter: blur(24px
 - **Do** use `TitleCard` for every 16:9 movie/show grid item across Library, Watchlist, Recommended, and Similar views.
 - **Do** assign every circular media overlay control to its exact `MediaControlButton` tier (`primary` for Play, `glass` for Watchlist/Watched, `ghost` for Mute/Expand/Close).
 - **Do** keep `prefers-reduced-motion: reduce` overrides complete for every transform, shimmer, and ambient animation.
+- **Do** keep transient chrome mounted (with `pointer-events-none`, `aria-hidden`, `tabIndex={-1}`) or presence-wrapped so hover, scroll, and state exits fade out smoothly instead of hard-cutting.
 - **Do** use Lucide icons and canonical media spec glyphs instead of explanatory sentences.
 
 ### Don't:

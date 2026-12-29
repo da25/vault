@@ -166,6 +166,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const castRailRef = useRef<HTMLDivElement>(null);
   const castFadeLeftRef = useRef<HTMLDivElement>(null);
   const castFadeRightRef = useRef<HTMLDivElement>(null);
+  const castBtnLeftWrapRef = useRef<HTMLDivElement>(null);
+  const castBtnRightWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
   const launchToastTimer = useRef<number | null>(null);
@@ -383,11 +385,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     const el = castRailRef.current;
     const leftEl = castFadeLeftRef.current;
     const rightEl = castFadeRightRef.current;
+    const leftBtnWrap = castBtnLeftWrapRef.current;
+    const rightBtnWrap = castBtnRightWrapRef.current;
     if (!el || !leftEl || !rightEl) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
     if (maxScroll <= 1) {
       leftEl.style.opacity = "0";
       rightEl.style.opacity = "0";
+      if (leftBtnWrap) leftBtnWrap.style.opacity = "0";
+      if (rightBtnWrap) rightBtnWrap.style.opacity = "0";
       setCanScrollCastLeft(false);
       setCanScrollCastRight(false);
       return;
@@ -397,6 +403,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     const right = Math.min(1, Math.max(0, (maxScroll - el.scrollLeft) / FADE_RANGE_PX));
     leftEl.style.opacity = String(left);
     rightEl.style.opacity = String(right);
+    if (leftBtnWrap) leftBtnWrap.style.opacity = String(left);
+    if (rightBtnWrap) rightBtnWrap.style.opacity = String(right);
     setCanScrollCastLeft(el.scrollLeft > 2);
     setCanScrollCastRight(maxScroll - el.scrollLeft > 2);
   }, []);
@@ -1060,38 +1068,58 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   ref={castFadeLeftRef}
                   aria-hidden="true"
                   style={{ opacity: 0 }}
-                  className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-150 ease-out"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 />
                 <div
                   ref={castFadeRightRef}
                   aria-hidden="true"
                   style={{ opacity: 0 }}
-                  className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-150 ease-out"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 />
 
-                {canScrollCastLeft && (
+                <div
+                  ref={castBtnLeftWrapRef}
+                  style={{ opacity: 0 }}
+                  className={`absolute left-2 top-[38%] z-10 -translate-y-1/2 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    canScrollCastLeft
+                      ? "translate-x-0 scale-100"
+                      : "pointer-events-none -translate-x-1 scale-[0.92]"
+                  }`}
+                >
                   <MediaControlButton
                     tier="glass"
                     aria-label="Scroll cast left"
                     title="Scroll cast left"
+                    aria-hidden={!canScrollCastLeft}
+                    tabIndex={canScrollCastLeft ? 0 : -1}
                     onClick={() => scrollCastRail(-1)}
-                    className="absolute left-2 top-[38%] z-10 -translate-y-1/2 opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-150 ease-out group-hover/cast:opacity-100 focus-visible:opacity-100"
+                    className="opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cast:opacity-100 focus-visible:opacity-100"
                   >
                     <ChevronLeft size={16} aria-hidden="true" />
                   </MediaControlButton>
-                )}
+                </div>
 
-                {canScrollCastRight && (
+                <div
+                  ref={castBtnRightWrapRef}
+                  style={{ opacity: 0 }}
+                  className={`absolute right-2 top-[38%] z-10 -translate-y-1/2 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    canScrollCastRight
+                      ? "translate-x-0 scale-100"
+                      : "pointer-events-none translate-x-1 scale-[0.92]"
+                  }`}
+                >
                   <MediaControlButton
                     tier="glass"
                     aria-label="Scroll cast right"
                     title="Scroll cast right"
+                    aria-hidden={!canScrollCastRight}
+                    tabIndex={canScrollCastRight ? 0 : -1}
                     onClick={() => scrollCastRail(1)}
-                    className="absolute right-2 top-[38%] z-10 -translate-y-1/2 opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-150 ease-out group-hover/cast:opacity-100 focus-visible:opacity-100"
+                    className="opacity-0 transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cast:opacity-100 focus-visible:opacity-100"
                   >
                     <ChevronRight size={16} aria-hidden="true" />
                   </MediaControlButton>
-                )}
+                </div>
               </div>
             </section>
           )}
