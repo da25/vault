@@ -63,6 +63,19 @@ export function DockBackButton({ fallbackHref = "/library" }: { fallbackHref?: s
   );
 }
 
+/** SF Symbols-style filled filmstrip with transparent sprocket and frame-divider cutouts. */
+function FilmFilledIcon({ size = 13 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M4 2h16a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm.2 3.2v2.4h2.2V5.2H4.2Zm0 5.6v2.4h2.2v-2.4H4.2Zm0 5.6v2.4h2.2v-2.4H4.2Zm13.4-11.2v2.4h2.2V5.2h-2.2Zm0 5.6v2.4h2.2v-2.4h-2.2Zm0 5.6v2.4h2.2v-2.4h-2.2ZM8.2 11v2h7.6v-2H8.2Z"
+      />
+    </svg>
+  );
+}
+
 /** Route-based segmented navigation between `/library` and `/watchlist`. */
 export function VaultTabs() {
   const pathname = usePathname();
@@ -83,7 +96,7 @@ export function VaultTabs() {
           if (!isLibrary) feedback(sound, "open");
         }}
       >
-        <Film size={13} aria-hidden="true" />
+        {isLibrary ? <FilmFilledIcon size={13} /> : <Film size={13} aria-hidden="true" />}
       </Link>
       <Link
         href="/watchlist"
@@ -96,7 +109,7 @@ export function VaultTabs() {
           if (!isWatchlist) feedback(sound, "open");
         }}
       >
-        <Bookmark size={13} aria-hidden="true" />
+        <Bookmark size={13} fill={isWatchlist ? "currentColor" : "none"} aria-hidden="true" />
       </Link>
     </nav>
   );
