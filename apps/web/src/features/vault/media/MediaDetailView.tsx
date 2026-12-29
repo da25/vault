@@ -537,7 +537,12 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const entriesWithBadges = movie.entries.map((entry) => ({
     entry,
     badges: extractReleaseBadges(entry.name),
+    sizeLabel: entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : "",
   }));
+  const longestSizeLabel = entriesWithBadges.reduce(
+    (longest, { sizeLabel }) => (sizeLabel.length > longest.length ? sizeLabel : longest),
+    "",
+  );
   const specColumns = computeSpecColumns(
     entriesWithBadges.map(({ entry, badges }) => ({
       videoResolution: entry.videoResolution,
@@ -853,7 +858,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                       : "max-w-[660px]"
                   }`}
                 >
-                  {entriesWithBadges.map(({ entry, badges }) => {
+                  {entriesWithBadges.map(({ entry, badges, sizeLabel }) => {
                     const account = debridAccountById.get(entry.connectionId);
                     const isOpening =
                       playback.isPending &&
@@ -870,7 +875,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     return (
                       <div
                         key={entry.id}
-                        className="group flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition-[background-color,border-color] duration-150 hover:border-white/[0.15] hover:bg-white/[0.045]"
+                        className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition-[background-color,border-color] duration-150 hover:border-white/[0.15] hover:bg-white/[0.045]"
                       >
                         <button
                           type="button"
@@ -901,28 +906,36 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                               badges={badges}
                               columns={specColumns}
                             />
+                            {longestSizeLabel && (
+                              <span className="inline-grid shrink-0 text-[12px] tabular-nums text-white/60">
+                                <span
+                                  aria-hidden="true"
+                                  className="invisible col-start-1 row-start-1 select-none whitespace-nowrap"
+                                >
+                                  {longestSizeLabel}
+                                </span>
+                                <span className="col-start-1 row-start-1 whitespace-nowrap text-right">
+                                  {sizeLabel}
+                                </span>
+                              </span>
+                            )}
                             <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/50 transition-colors group-hover:text-white/75">
                               {entry.name}
                             </span>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-2.5">
-                            {account && (
-                              <span
-                                title={`${account.providerLabel} · ${account.accountName}`}
-                                className="inline-flex opacity-70 transition-opacity group-hover:opacity-95"
-                              >
-                                <ProviderLogo
-                                  logoUrl={account.logoUrl}
-                                  label={account.providerLabel}
-                                  size={14}
-                                />
-                              </span>
-                            )}
-                            <span className="w-[62px] text-right text-[12px] tabular-nums text-white/60">
-                              {entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : ""}
+                          {account && (
+                            <span
+                              title={`${account.providerLabel} · ${account.accountName}`}
+                              className="inline-flex shrink-0 opacity-70 transition-opacity group-hover:opacity-95"
+                            >
+                              <ProviderLogo
+                                logoUrl={account.logoUrl}
+                                label={account.providerLabel}
+                                size={14}
+                              />
                             </span>
-                          </div>
+                          )}
                         </button>
 
                         <button
