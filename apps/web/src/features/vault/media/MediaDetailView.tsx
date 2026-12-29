@@ -557,8 +557,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       />
 
       <main className="flex-1 pb-12">
-        {/* 1. CONTAINED HERO STAGE (1680px, 56vh) — Cross-faded ambient looping trailer over LCP fanart */}
-        <section className="vault-container pt-4">
+        {/* 1. SEAMLESS FULL-BLEED HERO (56vh) — Smoothstep top/bottom mask melt with 1680px aligned overlays */}
+        <section className="relative w-full overflow-hidden">
           <div
             ref={heroRef}
             onPointerMove={wakeHeroChrome}
@@ -567,66 +567,79 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
               setHeroActive(false);
             }}
-            className={`relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-black ${
-              isFullscreen
-                ? "rounded-none"
-                : "rounded-[var(--radius-stage)] ring-1 ring-white/[0.06]"
-            }`}
+            className="relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-[#08080a]"
           >
-            {movie.backdropUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={movie.backdropUrl}
-                alt={movie.title}
-                width={1920}
-                height={1080}
-                fetchPriority="high"
-                decoding="async"
-                className="h-full w-full object-cover object-center"
-              />
-            ) : (
-              <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
-            )}
-
-            {trailerAllowed && ambientTrailerSrc && (
-              <div
-                className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
-                  trailerVisible ? "opacity-100" : "opacity-0"
-                }`}
-                aria-hidden="true"
-              >
-                <iframe
-                  ref={iframeRef}
-                  src={ambientTrailerSrc}
-                  title={`${movie.title} trailer`}
-                  tabIndex={-1}
-                  allow="autoplay; encrypted-media"
-                  onLoad={() => {
-                    iframeRef.current?.contentWindow?.postMessage(
-                      JSON.stringify({ event: "listening" }),
-                      "*",
-                    );
-                  }}
-                  className={
-                    isFullscreen
-                      ? "pointer-events-none h-full w-full border-0"
-                      : "pointer-events-none absolute left-1/2 top-1/2 aspect-video min-h-[120%] min-w-[120%] -translate-x-1/2 -translate-y-1/2 border-0"
-                  }
+            <div
+              className="absolute inset-0"
+              style={
+                !isFullscreen
+                  ? {
+                      maskImage:
+                        "linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.18) 6%, rgb(0 0 0 / 0.52) 14%, rgb(0 0 0 / 0.84) 24%, #000 35%, #000 50%, rgb(0 0 0 / 0.86) 62%, rgb(0 0 0 / 0.58) 74%, rgb(0 0 0 / 0.24) 85%, rgb(0 0 0 / 0.05) 92%, transparent 97%)",
+                      WebkitMaskImage:
+                        "linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.18) 6%, rgb(0 0 0 / 0.52) 14%, rgb(0 0 0 / 0.84) 24%, #000 35%, #000 50%, rgb(0 0 0 / 0.86) 62%, rgb(0 0 0 / 0.58) 74%, rgb(0 0 0 / 0.24) 85%, rgb(0 0 0 / 0.05) 92%, transparent 97%)",
+                    }
+                  : undefined
+              }
+            >
+              {movie.backdropUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={movie.backdropUrl}
+                  alt={movie.title}
+                  width={1920}
+                  height={1080}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="h-full w-full object-cover object-center"
                 />
-              </div>
-            )}
+              ) : (
+                <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
+              )}
+
+              {trailerAllowed && ambientTrailerSrc && (
+                <div
+                  className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
+                    trailerVisible ? "opacity-100" : "opacity-0"
+                  }`}
+                  aria-hidden="true"
+                >
+                  <iframe
+                    ref={iframeRef}
+                    src={ambientTrailerSrc}
+                    title={`${movie.title} trailer`}
+                    tabIndex={-1}
+                    allow="autoplay; encrypted-media"
+                    onLoad={() => {
+                      iframeRef.current?.contentWindow?.postMessage(
+                        JSON.stringify({ event: "listening" }),
+                        "*",
+                      );
+                    }}
+                    className={
+                      isFullscreen
+                        ? "pointer-events-none h-full w-full border-0"
+                        : "pointer-events-none absolute left-1/2 top-1/2 aspect-video min-h-[120%] min-w-[120%] -translate-x-1/2 -translate-y-1/2 border-0"
+                    }
+                  />
+                </div>
+              )}
+            </div>
 
             {!isFullscreen && (
-              <>
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080a] via-[#08080a]/45 to-black/25" />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08080a]/80 via-[#08080a]/20 to-transparent" />
-              </>
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(ellipse 54% 64% at 14% 88%, rgba(8,8,10,0.78) 0%, rgba(8,8,10,0.36) 46%, rgba(8,8,10,0) 78%)",
+                }}
+              />
             )}
 
             {/* Calm manual Play Trailer control when reduced-motion suppresses ambient autoplay */}
             {reducedMotion && !trailerVisible && youtubeTrailerKey && (
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
-                <div className="flex w-full items-center justify-end px-5 pt-5">
+                <div className="vault-container flex items-center justify-end pt-5">
                   <MediaControlButton
                     tier="glass"
                     disabled={manualTrailerEnabled}
@@ -661,7 +674,13 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   heroActive ? "opacity-100" : "opacity-0"
                 }`}
               >
-                <div className="flex w-full items-center justify-between px-5 pt-5">
+                <div
+                  className={
+                    isFullscreen
+                      ? "flex w-full items-center justify-between px-5 pt-5"
+                      : "vault-container flex items-center justify-between pt-5"
+                  }
+                >
                   <MediaControlButton
                     tier="ghost"
                     aria-pressed={!muted}
@@ -698,7 +717,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               ref={heroBottomRef}
               className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}
             >
-              <div className="flex items-end justify-between gap-6 px-6 pb-7 sm:px-8 sm:pb-8">
+              <div className="vault-container flex items-end justify-between gap-6 pb-8">
                 <div className="flex min-w-0 flex-col gap-3">
                   {movie.logoUrl ? (
                     <>
