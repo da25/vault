@@ -402,13 +402,12 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         return resolvedStatus to latestWatchedAt
     }
 
-    private fun resolveWatchStatus(statuses: Set<String>): WatchStatus =
-        when {
-            WATCHED_STATUS in statuses -> WatchStatus.WATCHED
-            PLAN_TO_WATCH_STATUS in statuses -> WatchStatus.PLAN_TO_WATCH
-            DROPPED_STATUS in statuses -> WatchStatus.DROPPED
-            else -> WatchStatus.NONE
-        }
+    private fun resolveWatchStatus(statuses: Set<String>): WatchStatus = when {
+        WATCHED_STATUS in statuses -> WatchStatus.WATCHED
+        PLAN_TO_WATCH_STATUS in statuses -> WatchStatus.PLAN_TO_WATCH
+        DROPPED_STATUS in statuses -> WatchStatus.DROPPED
+        else -> WatchStatus.NONE
+    }
 
     private fun loadActiveEntries(userId: UUID, mediaId: UUID): List<MediaEntry> {
         val entries =
