@@ -48,6 +48,7 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { ProviderLogo } from "../ui/BrandLogos";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
+import { VaultViewTransition } from "../ui/VaultViewTransition";
 import { MediaControlButton } from "./MediaControlButton";
 import { computeSpecColumns, ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
 import { TitleCard } from "./TitleCard";
@@ -780,237 +781,239 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       <main className="flex-1 pb-12">
         {/* 1. SEAMLESS FULL-BLEED HERO (56vh) — Smoothstep top/bottom mask melt with 1680px aligned overlays */}
         <section className="relative w-full overflow-hidden">
-          <div
-            ref={heroRef}
-            onPointerMove={wakeHeroChrome}
-            onPointerEnter={wakeHeroChrome}
-            onPointerLeave={() => {
-              if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
-              setHeroActive(false);
-            }}
-            className="relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-[#08080a]"
-          >
+          <VaultViewTransition name={isFullscreen ? undefined : "vault-hero"}>
             <div
-              className="absolute inset-0"
-              style={
-                !isFullscreen
-                  ? {
-                      maskImage:
-                        "linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.18) 6%, rgb(0 0 0 / 0.52) 14%, rgb(0 0 0 / 0.84) 24%, #000 35%, #000 50%, rgb(0 0 0 / 0.86) 62%, rgb(0 0 0 / 0.58) 74%, rgb(0 0 0 / 0.24) 85%, rgb(0 0 0 / 0.05) 92%, transparent 97%)",
-                      WebkitMaskImage:
-                        "linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.18) 6%, rgb(0 0 0 / 0.52) 14%, rgb(0 0 0 / 0.84) 24%, #000 35%, #000 50%, rgb(0 0 0 / 0.86) 62%, rgb(0 0 0 / 0.58) 74%, rgb(0 0 0 / 0.24) 85%, rgb(0 0 0 / 0.05) 92%, transparent 97%)",
-                    }
-                  : undefined
-              }
+              ref={heroRef}
+              onPointerMove={wakeHeroChrome}
+              onPointerEnter={wakeHeroChrome}
+              onPointerLeave={() => {
+                if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
+                setHeroActive(false);
+              }}
+              className="relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-[#08080a]"
             >
-              {movie.backdropUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={movie.backdropUrl}
-                  alt={movie.title}
-                  width={1920}
-                  height={1080}
-                  fetchPriority="high"
-                  decoding="async"
-                  className="h-full w-full object-cover object-center"
+              <div
+                className="absolute inset-0"
+                style={
+                  !isFullscreen
+                    ? {
+                        maskImage:
+                          "linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.18) 6%, rgb(0 0 0 / 0.52) 14%, rgb(0 0 0 / 0.84) 24%, #000 35%, #000 50%, rgb(0 0 0 / 0.86) 62%, rgb(0 0 0 / 0.58) 74%, rgb(0 0 0 / 0.24) 85%, rgb(0 0 0 / 0.05) 92%, transparent 97%)",
+                        WebkitMaskImage:
+                          "linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.18) 6%, rgb(0 0 0 / 0.52) 14%, rgb(0 0 0 / 0.84) 24%, #000 35%, #000 50%, rgb(0 0 0 / 0.86) 62%, rgb(0 0 0 / 0.58) 74%, rgb(0 0 0 / 0.24) 85%, rgb(0 0 0 / 0.05) 92%, transparent 97%)",
+                      }
+                    : undefined
+                }
+              >
+                {movie.backdropUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={movie.backdropUrl}
+                    alt={movie.title}
+                    width={1920}
+                    height={1080}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="h-full w-full object-cover object-center"
+                  />
+                ) : (
+                  <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
+                )}
+
+                {trailerAllowed && ambientTrailerSrc && (
+                  <div
+                    className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
+                      trailerVisible ? "opacity-100" : "opacity-0"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <iframe
+                      ref={iframeRef}
+                      src={ambientTrailerSrc}
+                      title={`${movie.title} trailer`}
+                      tabIndex={-1}
+                      allow="autoplay; encrypted-media"
+                      onLoad={() => {
+                        iframeRef.current?.contentWindow?.postMessage(
+                          JSON.stringify({ event: "listening" }),
+                          "*",
+                        );
+                      }}
+                      className={
+                        isFullscreen
+                          ? "pointer-events-none h-full w-full border-0"
+                          : "pointer-events-none absolute left-1/2 top-1/2 aspect-video min-h-[120%] min-w-[120%] -translate-x-1/2 -translate-y-1/2 border-0"
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+
+              {!isFullscreen && (
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      "radial-gradient(ellipse 54% 64% at 14% 88%, rgba(8,8,10,0.78) 0%, rgba(8,8,10,0.36) 46%, rgba(8,8,10,0) 78%)",
+                  }}
                 />
-              ) : (
-                <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
               )}
 
-              {trailerAllowed && ambientTrailerSrc && (
+              {/* Calm manual Play Trailer control when reduced-motion suppresses ambient autoplay */}
+              {reducedMotion && !trailerVisible && youtubeTrailerKey && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+                  <div className="vault-container flex items-center justify-end pt-5">
+                    <MediaControlButton
+                      tier="glass"
+                      disabled={manualTrailerEnabled}
+                      aria-label={manualTrailerEnabled ? "Loading trailer…" : "Play trailer"}
+                      title={manualTrailerEnabled ? "Loading trailer…" : "Play trailer"}
+                      onClick={() => {
+                        feedback(sound, "open");
+                        setManualTrailerEnabled(true);
+                      }}
+                      className="pointer-events-auto"
+                    >
+                      {manualTrailerEnabled ? (
+                        <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Play
+                          size={14}
+                          fill="currentColor"
+                          className="translate-x-[1px]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </MediaControlButton>
+                  </div>
+                </div>
+              )}
+
+              {/* Top-Left (Mute) & Top-Right (Fullscreen) — pure symbol chrome */}
+              {trailerVisible && (
                 <div
-                  className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
-                    trailerVisible ? "opacity-100" : "opacity-0"
+                  onFocus={wakeHeroChrome}
+                  className={`pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-300 focus-within:opacity-100 ${
+                    heroActive ? "opacity-100" : "opacity-0"
                   }`}
-                  aria-hidden="true"
                 >
-                  <iframe
-                    ref={iframeRef}
-                    src={ambientTrailerSrc}
-                    title={`${movie.title} trailer`}
-                    tabIndex={-1}
-                    allow="autoplay; encrypted-media"
-                    onLoad={() => {
-                      iframeRef.current?.contentWindow?.postMessage(
-                        JSON.stringify({ event: "listening" }),
-                        "*",
-                      );
-                    }}
+                  <div
                     className={
                       isFullscreen
-                        ? "pointer-events-none h-full w-full border-0"
-                        : "pointer-events-none absolute left-1/2 top-1/2 aspect-video min-h-[120%] min-w-[120%] -translate-x-1/2 -translate-y-1/2 border-0"
+                        ? "flex w-full items-center justify-between px-5 pt-5"
+                        : "vault-container flex items-center justify-between pt-5"
                     }
-                  />
+                  >
+                    <MediaControlButton
+                      tier="ghost"
+                      aria-pressed={!muted}
+                      aria-label={muted ? "Unmute trailer" : "Mute trailer"}
+                      title={muted ? "Unmute trailer (M)" : "Mute trailer (M)"}
+                      onClick={handleToggleMute}
+                      className="pointer-events-auto"
+                    >
+                      {muted ? (
+                        <VolumeX size={17} aria-hidden="true" />
+                      ) : (
+                        <Volume2 size={17} aria-hidden="true" />
+                      )}
+                    </MediaControlButton>
+
+                    <MediaControlButton
+                      tier="ghost"
+                      aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
+                      title={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen trailer (F)"}
+                      onClick={handleToggleFullscreen}
+                      className="pointer-events-auto"
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 size={16} aria-hidden="true" />
+                      ) : (
+                        <Maximize2 size={16} aria-hidden="true" />
+                      )}
+                    </MediaControlButton>
+                  </div>
                 </div>
               )}
-            </div>
 
-            {!isFullscreen && (
               <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    "radial-gradient(ellipse 54% 64% at 14% 88%, rgba(8,8,10,0.78) 0%, rgba(8,8,10,0.36) 46%, rgba(8,8,10,0) 78%)",
-                }}
-              />
-            )}
-
-            {/* Calm manual Play Trailer control when reduced-motion suppresses ambient autoplay */}
-            {reducedMotion && !trailerVisible && youtubeTrailerKey && (
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
-                <div className="vault-container flex items-center justify-end pt-5">
-                  <MediaControlButton
-                    tier="glass"
-                    disabled={manualTrailerEnabled}
-                    aria-label={manualTrailerEnabled ? "Loading trailer…" : "Play trailer"}
-                    title={manualTrailerEnabled ? "Loading trailer…" : "Play trailer"}
-                    onClick={() => {
-                      feedback(sound, "open");
-                      setManualTrailerEnabled(true);
-                    }}
-                    className="pointer-events-auto"
-                  >
-                    {manualTrailerEnabled ? (
-                      <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Play
-                        size={14}
-                        fill="currentColor"
-                        className="translate-x-[1px]"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </MediaControlButton>
-                </div>
-              </div>
-            )}
-
-            {/* Top-Left (Mute) & Top-Right (Fullscreen) — pure symbol chrome */}
-            {trailerVisible && (
-              <div
-                onFocus={wakeHeroChrome}
-                className={`pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-300 focus-within:opacity-100 ${
-                  heroActive ? "opacity-100" : "opacity-0"
-                }`}
+                ref={heroBottomRef}
+                className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}
               >
-                <div
-                  className={
-                    isFullscreen
-                      ? "flex w-full items-center justify-between px-5 pt-5"
-                      : "vault-container flex items-center justify-between pt-5"
-                  }
-                >
-                  <MediaControlButton
-                    tier="ghost"
-                    aria-pressed={!muted}
-                    aria-label={muted ? "Unmute trailer" : "Mute trailer"}
-                    title={muted ? "Unmute trailer (M)" : "Mute trailer (M)"}
-                    onClick={handleToggleMute}
-                    className="pointer-events-auto"
-                  >
-                    {muted ? (
-                      <VolumeX size={17} aria-hidden="true" />
-                    ) : (
-                      <Volume2 size={17} aria-hidden="true" />
-                    )}
-                  </MediaControlButton>
+                <div className="vault-container flex items-end justify-between gap-6 pb-8">
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <div className="flex min-h-14 items-end">
+                      {movie.logoUrl ? (
+                        <>
+                          <h1 className="sr-only">{movie.title}</h1>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={movie.logoUrl}
+                            alt={movie.title}
+                            width={420}
+                            height={140}
+                            fetchPriority="high"
+                            style={{
+                              filter:
+                                "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
+                            }}
+                            className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
+                          />
+                        </>
+                      ) : (
+                        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
+                          {movie.title}
+                        </h1>
+                      )}
+                    </div>
 
-                  <MediaControlButton
-                    tier="ghost"
-                    aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
-                    title={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen trailer (F)"}
-                    onClick={handleToggleFullscreen}
-                    className="pointer-events-auto"
-                  >
-                    {isFullscreen ? (
-                      <Minimize2 size={16} aria-hidden="true" />
-                    ) : (
-                      <Maximize2 size={16} aria-hidden="true" />
-                    )}
-                  </MediaControlButton>
-                </div>
-              </div>
-            )}
-
-            <div
-              ref={heroBottomRef}
-              className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}
-            >
-              <div className="vault-container flex items-end justify-between gap-6 pb-8">
-                <div className="flex min-w-0 flex-col gap-3">
-                  <div className="flex min-h-14 items-end">
-                    {movie.logoUrl ? (
-                      <>
-                        <h1 className="sr-only">{movie.title}</h1>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={movie.logoUrl}
-                          alt={movie.title}
-                          width={420}
-                          height={140}
-                          fetchPriority="high"
-                          style={{
-                            filter:
-                              "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
-                          }}
-                          className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
-                        />
-                      </>
-                    ) : (
-                      <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
-                        {movie.title}
-                      </h1>
-                    )}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] tracking-[-0.005em] text-white/65">
+                      {displayYear != null && displayYear > 0 ? (
+                        <span className="font-medium text-white/90">{displayYear}</span>
+                      ) : null}
+                      {movie.certification ? (
+                        <>
+                          {displayYear != null && displayYear > 0 ? (
+                            <span className="text-white/25">·</span>
+                          ) : null}
+                          <span className="rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-medium tracking-wider text-white/75">
+                            {movie.certification}
+                          </span>
+                        </>
+                      ) : null}
+                      {(movie.runtimeMinutes ?? 0) > 0 ? (
+                        <>
+                          {(displayYear != null && displayYear > 0) || movie.certification ? (
+                            <span className="text-white/25">·</span>
+                          ) : null}
+                          <span>{formatRuntime(movie.runtimeMinutes!)}</span>
+                        </>
+                      ) : null}
+                      {movie.genres.length > 0 ? (
+                        <>
+                          {(displayYear != null && displayYear > 0) ||
+                          movie.certification ||
+                          (movie.runtimeMinutes ?? 0) > 0 ? (
+                            <span className="text-white/25">·</span>
+                          ) : null}
+                          <span>{movie.genres.join(" · ")}</span>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] tracking-[-0.005em] text-white/65">
-                    {displayYear != null && displayYear > 0 ? (
-                      <span className="font-medium text-white/90">{displayYear}</span>
-                    ) : null}
-                    {movie.certification ? (
-                      <>
-                        {displayYear != null && displayYear > 0 ? (
-                          <span className="text-white/25">·</span>
-                        ) : null}
-                        <span className="rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-medium tracking-wider text-white/75">
-                          {movie.certification}
-                        </span>
-                      </>
-                    ) : null}
-                    {(movie.runtimeMinutes ?? 0) > 0 ? (
-                      <>
-                        {(displayYear != null && displayYear > 0) || movie.certification ? (
-                          <span className="text-white/25">·</span>
-                        ) : null}
-                        <span>{formatRuntime(movie.runtimeMinutes!)}</span>
-                      </>
-                    ) : null}
-                    {movie.genres.length > 0 ? (
-                      <>
-                        {(displayYear != null && displayYear > 0) ||
-                        movie.certification ||
-                        (movie.runtimeMinutes ?? 0) > 0 ? (
-                          <span className="text-white/25">·</span>
-                        ) : null}
-                        <span>{movie.genres.join(" · ")}</span>
-                      </>
-                    ) : null}
-                  </div>
+                  {/* Bottom-Right: Watchlist + Watched toggles */}
+                  <WatchStatusToggles
+                    mediaId={movie.id}
+                    status={movie.watchStatus}
+                    sound={sound}
+                    variant="hero"
+                    onError={handleWatchStatusError}
+                  />
                 </div>
-
-                {/* Bottom-Right: Watchlist + Watched toggles */}
-                <WatchStatusToggles
-                  mediaId={movie.id}
-                  status={movie.watchStatus}
-                  sound={sound}
-                  variant="hero"
-                  onError={handleWatchStatusError}
-                />
               </div>
             </div>
-          </div>
+          </VaultViewTransition>
         </section>
 
         {/* BELOW THE FOLD — Copies (+ DMM) & Synopsis/Director (side-by-side on lg+, stacked below) → Cast → Recommended & Similar → External Logos */}

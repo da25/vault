@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,7 @@ import { Maximize2, Minimize2, Play, X } from "lucide-react";
 import { getGetMediaEnrichmentQueryOptions, getGetMediaQueryOptions } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
+import { VaultViewTransition } from "../ui/VaultViewTransition";
 import { CinemaArtwork } from "./CinemaArtwork";
 import { MediaControlButton } from "./MediaControlButton";
 
@@ -143,7 +144,9 @@ export function TrailerStage({
           void document.exitFullscreen().catch(() => {});
         }
         feedback(sound, "open");
-        router.push(`/media/${media.id}`);
+        startTransition(() => {
+          router.push(`/media/${media.id}`);
+        });
       }
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
@@ -298,19 +301,21 @@ export function TrailerStage({
               toggleFullscreen();
             }}
           >
-            <div className="cinema-stage-frame">
-              <CinemaArtwork media={media} eager />
-              {media.youtubeTrailerKey && (
-                <div className="absolute inset-0">
-                  <TrailerPlayer
-                    positions={trailerPositions}
-                    key={media.youtubeTrailerKey}
-                    videoId={media.youtubeTrailerKey}
-                    title={media.title}
-                  />
-                </div>
-              )}
-            </div>
+            <VaultViewTransition name={isFullscreen ? undefined : "vault-hero"}>
+              <div className="cinema-stage-frame">
+                <CinemaArtwork media={media} eager />
+                {media.youtubeTrailerKey && (
+                  <div className="absolute inset-0">
+                    <TrailerPlayer
+                      positions={trailerPositions}
+                      key={media.youtubeTrailerKey}
+                      videoId={media.youtubeTrailerKey}
+                      title={media.title}
+                    />
+                  </div>
+                )}
+              </div>
+            </VaultViewTransition>
 
             <div
               className="cinema-top-actions cinema-stage-chrome"
