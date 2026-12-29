@@ -823,13 +823,20 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             <div
               className={
                 movie.entries.length > 0 && (movie.overview || movie.director)
-                  ? "grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,660px)_minmax(0,1fr)] lg:items-start lg:gap-12 xl:gap-16"
+                  ? "grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
                   : "flex flex-col gap-5"
               }
             >
               {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
               {(movie.entries.length > 0 || imdbId) && (
-                <section aria-label="Copies" className="flex max-w-[660px] flex-col gap-2.5">
+                <section
+                  aria-label="Copies"
+                  className={`flex flex-col gap-2.5 ${
+                    movie.entries.length > 0 && (movie.overview || movie.director)
+                      ? "min-w-0"
+                      : "max-w-[660px]"
+                  }`}
+                >
                   {entriesWithBadges.map(({ entry, badges }) => {
                     const account = debridAccountById.get(entry.connectionId);
                     const isOpening =
@@ -953,11 +960,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
               {/* 3. SYNOPSIS + DIRECTOR */}
               {(movie.overview || movie.director) && (
-                <section
-                  className={movie.entries.length > 0 ? "max-w-[60ch] lg:pt-1" : "max-w-[660px]"}
-                >
+                <section className={movie.entries.length > 0 ? "min-w-0 lg:pt-1" : "max-w-[660px]"}>
                   {movie.overview && (
-                    <p className="text-[15px] leading-[1.7] text-white/72">{movie.overview}</p>
+                    <p className="text-pretty text-[15px] leading-[1.7] text-white/72">
+                      {movie.overview}
+                    </p>
                   )}
                   {movie.director && (
                     <p className="mt-3 text-[13px] text-white/58">
