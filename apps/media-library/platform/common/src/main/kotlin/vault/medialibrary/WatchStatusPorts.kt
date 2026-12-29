@@ -1,22 +1,17 @@
 package vault.medialibrary
 
-import java.time.OffsetDateTime
 import java.util.UUID
 
-enum class WatchStatusMutation {
+enum class WatchStatus {
+    NONE,
     PLAN_TO_WATCH,
     WATCHED,
-    REMOVED,
+    DROPPED,
 }
-
-data class WatchStatusUpdateResult(
-    val status: WatchStatusMutation,
-    val watchedAt: OffsetDateTime? = null,
-)
 
 /** Capability port for mutating a user's watch status (e.g. Simkl two-way sync). */
 interface WatchStatusWriter {
-    fun updateMovieStatus(userId: UUID, mediaId: UUID, status: WatchStatusMutation): WatchStatusUpdateResult
+    fun updateMovieStatus(userId: UUID, mediaId: UUID, status: WatchStatus)
 }
 
 /** Best-effort, non-blocking playback check-in port (e.g. Simkl `POST /scrobble/checkin`). */

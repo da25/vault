@@ -388,23 +388,6 @@ export interface MediaResolveResponse {
   mediaId: string;
 }
 
-export type MediaWatchStatusResponseWatchStatus =
-  (typeof MediaWatchStatusResponseWatchStatus)[keyof typeof MediaWatchStatusResponseWatchStatus];
-
-export const MediaWatchStatusResponseWatchStatus = {
-  NONE: "NONE",
-  PLAN_TO_WATCH: "PLAN_TO_WATCH",
-  WATCHED: "WATCHED",
-  DROPPED: "DROPPED",
-} as const;
-
-export interface MediaWatchStatusResponse {
-  watchStatus: MediaWatchStatusResponseWatchStatus;
-  watched: boolean;
-  /** @nullable */
-  watchedAt?: string | null;
-}
-
 export interface Playback {
   expiresAt: string;
   streamUrl: string;
@@ -506,12 +489,6 @@ export const ListMediaWatched = {
   UNWATCHED: "UNWATCHED",
   WATCHED: "WATCHED",
 } as const;
-
-export type LookupMediaParams = {
-  provider: string;
-  type?: string;
-  externalId: string;
-};
 
 export type ListMediaEntriesParams = {
   /**

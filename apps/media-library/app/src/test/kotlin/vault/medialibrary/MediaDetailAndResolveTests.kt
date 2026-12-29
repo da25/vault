@@ -59,54 +59,35 @@ internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
         assertThat(body["externalIds"]["tmdbId"].asLong()).isEqualTo(1368337L)
         assertThat(body["externalIds"]["imdbId"].asString()).isEqualTo("tt33764258")
 
-        // Lookup by simkl, tmdb, and imdb all return the canonical UUID without external calls.
+        // POST /api/media/resolve on already-known IDs returns immediately from DB without external calls.
+        browser.csrf()
         for ((provider, extId) in listOf("simkl" to "991001", "tmdb" to "1368337", "imdb" to "tt33764258")) {
-            val lookupRes =
+            val resolveRes =
                 browser.request(
-                    get("/api/media/lookup")
-                        .param("provider", provider)
-                        .param("type", "movie")
-                        .param("externalId", extId),
+                    post("/api/media/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"provider":"$provider","type":"movie","externalId":"$extId"}"""),
                 )
-            assertThat(lookupRes).hasStatusOk()
-            assertThat(json.readTree(lookupRes.response.contentAsString)["mediaId"].asString())
+            assertThat(resolveRes).hasStatusOk()
+            assertThat(json.readTree(resolveRes.response.contentAsString)["mediaId"].asString())
                 .isEqualTo(mediaId.toString())
         }
 
-        // POST /api/media/resolve on an already-known ID returns immediately from DB.
-        browser.csrf()
-        val resolveRes =
+        // Invalid resolve parameters return 400.
+        assertThat(
             browser.request(
                 post("/api/media/resolve")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"provider":"simkl","type":"movie","externalId":"991001"}"""),
-            )
-        assertThat(resolveRes).hasStatusOk()
-        assertThat(json.readTree(resolveRes.response.contentAsString)["mediaId"].asString())
-            .isEqualTo(mediaId.toString())
-
-        // Invalid lookup parameters return 400; unseen IDs return 404.
-        assertThat(
-            browser.request(
-                get("/api/media/lookup")
-                    .param("provider", "invalid")
-                    .param("externalId", "123"),
+                    .content("""{"provider":"invalid","type":"movie","externalId":"123"}"""),
             ),
         ).hasStatus(400)
         assertThat(
             browser.request(
-                get("/api/media/lookup")
-                    .param("provider", "imdb")
-                    .param("externalId", "not-an-imdb-id"),
+                post("/api/media/resolve")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"provider":"imdb","type":"movie","externalId":"not-an-imdb-id"}"""),
             ),
         ).hasStatus(400)
-        assertThat(
-            browser.request(
-                get("/api/media/lookup")
-                    .param("provider", "simkl")
-                    .param("externalId", "888888888"),
-            ),
-        ).hasStatus(404)
     }
 
     @Test

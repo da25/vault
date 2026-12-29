@@ -42,12 +42,10 @@ import type {
   ListMediaParams,
   ListSyncsParams,
   ListWatchlistParams,
-  LookupMediaParams,
   MediaDetail,
   MediaEnrichment,
   MediaResolveRequest,
   MediaResolveResponse,
-  MediaWatchStatusResponse,
   Playback,
   Sync,
   UpdateWatchStatusRequest,
@@ -1182,132 +1180,6 @@ export function useListMediaInfinite<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getLookupMediaUrl = (params: LookupMediaParams) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? "null" : String(value));
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/api/media/lookup?${stringifiedParams}`
-    : `/api/media/lookup`;
-};
-
-export const lookupMedia = async (
-  params: LookupMediaParams,
-  options?: Parameters<typeof vaultFetch>[1],
-): Promise<MediaResolveResponse> => {
-  return vaultFetch<MediaResolveResponse>(getLookupMediaUrl(params), {
-    ...options,
-    method: "GET",
-  });
-};
-
-export const getLookupMediaQueryKey = (params?: LookupMediaParams) => {
-  return [`/api/media/lookup`, ...(params ? [params] : [])] as const;
-};
-
-export const getLookupMediaQueryOptions = <
-  TData = Awaited<ReturnType<typeof lookupMedia>>,
-  TError = ErrorType<unknown>,
->(
-  params: LookupMediaParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMedia>>, TError, TData>>;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey = queryOptions?.queryKey ?? getLookupMediaQueryKey(params);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof lookupMedia>>> = ({ signal }) =>
-    lookupMedia(params, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof lookupMedia>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type LookupMediaQueryResult = NonNullable<Awaited<ReturnType<typeof lookupMedia>>>;
-export type LookupMediaQueryError = ErrorType<unknown>;
-
-export function useLookupMedia<
-  TData = Awaited<ReturnType<typeof lookupMedia>>,
-  TError = ErrorType<unknown>,
->(
-  params: LookupMediaParams,
-  options: {
-    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMedia>>, TError, TData>> &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof lookupMedia>>,
-          TError,
-          Awaited<ReturnType<typeof lookupMedia>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useLookupMedia<
-  TData = Awaited<ReturnType<typeof lookupMedia>>,
-  TError = ErrorType<unknown>,
->(
-  params: LookupMediaParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMedia>>, TError, TData>> &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof lookupMedia>>,
-          TError,
-          Awaited<ReturnType<typeof lookupMedia>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useLookupMedia<
-  TData = Awaited<ReturnType<typeof lookupMedia>>,
-  TError = ErrorType<unknown>,
->(
-  params: LookupMediaParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMedia>>, TError, TData>>;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useLookupMedia<
-  TData = Awaited<ReturnType<typeof lookupMedia>>,
-  TError = ErrorType<unknown>,
->(
-  params: LookupMediaParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMedia>>, TError, TData>>;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getLookupMediaQueryOptions(params, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
 export const getResolveMediaUrl = () => {
   return `/api/media/resolve`;
 };
@@ -1777,8 +1649,8 @@ export const updateWatchStatus = async (
   id: string,
   updateWatchStatusRequest: UpdateWatchStatusRequest,
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<MediaWatchStatusResponse> => {
-  return vaultFetch<MediaWatchStatusResponse>(getUpdateWatchStatusUrl(id), {
+): Promise<void> => {
+  return vaultFetch<void>(getUpdateWatchStatusUrl(id), {
     ...options,
     method: "PUT",
     headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),

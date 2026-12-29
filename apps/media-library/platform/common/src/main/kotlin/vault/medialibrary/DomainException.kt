@@ -11,7 +11,7 @@ import java.time.format.DateTimeParseException
 private val ALLOWED_HTTP_SCHEMES = setOf("http", "https")
 
 /** Base type for domain errors with explicit HTTP problem semantics. */
-abstract class DomainException(
+open class DomainException(
     val status: HttpStatus,
     message: String,
     val problemType: URI? = null,

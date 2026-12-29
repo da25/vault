@@ -9,6 +9,7 @@ import vault.medialibrary.CursorPage
 import vault.medialibrary.DomainException
 import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.UserLibraryLookup
+import vault.medialibrary.WatchStatus
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
@@ -28,13 +29,6 @@ private const val DROPPED_STATUS = "dropped"
 enum class MediaSort { RECENT, TITLE }
 
 enum class MediaWatchedFilter { ALL, UNWATCHED, WATCHED }
-
-enum class MediaWatchStatus {
-    NONE,
-    PLAN_TO_WATCH,
-    WATCHED,
-    DROPPED,
-}
 
 @Suppress("EnumEntryName")
 enum class MediaType { movie, }
@@ -81,7 +75,7 @@ data class MediaDetail(
     val posterUrl: URI? = null,
     val logoUrl: URI? = null,
     val youtubeTrailerKey: String? = null,
-    val watchStatus: MediaWatchStatus = MediaWatchStatus.NONE,
+    val watchStatus: WatchStatus = WatchStatus.NONE,
     val watched: Boolean = false,
     val watchedAt: OffsetDateTime? = null,
     val externalIds: MediaExternalIds = MediaExternalIds(),
@@ -305,7 +299,7 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
             logoUrl = row[MEDIA.LOGO_URL]?.let(URI::create),
             youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
             watchStatus = watchStatus,
-            watched = watchStatus == MediaWatchStatus.WATCHED,
+            watched = watchStatus == WatchStatus.WATCHED,
             watchedAt = watchedAt,
             externalIds = externalIds,
             entries = entries,
@@ -376,7 +370,7 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
         )
     }
 
-    private fun loadWatchStatus(userId: UUID, mediaId: UUID): Pair<MediaWatchStatus, OffsetDateTime?> {
+    private fun loadWatchStatus(userId: UUID, mediaId: UUID): Pair<WatchStatus, OffsetDateTime?> {
         val rows =
             dsl
                 .select(WATCH_STATUS.STATUS, WATCH_STATUS.WATCHED_AT)
@@ -389,15 +383,15 @@ class MediaRepository(private val dsl: DSLContext) : UserLibraryLookup {
                         .and(WATCH_STATUS.MEDIA_ID.eq(mediaId)),
                 ).fetch()
         if (rows.isEmpty()) {
-            return MediaWatchStatus.NONE to null
+            return WatchStatus.NONE to null
         }
         val statuses = rows.mapNotNull { it[WATCH_STATUS.STATUS] }.toSet()
         val resolvedStatus =
             when {
-                WATCHED_STATUS in statuses -> MediaWatchStatus.WATCHED
-                PLAN_TO_WATCH_STATUS in statuses -> MediaWatchStatus.PLAN_TO_WATCH
-                DROPPED_STATUS in statuses -> MediaWatchStatus.DROPPED
-                else -> MediaWatchStatus.NONE
+                WATCHED_STATUS in statuses -> WatchStatus.WATCHED
+                PLAN_TO_WATCH_STATUS in statuses -> WatchStatus.PLAN_TO_WATCH
+                DROPPED_STATUS in statuses -> WatchStatus.DROPPED
+                else -> WatchStatus.NONE
             }
         val latestWatchedAt =
             rows

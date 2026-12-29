@@ -11,8 +11,7 @@ import vault.medialibrary.ExternalIdRef
 import vault.medialibrary.MediaMetadataSources
 import vault.medialibrary.PlaybackCheckin
 import vault.medialibrary.UserLibraryLookup
-import vault.medialibrary.WatchStatusMutation
-import vault.medialibrary.WatchStatusUpdateResult
+import vault.medialibrary.WatchStatus
 import vault.medialibrary.WatchStatusWriter
 import vault.medialibrary.simkl.SimklClient
 import vault.medialibrary.simkl.SimklMovieDetail
@@ -49,11 +48,6 @@ private val logger = KotlinLogging.logger {}
  * movie statuses (`plan_to_watch`, `watched`, `dropped`) into Vault's canonical `media` catalog
  * and provider-agnostic `watch_status` / `watch_status_sync` tables.
  */
-class SimklNotConnectedException :
-    DomainException(HttpStatus.CONFLICT, "Connect Simkl in Accounts to update Watchlist and Watched status.")
-
-class SimklMediaNotFoundException : DomainException(HttpStatus.NOT_FOUND, "Media not found")
-
 @Service
 class SimklWatchlistService(
     private val settings: SimklSettings,
@@ -330,47 +324,40 @@ class SimklWatchlistService(
         return result
     }
 
-    override fun updateMovieStatus(userId: UUID, mediaId: UUID, status: WatchStatusMutation): WatchStatusUpdateResult {
-        val active = connections.getValidConnection(userId) ?: throw SimklNotConnectedException()
-        val ids = repository.findExternalIds(mediaId) ?: throw SimklMediaNotFoundException()
-        if (!ids.hasAny()) {
-            throw SimklMediaNotFoundException()
-        }
+    override fun updateMovieStatus(userId: UUID, mediaId: UUID, status: WatchStatus) {
+        val active = connections.getValidConnection(userId) ?: throw simklNotConnected()
+        val ids =
+            repository.findExternalIds(mediaId)?.takeIf { it.hasAny() }
+                ?: throw DomainException(HttpStatus.NOT_FOUND, "Media not found")
         val now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
         executeAuthorizedWrite(userId, active) { creds ->
             when (status) {
-                WatchStatusMutation.PLAN_TO_WATCH -> client.addMovieToWatchlist(creds, ids)
-                WatchStatusMutation.WATCHED -> client.markMovieWatched(creds, ids, now)
-                WatchStatusMutation.REMOVED -> client.removeMovieFromLists(creds, ids)
+                WatchStatus.PLAN_TO_WATCH -> client.addMovieToWatchlist(creds, ids)
+                WatchStatus.WATCHED -> client.markMovieWatched(creds, ids, now)
+                WatchStatus.NONE -> client.removeMovieFromLists(creds, ids)
+                WatchStatus.DROPPED -> throw DomainException(HttpStatus.BAD_REQUEST, "Unsupported watch status")
             }
         }
         when (status) {
-            WatchStatusMutation.PLAN_TO_WATCH -> {
-                repository.upsertSingleWatchStatus(
-                    accountId = active.connectionId,
-                    mediaId = mediaId,
-                    status = STATUS_PLAN_TO_WATCH,
-                    addedAt = now,
-                    watchedAt = null,
-                )
-                return WatchStatusUpdateResult(status = WatchStatusMutation.PLAN_TO_WATCH, watchedAt = null)
-            }
+            WatchStatus.PLAN_TO_WATCH -> repository.upsertSingleWatchStatus(
+                accountId = active.connectionId,
+                mediaId = mediaId,
+                status = STATUS_PLAN_TO_WATCH,
+                addedAt = now,
+                watchedAt = null,
+            )
 
-            WatchStatusMutation.WATCHED -> {
-                repository.upsertSingleWatchStatus(
-                    accountId = active.connectionId,
-                    mediaId = mediaId,
-                    status = STATUS_WATCHED,
-                    addedAt = now,
-                    watchedAt = now,
-                )
-                return WatchStatusUpdateResult(status = WatchStatusMutation.WATCHED, watchedAt = now)
-            }
+            WatchStatus.WATCHED -> repository.upsertSingleWatchStatus(
+                accountId = active.connectionId,
+                mediaId = mediaId,
+                status = STATUS_WATCHED,
+                addedAt = now,
+                watchedAt = now,
+            )
 
-            WatchStatusMutation.REMOVED -> {
-                repository.deleteSingleWatchStatus(active.connectionId, mediaId)
-                return WatchStatusUpdateResult(status = WatchStatusMutation.REMOVED, watchedAt = null)
-            }
+            WatchStatus.NONE -> repository.deleteSingleWatchStatus(active.connectionId, mediaId)
+
+            WatchStatus.DROPPED -> Unit
         }
     }
 
@@ -403,16 +390,20 @@ class SimklWatchlistService(
         try {
             write(initial.credentials)
         } catch (_: SimklUnauthorizedException) {
-            val refreshed =
-                connections.getValidConnection(userId, forceRefresh = true) ?: throw SimklNotConnectedException()
+            val refreshed = connections.getValidConnection(userId, forceRefresh = true) ?: throw simklNotConnected()
             try {
                 write(refreshed.credentials)
             } catch (_: SimklUnauthorizedException) {
                 connections.markReauthorizationRequired(userId, refreshed)
-                throw SimklNotConnectedException()
+                throw simklNotConnected()
             }
         }
     }
+
+    private fun simklNotConnected(): DomainException = DomainException(
+        HttpStatus.CONFLICT,
+        "Connect Simkl in Accounts to update Watchlist and Watched status.",
+    )
 
     private fun toWatchlistMedia(
         row: WatchlistCanonicalRow,

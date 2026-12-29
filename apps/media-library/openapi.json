@@ -517,23 +517,6 @@
         "required" : [ "mediaId" ],
         "type" : "object"
       },
-      "MediaWatchStatusResponse" : {
-        "properties" : {
-          "watchStatus" : {
-            "enum" : [ "NONE", "PLAN_TO_WATCH", "WATCHED", "DROPPED" ],
-            "type" : "string"
-          },
-          "watched" : {
-            "type" : "boolean"
-          },
-          "watchedAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "watchStatus", "watched" ],
-        "type" : "object"
-      },
       "Pending" : {
         "properties" : {
           "expiresAt" : {
@@ -1098,47 +1081,6 @@
         "tags" : [ "media-controller" ]
       }
     },
-    "/api/media/lookup" : {
-      "get" : {
-        "operationId" : "lookupMedia",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "provider",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "type",
-          "required" : false,
-          "schema" : {
-            "default" : "movie",
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "externalId",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/MediaResolveResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      }
-    },
     "/api/media/resolve" : {
       "post" : {
         "operationId" : "resolveMedia",
@@ -1306,15 +1248,8 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/MediaWatchStatusResponse"
-                }
-              }
-            },
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           }
         },
         "tags" : [ "media-controller" ]

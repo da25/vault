@@ -3,6 +3,7 @@ package vault.medialibrary.media
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Size
+import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -11,12 +12,13 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import vault.medialibrary.CursorPage
-import vault.medialibrary.WatchStatusMutation
+import vault.medialibrary.DomainException
+import vault.medialibrary.WatchStatus
 import vault.medialibrary.WatchStatusWriter
 import vault.medialibrary.identity.AppPrincipal
-import java.time.OffsetDateTime
 import java.util.UUID
 import org.springframework.http.MediaType as HttpMediaType
 
@@ -28,13 +30,7 @@ private const val MAX_CURSOR_LENGTH = 512
 private const val DEFAULT_PAGE_LIMIT = "48"
 private const val MAX_PAGE_LIMIT = 100L
 
-data class UpdateWatchStatusRequest(val status: MediaWatchStatus)
-
-data class MediaWatchStatusResponse(
-    val watchStatus: MediaWatchStatus,
-    val watched: Boolean,
-    val watchedAt: OffsetDateTime? = null,
-)
+data class UpdateWatchStatusRequest(val status: WatchStatus)
 
 @RestController
 @RequestMapping(MEDIA_PATH, produces = [HttpMediaType.APPLICATION_JSON_VALUE])
@@ -83,16 +79,6 @@ internal class MediaController(
         id: UUID,
     ): MediaEnrichment = enrichment.getEnrichment(id)
 
-    @GetMapping("/lookup")
-    fun lookupMedia(
-        @RequestParam
-        provider: String,
-        @RequestParam(defaultValue = "movie")
-        type: String,
-        @RequestParam
-        externalId: String,
-    ): MediaResolveResponse = resolver.lookup(provider, type, externalId)
-
     @PostMapping("/resolve")
     fun resolveMedia(
         @AuthenticationPrincipal
@@ -102,6 +88,7 @@ internal class MediaController(
     ): MediaResolveResponse = resolver.resolve(principal.userId, request)
 
     @PutMapping("/{id}/watch-status")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     fun updateWatchStatus(
         @AuthenticationPrincipal
         principal: AppPrincipal,
@@ -109,26 +96,11 @@ internal class MediaController(
         id: UUID,
         @RequestBody
         request: UpdateWatchStatusRequest,
-    ): MediaWatchStatusResponse {
-        val mutation =
-            when (request.status) {
-                MediaWatchStatus.PLAN_TO_WATCH -> WatchStatusMutation.PLAN_TO_WATCH
-                MediaWatchStatus.WATCHED -> WatchStatusMutation.WATCHED
-                MediaWatchStatus.NONE -> WatchStatusMutation.REMOVED
-                MediaWatchStatus.DROPPED -> throw InvalidMediaResolveRequest("Unsupported watch status: DROPPED")
-            }
-        val result = watchStatusWriter.updateMovieStatus(principal.userId, id, mutation)
-        val responseStatus =
-            when (result.status) {
-                WatchStatusMutation.PLAN_TO_WATCH -> MediaWatchStatus.PLAN_TO_WATCH
-                WatchStatusMutation.WATCHED -> MediaWatchStatus.WATCHED
-                WatchStatusMutation.REMOVED -> MediaWatchStatus.NONE
-            }
-        return MediaWatchStatusResponse(
-            watchStatus = responseStatus,
-            watched = responseStatus == MediaWatchStatus.WATCHED,
-            watchedAt = result.watchedAt,
-        )
+    ) {
+        if (request.status == WatchStatus.DROPPED) {
+            throw DomainException(HttpStatus.BAD_REQUEST, "Unsupported watch status: DROPPED")
+        }
+        watchStatusWriter.updateMovieStatus(principal.userId, id, request.status)
     }
 
     @GetMapping("/{id}/entries")
