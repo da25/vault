@@ -133,10 +133,10 @@ export function TrailerPlayer({
         {isPlaying && (
           <div slot="top-chrome" className="vault-trailer-controls cinema-stage-chrome">
             <MediaMuteButton className="vault-media-btn" aria-label="Mute or unmute trailer">
-              <Volume2 slot="high" size={14} aria-hidden="true" />
-              <Volume2 slot="medium" size={14} aria-hidden="true" />
-              <Volume2 slot="low" size={14} aria-hidden="true" />
-              <VolumeX slot="off" size={14} aria-hidden="true" />
+              <Volume2 slot="high" size={17} aria-hidden="true" />
+              <Volume2 slot="medium" size={17} aria-hidden="true" />
+              <Volume2 slot="low" size={17} aria-hidden="true" />
+              <VolumeX slot="off" size={17} aria-hidden="true" />
             </MediaMuteButton>
           </div>
         )}

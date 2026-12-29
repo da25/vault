@@ -15,7 +15,7 @@ import { useSyncState } from "../lib/useSyncState";
 import { MediaGrid } from "../media/MediaGrid";
 import { WatchStatusToggles } from "../media/WatchStatusToggles";
 import { DockRightControls } from "../shell/DockRightControls";
-import { SearchPill, SortSelect, VaultDock, VaultTabs } from "../shell/ShelfControls";
+import { SearchPill, SortSelect, VaultDock } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
@@ -165,7 +165,6 @@ export function LibraryView() {
       <VaultDock
         left={
           <>
-            <VaultTabs />
             {hasBrowseableItems && (
               <SortSelect
                 value={sort}

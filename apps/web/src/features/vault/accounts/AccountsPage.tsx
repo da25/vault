@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDeleteConnection } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
+import { DockRightControls } from "../shell/DockRightControls";
+import { DockBackButton, VaultDock } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { GateStatus } from "../ui/GateStatus";
@@ -50,6 +52,7 @@ export function AccountsPage() {
 
   return (
     <div className="vault-app">
+      {hasConnections && <VaultDock left={<DockBackButton />} right={<DockRightControls />} />}
       <ConnectFlow
         sound={sound}
         title={hasConnections ? "Accounts" : "Connect"}
