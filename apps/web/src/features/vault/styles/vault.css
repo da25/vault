@@ -51,7 +51,15 @@
   backdrop-filter: blur(18px);
 }
 
-/* Native View Transitions — TrailerStage (16:9) ↔ /media/[id] Hero morph */
+/* Native View Transitions — cross-document opt-in + TrailerStage (16:9) ↔ /media/[id] Hero morph */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition {
+  background: var(--bg-canvas);
+}
+
 ::view-transition-group(*) {
   animation-duration: 280ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
