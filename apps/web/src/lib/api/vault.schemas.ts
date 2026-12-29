@@ -177,6 +177,15 @@ export const MediaType = {
   movie: "movie",
 } as const;
 
+export type MediaWatchStatus = (typeof MediaWatchStatus)[keyof typeof MediaWatchStatus];
+
+export const MediaWatchStatus = {
+  NONE: "NONE",
+  PLAN_TO_WATCH: "PLAN_TO_WATCH",
+  WATCHED: "WATCHED",
+  DROPPED: "DROPPED",
+} as const;
+
 export interface Media {
   /** @nullable */
   backdropUrl?: string | null;
@@ -191,6 +200,7 @@ export interface Media {
   runtimeMinutes?: number | null;
   title: string;
   type: MediaType;
+  watchStatus: MediaWatchStatus;
   watched: boolean;
   /** @nullable */
   watchedAt?: string | null;

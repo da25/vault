@@ -13,12 +13,39 @@ export type PlayerId =
 export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: string }[] = [
   { id: "vlc", label: "VLC" },
   { id: "iina", label: "IINA" },
+  { id: "potplayer", label: "PotPlayer" },
   { id: "infuse", label: "Infuse" },
-  { id: "senplayer", label: "SenPlayer" },
   { id: "vidhub", label: "VidHub" },
   { id: "outplayer", label: "Outplayer" },
-  { id: "potplayer", label: "PotPlayer" },
+  { id: "senplayer", label: "SenPlayer" },
   { id: "copy", label: "Copy URL" },
+];
+
+export const PLAYER_OPTION_GROUPS: readonly {
+  readonly label: string;
+  readonly options: readonly { readonly id: PlayerId; readonly label: string }[];
+}[] = [
+  {
+    label: "Desktop",
+    options: [
+      { id: "vlc", label: "VLC" },
+      { id: "iina", label: "IINA" },
+      { id: "potplayer", label: "PotPlayer" },
+    ],
+  },
+  {
+    label: "Apple / Mobile",
+    options: [
+      { id: "infuse", label: "Infuse" },
+      { id: "vidhub", label: "VidHub" },
+      { id: "outplayer", label: "Outplayer" },
+      { id: "senplayer", label: "SenPlayer" },
+    ],
+  },
+  {
+    label: "Other",
+    options: [{ id: "copy", label: "Copy URL" }],
+  },
 ];
 
 const DEFAULT_PLAYER_ID: PlayerId = "vlc";

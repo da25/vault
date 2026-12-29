@@ -328,6 +328,10 @@
             "enum" : [ "movie" ],
             "type" : "string"
           },
+          "watchStatus" : {
+            "enum" : [ "NONE", "PLAN_TO_WATCH", "WATCHED", "DROPPED" ],
+            "type" : "string"
+          },
           "watched" : {
             "type" : "boolean"
           },
@@ -339,7 +343,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "connectionIds", "genres", "id", "title", "type", "watched" ],
+        "required" : [ "connectionIds", "genres", "id", "title", "type", "watchStatus", "watched" ],
         "type" : "object"
       },
       "MediaDetail" : {

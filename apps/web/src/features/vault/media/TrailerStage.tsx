@@ -1,14 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import { Maximize2, Minimize2, Play, X } from "lucide-react";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { CinemaArtwork } from "./CinemaArtwork";
-import { TrailerPlayer } from "./TrailerPlayer";
+import { MediaControlButton } from "./MediaControlButton";
+
+const TrailerPlayer = dynamic(() => import("./TrailerPlayer").then((m) => m.TrailerPlayer), {
+  ssr: false,
+});
 
 const EXPAND_SCALE = 1.75;
 const MAX_EXPAND_WIDTH = 920;
@@ -85,6 +90,10 @@ export function TrailerStage({
   }, [sound]);
 
   useEffect(() => {
+    shellRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
     function onFullscreenChange() {
       setIsFullscreen(document.fullscreenElement === shellRef.current);
     }
@@ -99,6 +108,17 @@ export function TrailerStage({
       ) {
         event.preventDefault();
         toggleFullscreen();
+      } else if (
+        (event.key === "m" || event.key === "M") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        const muteBtn = shellRef.current?.querySelector<HTMLElement>("media-mute-button");
+        if (muteBtn) {
+          event.preventDefault();
+          muteBtn.click();
+        }
       } else if (
         event.key === "Enter" &&
         !event.metaKey &&
@@ -236,7 +256,7 @@ export function TrailerStage({
           marginLeft: box ? `${box.left}px` : 0,
         }}
       >
-        <motion.div
+        <m.div
           className="cinema-stage-wrap"
           style={{
             transformOrigin: box ? `${box.originX} ${box.originY}` : "center center",
@@ -255,7 +275,8 @@ export function TrailerStage({
           </div>
           <div
             ref={shellRef}
-            className="cinema-stage-shell"
+            tabIndex={-1}
+            className="cinema-stage-shell outline-none"
             data-quiet={isQuiet || undefined}
             onPointerMove={wakeChrome}
             onPointerEnter={wakeChrome}
@@ -284,18 +305,20 @@ export function TrailerStage({
               onPointerEnter={() => setHoveringControls(true)}
               onPointerLeave={() => setHoveringControls(false)}
             >
-              <button
-                type="button"
-                className="cinema-close-btn"
+              <MediaControlButton
+                tier="ghost"
                 aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
                 title={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen (F or double-click)"}
                 onClick={toggleFullscreen}
               >
-                {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              </button>
-              <button
-                type="button"
-                className="cinema-close-btn"
+                {isFullscreen ? (
+                  <Minimize2 size={15} aria-hidden="true" />
+                ) : (
+                  <Maximize2 size={15} aria-hidden="true" />
+                )}
+              </MediaControlButton>
+              <MediaControlButton
+                tier="ghost"
                 aria-label={`Close ${media.title}`}
                 onClick={() => {
                   if (document.fullscreenElement === shellRef.current) {
@@ -304,8 +327,8 @@ export function TrailerStage({
                   onClose();
                 }}
               >
-                <X size={16} />
-              </button>
+                <X size={16} aria-hidden="true" />
+              </MediaControlButton>
             </div>
 
             <div
@@ -323,14 +346,19 @@ export function TrailerStage({
                   }
                   feedback(sound, "open");
                 }}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-zinc-950 no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition hover:scale-[1.06] active:scale-[0.95]"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-zinc-950 no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-transform duration-150 ease-out hover:scale-[1.06] active:scale-[0.95]"
               >
-                <Play size={16} fill="currentColor" className="translate-x-[1px]" />
+                <Play
+                  size={16}
+                  fill="currentColor"
+                  className="translate-x-[1px]"
+                  aria-hidden="true"
+                />
               </Link>
               {footer && <div className="flex items-center gap-2">{footer}</div>}
             </div>
           </div>
-        </motion.div>
+        </m.div>
       </div>
     </div>
   );

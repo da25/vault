@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Select } from "@base-ui/react/select";
@@ -26,11 +26,11 @@ export function VaultDock({
   return (
     <header className="vault-dock">
       <div className="vault-dock-inner">
-        <div className="flex items-center gap-2">{left}</div>
-        <div className="absolute left-1/2 flex -translate-x-1/2 items-center">
+        <div className="flex min-w-0 items-center justify-self-start gap-2">{left}</div>
+        <div className="flex min-w-0 items-center justify-self-center">
           {center === undefined ? <VaultTabs /> : center}
         </div>
-        <div className="flex items-center gap-2">{right}</div>
+        <div className="flex min-w-0 items-center justify-self-end gap-2">{right}</div>
       </div>
     </header>
   );
@@ -169,11 +169,14 @@ export function SortSelect<T extends string>({
   );
 }
 
+const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
+
 export function SearchPill({
   value,
   expanded,
   inputRef,
   sound,
+  placeholder = "Search…",
   onExpandedChange,
   onChange,
   onSubmit,
@@ -182,11 +185,26 @@ export function SearchPill({
   expanded: boolean;
   inputRef: React.RefObject<HTMLInputElement | null>;
   sound: boolean;
+  placeholder?: string;
   onExpandedChange: (next: boolean) => void;
   onChange: (next: string) => void;
   onSubmit?: (query: string) => void;
 }) {
   const inputId = useId();
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest(EDITABLE_FIELD_SELECTOR)) return;
+      event.preventDefault();
+      feedback(sound, "open");
+      onExpandedChange(true);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inputRef, onExpandedChange, sound]);
 
   return (
     <div
@@ -217,6 +235,8 @@ export function SearchPill({
         id={inputId}
         name="q"
         type="search"
+        autoComplete="off"
+        spellCheck={false}
         value={value}
         tabIndex={expanded ? 0 : -1}
         onFocus={() => onExpandedChange(true)}
@@ -227,7 +247,12 @@ export function SearchPill({
             onChange("");
             onExpandedChange(false);
             inputRef.current?.blur();
-          } else if (e.key === "Enter" && onSubmit) {
+          } else if (
+            e.key === "Enter" &&
+            !e.nativeEvent.isComposing &&
+            e.keyCode !== 229 &&
+            onSubmit
+          ) {
             const trimmed = value.trim();
             if (trimmed) {
               e.preventDefault();
@@ -237,7 +262,7 @@ export function SearchPill({
           }
         }}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Search"
+        placeholder={placeholder}
         aria-label="Search media"
         className="vault-search-input"
       />

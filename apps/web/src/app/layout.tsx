@@ -1,10 +1,14 @@
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { getFrontendBuildSha } from "@/lib/http";
 import "./globals.css";
 import { Providers } from "./providers";
+
+export const viewport: Viewport = {
+  themeColor: "#08080a",
+};
 
 export const metadata: Metadata = {
   title: "Vault",

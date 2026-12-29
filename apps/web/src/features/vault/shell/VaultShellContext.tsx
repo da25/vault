@@ -1,7 +1,7 @@
 "use client";
 
 import "../styles/vault.css";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, use, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
@@ -70,7 +70,7 @@ export interface VaultShellValue {
 const VaultShellContext = createContext<VaultShellValue | null>(null);
 
 export function useVaultShell(): VaultShellValue {
-  const ctx = useContext(VaultShellContext);
+  const ctx = use(VaultShellContext);
   if (!ctx) {
     throw new Error("useVaultShell must be used within VaultShellProvider");
   }
@@ -94,7 +94,7 @@ function VaultAuthenticatedShell({
   const [player, setPlayer] = usePlayerPreference();
 
   return (
-    <VaultShellContext.Provider
+    <VaultShellContext
       value={{
         user,
         userName: user.displayName || user.email,
@@ -116,7 +116,7 @@ function VaultAuthenticatedShell({
       }}
     >
       {children}
-    </VaultShellContext.Provider>
+    </VaultShellContext>
   );
 }
 

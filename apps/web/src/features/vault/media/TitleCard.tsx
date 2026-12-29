@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { CinemaArtwork } from "./CinemaArtwork";
 
 export interface TitleCardItem {
@@ -45,6 +45,7 @@ export function TitleCard({
     logoUrl: item.logoUrl ?? undefined,
     youtubeTrailerKey: undefined,
     connectionIds: [],
+    watchStatus: "NONE" as const,
     watched: false,
     genres: [],
   };
@@ -63,7 +64,7 @@ export function TitleCard({
     <div className="cinema-slot">
       <AnimatePresence>
         {showBacklight && (
-          <motion.div
+          <m.div
             key={`glow-${item.id}`}
             className="cinema-card-glow"
             aria-hidden="true"
@@ -73,7 +74,7 @@ export function TitleCard({
             transition={{ duration: 0.24, ease: "easeOut" }}
           >
             <CinemaArtwork media={artworkMedia} decorative />
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -82,7 +83,6 @@ export function TitleCard({
           href={href}
           className="cinema-card no-underline"
           aria-label={item.title}
-          aria-expanded="false"
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onClick={onClick}

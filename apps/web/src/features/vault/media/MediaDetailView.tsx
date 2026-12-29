@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, m } from "motion/react";
 import {
   ArrowUpRight,
   Check,
   Copy,
+  LoaderCircle,
   Maximize2,
   Minimize2,
   Play,
@@ -22,7 +24,13 @@ import {
 } from "@/lib/api/vault";
 import type { MediaEntry, RecommendedMovie } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
-import { extractReleaseBadges, formatBytes, launchInPlayer } from "../lib/preferences";
+import {
+  PLAYER_OPTIONS,
+  absoluteStreamUrl,
+  extractReleaseBadges,
+  formatBytes,
+  launchInPlayer,
+} from "../lib/preferences";
 import { useCopyFeedback } from "../lib/useCopyFeedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { DockRightControls } from "../shell/DockRightControls";
@@ -40,6 +48,8 @@ const TRAILER_INTRO_SKIP_SECONDS = 5;
 const HERO_FANART_DWELL_MS = 1_500;
 const DETAIL_STALE_TIME_MS = 60_000;
 const ENRICHMENT_STALE_TIME_MS = 30 * 60_000;
+const LAUNCH_TOAST_DURATION_MS = 5_000;
+const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -152,8 +162,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const heroBottomRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const castRailRef = useRef<HTMLDivElement>(null);
+  const castFadeLeftRef = useRef<HTMLDivElement>(null);
+  const castFadeRightRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
+  const launchToastTimer = useRef<number | null>(null);
+  const [lastPlaybackAttempt, setLastPlaybackAttempt] = useState<{
+    entry: MediaEntry;
+    mode: "play" | "copy";
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -161,12 +178,14 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [heroActive, setHeroActive] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
-  const [castFade, setCastFade] = useState<{ left: number; right: number }>({
-    left: 0,
-    right: 0,
-  });
   const [trailerPlaying, setTrailerPlaying] = useState(false);
   const [dwellElapsed, setDwellElapsed] = useState(false);
+  const [manualTrailerEnabled, setManualTrailerEnabled] = useState(false);
+  const [launchNotice, setLaunchNotice] = useState<{
+    playerLabel: string;
+    streamUrl: string;
+    copied: boolean;
+  } | null>(null);
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -187,7 +206,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const enrichmentQuery = useGetMediaEnrichment(mediaId, {
     query: {
-      enabled: Boolean(mediaQuery.data),
       staleTime: ENRICHMENT_STALE_TIME_MS,
       refetchOnWindowFocus: false,
     },
@@ -205,9 +223,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const activeError = watchError?.error ?? playback.error;
   const rawError = activeError instanceof Error ? activeError.message : null;
-  const needsSimklAccounts =
-    watchError?.error instanceof VaultError &&
-    (watchError.error.status === 403 || watchError.error.status === 409);
+  const needsAccounts =
+    activeError instanceof VaultError && (activeError.status === 403 || activeError.status === 409);
   const { visibleMessage, dismiss } = useDismissibleError(
     rawError,
     (watchError?.count ?? 0) + playback.failureCount,
@@ -215,7 +232,12 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const movie = mediaQuery.data;
   const youtubeTrailerKey = movie?.youtubeTrailerKey ?? null;
-  const trailerVisible = Boolean(youtubeTrailerKey) && trailerPlaying && dwellElapsed;
+  const trailerAllowed = !reducedMotion || manualTrailerEnabled;
+  const trailerVisible =
+    Boolean(youtubeTrailerKey) &&
+    trailerAllowed &&
+    trailerPlaying &&
+    (dwellElapsed || manualTrailerEnabled);
 
   const ambientTrailerSrc = youtubeTrailerKey
     ? `https://www.youtube-nocookie.com/embed/${youtubeTrailerKey}` +
@@ -229,7 +251,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || !youtubeTrailerKey) return;
+    if (!trailerAllowed || !youtubeTrailerKey) return;
     function onMessage(event: MessageEvent) {
       if (
         event.origin !== "https://www.youtube-nocookie.com" &&
@@ -272,18 +294,56 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [reducedMotion, youtubeTrailerKey]);
+  }, [trailerAllowed, youtubeTrailerKey]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    const el = heroRef.current;
+    if (!el) return;
+    if (document.fullscreenElement === el) {
+      feedback(sound, "close");
+      void document.exitFullscreen().catch(() => {});
+    } else if (el.requestFullscreen) {
+      feedback(sound, "open");
+      void el.requestFullscreen().catch(() => {});
+    }
+  }, [sound]);
+
+  const handleToggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func: next ? "mute" : "unMute", args: [] }),
+        "*",
+      );
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     function onFullscreenChange() {
       setIsFullscreen(document.fullscreenElement === heroRef.current);
     }
+    function onKeyDown(event: KeyboardEvent) {
+      if (!trailerVisible || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest(EDITABLE_FIELD_SELECTOR)) return;
+      if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        handleToggleFullscreen();
+      } else if (event.key === "m" || event.key === "M") {
+        event.preventDefault();
+        handleToggleMute();
+      }
+    }
     document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener("keydown", onKeyDown);
       if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
+      if (launchToastTimer.current !== null) window.clearTimeout(launchToastTimer.current);
     };
-  }, []);
+  }, [handleToggleFullscreen, handleToggleMute, trailerVisible]);
 
   useEffect(() => {
     const sentinel = heroBottomRef.current;
@@ -298,47 +358,34 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     return () => observer.disconnect();
   }, [movie?.id]);
 
-  function computeCastFade(el: HTMLDivElement): { left: number; right: number } {
+  const updateCastFadeDom = useCallback(() => {
+    const el = castRailRef.current;
+    const leftEl = castFadeLeftRef.current;
+    const rightEl = castFadeRightRef.current;
+    if (!el || !leftEl || !rightEl) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 1) return { left: 0, right: 0 };
+    if (maxScroll <= 1) {
+      leftEl.style.opacity = "0";
+      rightEl.style.opacity = "0";
+      return;
+    }
     const FADE_RANGE_PX = 56;
-    return {
-      left: Math.min(1, Math.max(0, el.scrollLeft / FADE_RANGE_PX)),
-      right: Math.min(1, Math.max(0, (maxScroll - el.scrollLeft) / FADE_RANGE_PX)),
-    };
-  }
+    const left = Math.min(1, Math.max(0, el.scrollLeft / FADE_RANGE_PX));
+    const right = Math.min(1, Math.max(0, (maxScroll - el.scrollLeft) / FADE_RANGE_PX));
+    leftEl.style.opacity = String(left);
+    rightEl.style.opacity = String(right);
+  }, []);
 
   const castCount = enrichmentQuery.data?.cast.length ?? 0;
 
   useEffect(() => {
-    function updateCastFade() {
-      const el = castRailRef.current;
-      if (!el) return;
-      const next = computeCastFade(el);
-      setCastFade((prev) =>
-        Math.abs(prev.left - next.left) < 0.01 && Math.abs(prev.right - next.right) < 0.01
-          ? prev
-          : next,
-      );
-    }
-    updateCastFade();
+    updateCastFadeDom();
     const el = castRailRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(updateCastFade);
+    const observer = new ResizeObserver(updateCastFadeDom);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [castCount]);
-
-  function handleCastScroll() {
-    const el = castRailRef.current;
-    if (!el) return;
-    const next = computeCastFade(el);
-    setCastFade((prev) =>
-      Math.abs(prev.left - next.left) < 0.01 && Math.abs(prev.right - next.right) < 0.01
-        ? prev
-        : next,
-    );
-  }
+  }, [castCount, updateCastFadeDom]);
 
   function wakeHeroChrome() {
     setHeroActive(true);
@@ -346,42 +393,59 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     quietTimer.current = window.setTimeout(() => setHeroActive(false), 2_200);
   }
 
-  function handleToggleFullscreen() {
-    const el = heroRef.current;
-    if (!el) return;
-    if (document.fullscreenElement === el) {
-      feedback(sound, "close");
-      void document.exitFullscreen().catch(() => {});
-    } else if (el.requestFullscreen) {
-      feedback(sound, "open");
-      void el.requestFullscreen().catch(() => {});
+  function scheduleLaunchDismiss() {
+    if (launchToastTimer.current !== null) window.clearTimeout(launchToastTimer.current);
+    launchToastTimer.current = window.setTimeout(
+      () => setLaunchNotice(null),
+      LAUNCH_TOAST_DURATION_MS,
+    );
+  }
+
+  function pauseLaunchDismiss() {
+    if (launchToastTimer.current !== null) {
+      window.clearTimeout(launchToastTimer.current);
+      launchToastTimer.current = null;
     }
   }
 
-  function handleToggleMute() {
-    const next = !muted;
-    setMuted(next);
-    iframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: next ? "mute" : "unMute", args: [] }),
-      "*",
-    );
+  function showLaunchNotice(playerLabel: string, streamUrl: string) {
+    setLaunchNotice({ playerLabel, streamUrl, copied: false });
+    scheduleLaunchDismiss();
+  }
+
+  async function copyStreamUrl(streamPath: string): Promise<void> {
+    const url = absoluteStreamUrl(streamPath);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      return;
+    }
+    window.prompt("Stream URL", url);
   }
 
   function handlePlayCopy(entry: MediaEntry) {
     feedback(sound, "play");
     setWatchError(null);
+    setLastPlaybackAttempt({ entry, mode: "play" });
     setPendingAction({ entryId: entry.id, mode: "play" });
+    const playerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "player";
     playback.mutate(
       { data: { entryId: entry.id, intent: "PLAY" } },
       {
         onSuccess: (result) => {
+          const url = absoluteStreamUrl(result.streamUrl);
           void launchInPlayer(player, result.streamUrl)
             .then((outcome) => {
               if (outcome === "copied") {
-                markCopied(entry.id);
+                markCopied(`play:${entry.id}`);
+              } else {
+                showLaunchNotice(playerLabel, url);
               }
             })
-            .catch(() => {});
+            .catch((err) => {
+              handleWatchStatusError(
+                err instanceof Error ? err : new Error("Could not copy stream URL."),
+              );
+            });
         },
         onSettled: () => setPendingAction(null),
       },
@@ -391,15 +455,19 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   function handleCopyLink(entry: MediaEntry) {
     feedback(sound, "open");
     setWatchError(null);
+    setLastPlaybackAttempt({ entry, mode: "copy" });
     setPendingAction({ entryId: entry.id, mode: "copy" });
     playback.mutate(
       { data: { entryId: entry.id, intent: "COPY" } },
       {
         onSuccess: (result) => {
-          void navigator.clipboard
-            .writeText(result.streamUrl)
-            .then(() => markCopied(entry.id))
-            .catch(() => {});
+          void copyStreamUrl(result.streamUrl)
+            .then(() => markCopied(`copy:${entry.id}`))
+            .catch((err) => {
+              handleWatchStatusError(
+                err instanceof Error ? err : new Error("Could not copy stream URL."),
+              );
+            });
         },
         onSettled: () => setPendingAction(null),
       },
@@ -432,6 +500,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const similar = enrichmentQuery.data?.similar ?? [];
   const { simklUrl, imdbId, tmdbId } = movie.externalIds;
   const hasExternalLinks = Boolean(simklUrl || imdbId || tmdbId);
+  const debridAccountById = new Map(debridAccounts.map((a) => [a.id, a]));
 
   return (
     <div className="vault-app relative min-h-dvh bg-[#08080a] text-white/90">
@@ -444,7 +513,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
               title="Scroll to top"
-              className="max-w-[40vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition hover:text-white"
+              className="max-w-[40vw] cursor-pointer truncate text-[13px] font-medium tracking-[-0.01em] text-white/88 transition-colors duration-150 hover:text-white"
             >
               {movie.title}
             </button>
@@ -456,7 +525,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
           <>
             <div
               aria-hidden={!scrolledPastHero}
-              className={`flex items-center gap-1.5 transition duration-200 ${
+              className={`flex items-center gap-1.5 transition-[opacity,transform] duration-200 ${
                 scrolledPastHero
                   ? "translate-y-0 opacity-100"
                   : "pointer-events-none translate-y-1 opacity-0"
@@ -477,6 +546,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               expanded={searchOpen || searchQuery.length > 0}
               inputRef={searchInputRef}
               sound={sound}
+              placeholder="Search library…"
               onExpandedChange={setSearchOpen}
               onChange={setSearchQuery}
               onSubmit={(query) => router.push(`/library?q=${encodeURIComponent(query)}`)}
@@ -514,7 +584,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
             )}
 
-            {!reducedMotion && ambientTrailerSrc && (
+            {trailerAllowed && ambientTrailerSrc && (
               <div
                 className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
                   trailerVisible ? "opacity-100" : "opacity-0"
@@ -549,10 +619,41 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               </>
             )}
 
+            {/* Calm manual Play Trailer control when reduced-motion suppresses ambient autoplay */}
+            {reducedMotion && !trailerVisible && youtubeTrailerKey && (
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+                <div className="vault-container flex items-center justify-end pt-5">
+                  <MediaControlButton
+                    tier="glass"
+                    disabled={manualTrailerEnabled}
+                    aria-label={manualTrailerEnabled ? "Loading trailer…" : "Play trailer"}
+                    title={manualTrailerEnabled ? "Loading trailer…" : "Play trailer"}
+                    onClick={() => {
+                      feedback(sound, "open");
+                      setManualTrailerEnabled(true);
+                    }}
+                    className="pointer-events-auto"
+                  >
+                    {manualTrailerEnabled ? (
+                      <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Play
+                        size={14}
+                        fill="currentColor"
+                        className="translate-x-[1px]"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </MediaControlButton>
+                </div>
+              </div>
+            )}
+
             {/* Top-Left (Mute) & Top-Right (Fullscreen) — pure symbol chrome */}
-            {!reducedMotion && trailerVisible && (
+            {trailerVisible && (
               <div
-                className={`pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-300 ${
+                onFocus={wakeHeroChrome}
+                className={`pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-300 focus-within:opacity-100 ${
                   heroActive ? "opacity-100" : "opacity-0"
                 }`}
               >
@@ -567,21 +668,29 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     tier="ghost"
                     aria-pressed={!muted}
                     aria-label={muted ? "Unmute trailer" : "Mute trailer"}
-                    title={muted ? "Unmute trailer" : "Mute trailer"}
+                    title={muted ? "Unmute trailer (M)" : "Mute trailer (M)"}
                     onClick={handleToggleMute}
                     className="pointer-events-auto"
                   >
-                    {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                    {muted ? (
+                      <VolumeX size={17} aria-hidden="true" />
+                    ) : (
+                      <Volume2 size={17} aria-hidden="true" />
+                    )}
                   </MediaControlButton>
 
                   <MediaControlButton
                     tier="ghost"
                     aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
-                    title={isFullscreen ? "Exit fullscreen" : "Fullscreen trailer"}
+                    title={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen trailer (F)"}
                     onClick={handleToggleFullscreen}
                     className="pointer-events-auto"
                   >
-                    {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                    {isFullscreen ? (
+                      <Minimize2 size={16} aria-hidden="true" />
+                    ) : (
+                      <Maximize2 size={16} aria-hidden="true" />
+                    )}
                   </MediaControlButton>
                 </div>
               </div>
@@ -594,19 +703,22 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               <div className="vault-container flex items-end justify-between gap-6 pb-8">
                 <div className="flex min-w-0 flex-col gap-3">
                   {movie.logoUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={movie.logoUrl}
-                      alt={movie.title}
-                      width={420}
-                      height={140}
-                      fetchPriority="high"
-                      style={{
-                        filter:
-                          "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
-                      }}
-                      className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
-                    />
+                    <>
+                      <h1 className="sr-only">{movie.title}</h1>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={movie.logoUrl}
+                        alt={movie.title}
+                        width={420}
+                        height={140}
+                        fetchPriority="high"
+                        style={{
+                          filter:
+                            "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
+                        }}
+                        className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
+                      />
+                    </>
                   ) : (
                     <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
                       {movie.title}
@@ -614,33 +726,37 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   )}
 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] tracking-[-0.005em] text-white/65">
-                    {displayYear && (
+                    {displayYear != null && displayYear > 0 ? (
                       <span className="font-medium text-white/90">{displayYear}</span>
-                    )}
-                    {movie.certification && (
+                    ) : null}
+                    {movie.certification ? (
                       <>
-                        {displayYear && <span className="text-white/25">·</span>}
+                        {displayYear != null && displayYear > 0 ? (
+                          <span className="text-white/25">·</span>
+                        ) : null}
                         <span className="rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-medium tracking-wider text-white/75">
                           {movie.certification}
                         </span>
                       </>
-                    )}
-                    {movie.runtimeMinutes && (
+                    ) : null}
+                    {(movie.runtimeMinutes ?? 0) > 0 ? (
                       <>
-                        {(displayYear || movie.certification) && (
+                        {(displayYear != null && displayYear > 0) || movie.certification ? (
                           <span className="text-white/25">·</span>
-                        )}
-                        <span>{formatRuntime(movie.runtimeMinutes)}</span>
+                        ) : null}
+                        <span>{formatRuntime(movie.runtimeMinutes!)}</span>
                       </>
-                    )}
-                    {movie.genres.length > 0 && (
+                    ) : null}
+                    {movie.genres.length > 0 ? (
                       <>
-                        {(displayYear || movie.certification || movie.runtimeMinutes) && (
+                        {(displayYear != null && displayYear > 0) ||
+                        movie.certification ||
+                        (movie.runtimeMinutes ?? 0) > 0 ? (
                           <span className="text-white/25">·</span>
-                        )}
+                        ) : null}
                         <span>{movie.genres.join(" · ")}</span>
                       </>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
@@ -664,7 +780,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             <section aria-label="Copies" className="flex max-w-[660px] flex-col gap-2.5">
               {movie.entries.map((entry) => {
                 const badges = extractReleaseBadges(entry.name);
-                const account = debridAccounts.find((a) => a.id === entry.connectionId);
+                const account = debridAccountById.get(entry.connectionId);
                 const isOpening =
                   playback.isPending &&
                   pendingAction?.entryId === entry.id &&
@@ -673,14 +789,15 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   playback.isPending &&
                   pendingAction?.entryId === entry.id &&
                   pendingAction.mode === "copy";
-                const copied = copiedKey === entry.id;
+                const playCopied = copiedKey === `play:${entry.id}`;
+                const copied = copiedKey === `copy:${entry.id}`;
                 const hasSpecs = Boolean(entry.videoResolution) || badges.length > 0;
                 const tooltip = account ? `${entry.name} · ${account.accountName}` : entry.name;
 
                 return (
                   <div
                     key={entry.id}
-                    className="group flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition hover:border-white/[0.15] hover:bg-white/[0.045]"
+                    className="group flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition-[background-color,border-color] duration-150 hover:border-white/[0.15] hover:bg-white/[0.045]"
                   >
                     <button
                       type="button"
@@ -690,11 +807,18 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                       aria-label={`Play ${tooltip}`}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:opacity-60"
                     >
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.09] text-white/85 transition group-hover:scale-[1.04] group-hover:bg-white group-hover:text-zinc-950">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.09] text-white/85 transition-[transform,background-color,color] duration-150 group-hover:scale-[1.04] group-hover:bg-white group-hover:text-zinc-950">
                         {isOpening ? (
                           <span className="text-[11px] font-medium">…</span>
+                        ) : playCopied ? (
+                          <Check size={13} aria-hidden="true" />
                         ) : (
-                          <Play size={12} fill="currentColor" className="translate-x-[1px]" />
+                          <Play
+                            size={12}
+                            fill="currentColor"
+                            className="translate-x-[1px]"
+                            aria-hidden="true"
+                          />
                         )}
                       </span>
 
@@ -702,7 +826,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                         {hasSpecs ? (
                           <ReleaseSpecGlyphs resolution={entry.videoResolution} badges={badges} />
                         ) : (
-                          <span className="truncate text-[13px] text-white/55 transition group-hover:text-white/80">
+                          <span className="truncate text-[13px] text-white/60 transition-colors group-hover:text-white/85">
                             {entry.name}
                           </span>
                         )}
@@ -712,7 +836,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                         {account && (
                           <span
                             title={`${account.providerLabel} · ${account.accountName}`}
-                            className="inline-flex opacity-70 transition group-hover:opacity-95"
+                            className="inline-flex opacity-70 transition-opacity group-hover:opacity-95"
                           >
                             <ProviderLogo
                               logoUrl={account.logoUrl}
@@ -721,7 +845,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                             />
                           </span>
                         )}
-                        <span className="w-[62px] text-right text-[12px] tabular-nums text-white/58">
+                        <span className="w-[62px] text-right text-[12px] tabular-nums text-white/60">
                           {entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : ""}
                         </span>
                       </div>
@@ -733,14 +857,14 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                       aria-label="Copy stream URL"
                       title="Copy stream URL"
                       onClick={() => handleCopyLink(entry)}
-                      className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/30 transition hover:bg-white/[0.1] hover:text-white/90 group-hover:text-white/55 active:scale-[0.94] disabled:opacity-50"
+                      className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94] disabled:opacity-50"
                     >
                       {isCopying ? (
                         <span className="text-[11px]">…</span>
                       ) : copied ? (
-                        <Check size={13} />
+                        <Check size={13} aria-hidden="true" />
                       ) : (
-                        <Copy size={13} />
+                        <Copy size={13} aria-hidden="true" />
                       )}
                     </button>
                   </div>
@@ -755,7 +879,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     rel="noreferrer"
                     aria-label={`Open ${movie.title} on Debrid Media Manager`}
                     title="Open in Debrid Media Manager"
-                    className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.03] px-3.5 no-underline transition hover:border-white/[0.24] hover:bg-white/[0.08]"
+                    className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.03] px-3.5 no-underline transition-[background-color,border-color] duration-150 hover:border-white/[0.24] hover:bg-white/[0.08]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -763,11 +887,12 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                       alt="DMM"
                       width={15}
                       height={15}
-                      className="opacity-80 transition group-hover:opacity-100"
+                      className="opacity-80 transition-opacity duration-150 group-hover:opacity-100"
                     />
                     <ArrowUpRight
                       size={13}
-                      className="text-white/40 transition group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/90"
+                      aria-hidden="true"
+                      className="text-white/55 transition-[transform,color] duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/90"
                     />
                   </a>
                 </div>
@@ -782,8 +907,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 <p className="text-[15px] leading-[1.7] text-white/72">{movie.overview}</p>
               )}
               {movie.director && (
-                <p className="mt-3 text-[13px] text-white/40">
-                  Directed by <span className="font-medium text-white/80">{movie.director}</span>
+                <p className="mt-3 text-[13px] text-white/58">
+                  Directed by <span className="font-medium text-white/85">{movie.director}</span>
                 </p>
               )}
             </section>
@@ -802,7 +927,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
               <div className="relative">
                 <div
                   ref={castRailRef}
-                  onScroll={handleCastScroll}
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region requires keyboard focus
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Cast members"
+                  onScroll={updateCastFadeDom}
                   className="flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain scroll-smooth pb-2 [scrollbar-width:none]"
                 >
                   {cast.map((person) => (
@@ -820,7 +949,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                             className="h-full w-full object-cover object-top"
                           />
                         ) : (
-                          <div className="grid h-full w-full place-items-center text-lg font-medium text-white/25">
+                          <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
                             {person.name.slice(0, 1)}
                           </div>
                         )}
@@ -829,20 +958,22 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                         {person.name}
                       </p>
                       {person.character && (
-                        <p className="truncate text-[11px] text-white/40">{person.character}</p>
+                        <p className="truncate text-[11px] text-white/58">{person.character}</p>
                       )}
                     </div>
                   ))}
                 </div>
 
                 <div
+                  ref={castFadeLeftRef}
                   aria-hidden="true"
-                  style={{ opacity: castFade.left }}
+                  style={{ opacity: 0 }}
                   className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-150 ease-out"
                 />
                 <div
+                  ref={castFadeRightRef}
                   aria-hidden="true"
-                  style={{ opacity: castFade.right }}
+                  style={{ opacity: 0 }}
                   className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#08080a] via-[#08080a]/65 to-transparent transition-opacity duration-150 ease-out"
                 />
               </div>
@@ -873,11 +1004,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   rel="noreferrer"
                   aria-label={`View ${movie.title} on Simkl`}
                   title="View on Simkl"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-3 opacity-70 no-underline transition hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-3 opacity-70 no-underline transition-[background-color,border-color,opacity] duration-150 hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src="/api/providers/simkl/logo" alt="Simkl" width={14} height={14} />
-                  <ArrowUpRight size={12} className="text-white/45" />
+                  <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
                 </a>
               )}
               {imdbId && (
@@ -887,10 +1018,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   rel="noreferrer"
                   aria-label={`View ${movie.title} on IMDb`}
                   title="View on IMDb"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 opacity-70 no-underline transition hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 opacity-70 no-underline transition-[background-color,border-color,opacity] duration-150 hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
                 >
                   <ImdbBadge />
-                  <ArrowUpRight size={12} className="text-white/45" />
+                  <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
                 </a>
               )}
               {tmdbId && (
@@ -900,10 +1031,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   rel="noreferrer"
                   aria-label={`View ${movie.title} on TMDB`}
                   title="View on TMDB"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 opacity-70 no-underline transition hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 opacity-70 no-underline transition-[background-color,border-color,opacity] duration-150 hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
                 >
                   <TmdbBadge />
-                  <ArrowUpRight size={12} className="text-white/45" />
+                  <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
                 </a>
               )}
             </footer>
@@ -911,13 +1042,78 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
         </div>
       </main>
 
+      {/* Tasteful transient white pill confirming external player handoff */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[68] flex justify-center px-4">
+        <AnimatePresence>
+          {launchNotice && !visibleMessage && (
+            <m.div
+              key="launch-notice"
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 10, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              onPointerEnter={pauseLaunchDismiss}
+              onPointerLeave={scheduleLaunchDismiss}
+              onFocus={pauseLaunchDismiss}
+              onBlur={scheduleLaunchDismiss}
+              className="pointer-events-auto inline-flex items-center gap-2.5 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-zinc-950 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
+            >
+              <span>Opening in {launchNotice.playerLabel}</span>
+              <span className="h-3 w-px bg-zinc-950/15" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => {
+                  feedback(sound, "open");
+                  void copyStreamUrl(launchNotice.streamUrl)
+                    .then(() => {
+                      setLaunchNotice((prev) => (prev ? { ...prev, copied: true } : null));
+                      scheduleLaunchDismiss();
+                    })
+                    .catch((err) => {
+                      setLaunchNotice(null);
+                      handleWatchStatusError(
+                        err instanceof Error ? err : new Error("Could not copy stream URL."),
+                      );
+                    });
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] font-semibold text-zinc-950/75 transition-colors hover:bg-zinc-950/[0.07] hover:text-zinc-950"
+              >
+                {launchNotice.copied ? (
+                  <>
+                    <Check size={12} aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={12} aria-hidden="true" />
+                    <span>Copy link</span>
+                  </>
+                )}
+              </button>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </div>
+
       <ErrorToast
         message={visibleMessage}
-        diagnostics={
-          visibleMessage && !needsSimklAccounts ? formatErrorDiagnostics(activeError) : null
+        diagnostics={visibleMessage && !needsAccounts ? formatErrorDiagnostics(activeError) : null}
+        actionLabel={needsAccounts ? "Accounts" : undefined}
+        onRetry={
+          needsAccounts
+            ? () => router.push("/accounts")
+            : !watchError && playback.error && lastPlaybackAttempt
+              ? () => {
+                  if (lastPlaybackAttempt.mode === "play") {
+                    handlePlayCopy(lastPlaybackAttempt.entry);
+                  } else {
+                    handleCopyLink(lastPlaybackAttempt.entry);
+                  }
+                }
+              : undefined
         }
-        actionLabel={needsSimklAccounts ? "Accounts" : undefined}
-        onRetry={needsSimklAccounts ? () => router.push("/accounts") : undefined}
         onDismiss={() => {
           setWatchError(null);
           dismiss();

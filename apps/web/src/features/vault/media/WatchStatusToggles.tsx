@@ -35,17 +35,17 @@ export function WatchStatusToggles({
 
   const mutation = useUpdateWatchStatus({
     mutation: {
-      onSuccess: () => {
-        void client.invalidateQueries({ queryKey: getGetMediaQueryKey(mediaId) });
-        void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
-        void client.invalidateQueries({ queryKey: ["watchlist"] });
+      onSuccess: async () => {
+        await Promise.all([
+          client.invalidateQueries({ queryKey: getGetMediaQueryKey(mediaId) }),
+          client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() }),
+          client.invalidateQueries({ queryKey: ["watchlist"] }),
+        ]);
+        setOptimistic(null);
       },
       onError: (err) => {
         setOptimistic(null);
         onError?.(err);
-      },
-      onSettled: () => {
-        setOptimistic(null);
       },
     },
   });
@@ -69,7 +69,7 @@ export function WatchStatusToggles({
           onClick={() => toggle(inWatchlist ? "NONE" : "PLAN_TO_WATCH")}
           className="dock-icon-btn"
         >
-          <Bookmark size={13} fill={inWatchlist ? "currentColor" : "none"} />
+          <Bookmark size={13} fill={inWatchlist ? "currentColor" : "none"} aria-hidden="true" />
         </button>
 
         <button
@@ -82,7 +82,7 @@ export function WatchStatusToggles({
           onClick={() => toggle(watched ? "NONE" : "WATCHED")}
           className={`dock-icon-btn ${watched ? "!border-emerald-400/40 !text-emerald-300" : ""}`}
         >
-          <Check size={13} strokeWidth={2.4} />
+          <Check size={13} strokeWidth={2.4} aria-hidden="true" />
         </button>
       </div>
     );
@@ -100,7 +100,7 @@ export function WatchStatusToggles({
         title={inWatchlist ? "In Watchlist" : "Add to Watchlist"}
         onClick={() => toggle(inWatchlist ? "NONE" : "PLAN_TO_WATCH")}
       >
-        <Bookmark size={15} fill={inWatchlist ? "currentColor" : "none"} />
+        <Bookmark size={15} fill={inWatchlist ? "currentColor" : "none"} aria-hidden="true" />
       </MediaControlButton>
 
       <MediaControlButton
@@ -113,7 +113,7 @@ export function WatchStatusToggles({
         title={watched ? "Watched" : "Mark as Watched"}
         onClick={() => toggle(watched ? "NONE" : "WATCHED")}
       >
-        <Check size={15} strokeWidth={2.4} />
+        <Check size={15} strokeWidth={2.4} aria-hidden="true" />
       </MediaControlButton>
     </div>
   );

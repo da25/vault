@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-30T01:28:00+05:30",
+  "title": "Design System: Vault",
+  "extensions": {
+    "colorMeta": {
+      "carbon": {
+        "role": "neutral",
+        "displayName": "Carbon",
+        "canonical": "#08080a",
+        "tonalRamp": [
+          "#050507",
+          "#08080a",
+          "#101014",
+          "#18181d",
+          "#27272e",
+          "#3f3f46",
+          "#71717a",
+          "#e4e4e7"
+        ]
+      },
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#141417",
+        "tonalRamp": [
+          "#09090b",
+          "#141417",
+          "#1e1e23",
+          "#2b2b32",
+          "#3f3f46",
+          "#52525b",
+          "#a1a1aa",
+          "#f4f4f5"
+        ]
+      },
+      "stage-void": {
+        "role": "neutral",
+        "displayName": "Stage Void",
+        "canonical": "#0b0b0d",
+        "tonalRamp": [
+          "#060608",
+          "#0b0b0d",
+          "#151519",
+          "#222228",
+          "#35353d",
+          "#52525b",
+          "#a1a1aa",
+          "#f4f4f5"
+        ]
+      },
+      "chalk-white": {
+        "role": "neutral",
+        "displayName": "Chalk White",
+        "canonical": "#f4f4f5",
+        "tonalRamp": [
+          "#18181b",
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#71717a",
+          "#a1a1aa",
+          "#d4d4d8",
+          "#f4f4f5"
+        ]
+      },
+      "pure-white": {
+        "role": "primary",
+        "displayName": "Pure White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#18181b",
+          "#27272a",
+          "#3f3f46",
+          "#71717a",
+          "#a1a1aa",
+          "#d4d4d8",
+          "#e4e4e7",
+          "#ffffff"
+        ]
+      },
+      "phosphor-green": {
+        "role": "semantic",
+        "displayName": "Phosphor Green",
+        "canonical": "#6ee7b7",
+        "tonalRamp": [
+          "#06281e",
+          "#064e3b",
+          "#047857",
+          "#059669",
+          "#10b981",
+          "#34d399",
+          "#6ee7b7",
+          "#d1fae5"
+        ]
+      },
+      "error-red": {
+        "role": "semantic",
+        "displayName": "Error Red",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "#3b0d0d",
+          "#7f1d1d",
+          "#991b1b",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#f87171",
+          "#fecaca"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Onboarding and sign-in gate titles."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headers on detail and account views."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Dialog titles and text fallback titles on cards."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Film synopses, dialog descriptions, and empty states."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Dock tabs, select menus, search input, and action pills."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Menu section headers, count pills, and micro-metadata."
+      },
+      "mono": {
+        "displayName": "Monospace",
+        "purpose": "Device pairing codes, build SHAs, and tabular file sizes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-hairline",
+        "value": "0 0 0 1px rgb(255 255 255 / 0.06)",
+        "purpose": "Resting 16:9 TitleCard rim."
+      },
+      {
+        "name": "card-hover-rim",
+        "value": "0 0 0 1px rgb(255 255 255 / 0.32)",
+        "purpose": "Hovered 16:9 TitleCard luminous rim."
+      },
+      {
+        "name": "primary-play",
+        "value": "0 6px 22px rgb(0 0 0 / 0.45)",
+        "purpose": "Floating 40px white Play control."
+      },
+      {
+        "name": "stage-shell",
+        "value": "0 16px 40px rgb(0 0 0 / 0.52), inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 1px rgb(255 255 255 / 0.14)",
+        "purpose": "Sticky trailer stage frame."
+      },
+      {
+        "name": "popover-float",
+        "value": "0 18px 48px rgb(0 0 0 / 0.72)",
+        "purpose": "Frosted popovers, select menus, and error toasts."
+      },
+      {
+        "name": "modal-dialog",
+        "value": "0 24px 64px rgb(0 0 0 / 0.8)",
+        "purpose": "Native modal confirmation dialogs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-glide",
+        "value": "cubic-bezier(0.2, 0.85, 0.25, 1)",
+        "purpose": "Search pill expansion and smooth UI glides."
+      },
+      {
+        "name": "ease-chrome",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Trailer stage chrome reveal and quiet fade."
+      },
+      {
+        "name": "ease-art-zoom",
+        "value": "cubic-bezier(0.2, 0.76, 0.25, 1)",
+        "purpose": "1.04x inner artwork zoom on TitleCard hover."
+      },
+      {
+        "name": "spring-popover",
+        "value": "220ms linear(0, 0.45 15%, 1.05 38%, 0.98 62%, 1)",
+        "purpose": "Spring-damped popover and select entrance."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "canvas-max",
+        "value": "1680px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "MediaControlButton (Primary)",
+      "kind": "button",
+      "refersTo": "media-control-primary",
+      "description": "40px solid white circular Play CTA for TrailerStage and Media Detail hero.",
+      "html": "<button type=\"button\" class=\"ds-mc-primary\" aria-label=\"Play\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg></button>",
+      "css": ".ds-mc-primary { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 999px; background: #ffffff; color: #09090b; box-shadow: 0 6px 22px rgb(0 0 0 / 0.45); cursor: pointer; transition: transform 140ms ease-out; } .ds-mc-primary:hover { transform: scale(1.06); } .ds-mc-primary:active { transform: scale(0.95); } .ds-mc-primary:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; }"
+    },
+    {
+      "name": "MediaControlButton (Glass)",
+      "kind": "button",
+      "refersTo": "media-control-glass",
+      "description": "36px frosted circular glass toggle for Watchlist and Watched state actions.",
+      "html": "<button type=\"button\" class=\"ds-mc-glass\" aria-label=\"Add to watchlist\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\"/></svg></button>",
+      "css": ".ds-mc-glass { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.14); background: rgb(0 0 0 / 0.45); color: rgb(255 255 255 / 0.8); backdrop-filter: blur(12px); cursor: pointer; transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, transform 100ms ease-out; } .ds-mc-glass:hover { background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); color: #fff; } .ds-mc-glass:active { transform: scale(0.94); } .ds-mc-glass:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; }"
+    },
+    {
+      "name": "MediaControlButton (Ghost)",
+      "kind": "button",
+      "refersTo": "media-control-ghost",
+      "description": "36px borderless floating icon for ephemeral viewport controls (Mute, Fullscreen, Close).",
+      "html": "<button type=\"button\" class=\"ds-mc-ghost\" aria-label=\"Mute\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"11 5 6 9 2 9 2 15 6 15 11 19 11 5\"/><line x1=\"22\" x2=\"16\" y1=\"9\" y2=\"15\"/><line x1=\"16\" x2=\"22\" y1=\"9\" y2=\"15\"/></svg></button>",
+      "css": ".ds-mc-ghost { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: rgb(255 255 255 / 0.75); cursor: pointer; transition: background-color 140ms ease-out, color 140ms ease-out, transform 100ms ease-out; } .ds-mc-ghost:hover { background: rgb(255 255 255 / 0.14); color: #fff; } .ds-mc-ghost:active { transform: scale(0.94); } .ds-mc-ghost:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Dock Icon Button",
+      "kind": "button",
+      "refersTo": "dock-icon-button",
+      "description": "30px circular frosted utility button used in the sticky VaultDock.",
+      "html": "<button type=\"button\" class=\"ds-dock-btn\" aria-label=\"Back\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/></svg></button>",
+      "css": ".ds-dock-btn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.09); background: rgb(255 255 255 / 0.04); color: #a1a1aa; cursor: pointer; transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, transform 100ms ease-out; } .ds-dock-btn:hover { background: rgb(255 255 255 / 0.09); border-color: rgb(255 255 255 / 0.16); color: #fff; } .ds-dock-btn:active { transform: scale(0.95); } .ds-dock-btn:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; }"
+    },
+    {
+      "name": "VaultTabs",
+      "kind": "nav",
+      "description": "Centered segmented pill switcher for Library and Watchlist navigation.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"Vault view\"><button type=\"button\" class=\"ds-tab\" data-active=\"true\">Library</button><button type=\"button\" class=\"ds-tab\">Watchlist</button></nav>",
+      "css": ".ds-tabs { display: inline-flex; align-items: center; height: 30px; padding: 2px; gap: 2px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.09); background: rgb(255 255 255 / 0.04); } .ds-tab { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: #a1a1aa; font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color 140ms ease-out, color 140ms ease-out; } .ds-tab:hover { color: #f4f4f5; } .ds-tab[data-active=\"true\"] { background: rgb(255 255 255 / 0.14); color: #fff; } .ds-tab:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; }"
+    },
+    {
+      "name": "TitleCard",
+      "kind": "card",
+      "refersTo": "title-card",
+      "description": "Canonical 16:9 artwork card with bottom scrim, luminous hover rim, and zero status badges.",
+      "html": "<button type=\"button\" class=\"ds-title-card\"><span class=\"ds-title-scrim\"></span><span class=\"ds-title-label\">The Odyssey</span></button>",
+      "css": ".ds-title-card { position: relative; display: block; width: 280px; aspect-ratio: 16 / 9; border: 0; padding: 0; border-radius: 8px; overflow: hidden; background: linear-gradient(135deg, #1b2430 0%, #141417 100%); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06); cursor: pointer; transition: box-shadow 220ms ease-out; } .ds-title-card:hover { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.32); } .ds-title-card:focus-visible { outline: 2px solid #f4f4f5; outline-offset: 2px; } .ds-title-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.72) 100%); } .ds-title-label { position: absolute; left: 14px; bottom: 12px; color: rgb(255 255 255 / 0.92); font-size: 15px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Private Screening Room",
+    "overview": "Vault is a darkroom-first cinema interface where film artwork, title logos, and trailers are the sole light sources and all application chrome recedes into frosted obsidian glass. Every surface honors calm, deliberate restraint: navigation stays pinned in a single 48px bar, actions speak through canonical marks and consistent circular controls rather than sentences, and color is reserved almost entirely for cinema frames and truthful status signals.\n\nVault explicitly rejects streaming-storefront clutter (promotional carousels, marketing copy, crowded status badges on posters), spreadsheet-like release tables, and heavy media-server admin panels. Every route—Library, Watchlist, Media Detail, and Accounts—shares one 1680px canvas, one centered-navigation circular-pill dock, and one unified control hierarchy.",
+    "keyCharacteristics": [
+      "Darkroom monochrome canvas (#08080a) where film artwork supplies color and warmth.",
+      "Symbol-first, minimal-word interface with canonical media marks (4K, HD, HDR, Dolby Vision, Atmos, DTS, Remux) and crisp Lucide icons.",
+      "Unified 3-zone sticky dock (Option B: contextual left, dead-center navigation or scroll-revealed title, right utilities) using circular pills (999px).",
+      "Stationary 16:9 TitleCard frames everywhere with backlit artwork glow on hover and zero corner status badges.",
+      "Deliberate, spring-damped transitions with full prefers-reduced-motion compliance."
+    ],
+    "rules": [
+      {
+        "name": "The Artwork-Is-The-Color Rule",
+        "body": "Never introduce decorative brand gradients, purple/indigo accents, or colorful badges onto chrome. Film posters, backdrops, and ambient hover backlights provide all chromatic richness.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairline Rim Rule",
+        "body": "Define dark-on-dark separation with crisp 1px translucent white rims (0.06 hairline, 0.09 subtle, 0.20 strong) rather than opaque gray borders or heavy filled boxes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flush-Alignment Rule",
+        "body": "Top dock controls, shelf cards, hero content, release rows, and account panels must share the exact same 1680px outer container and gutter so vertical sightlines align cleanly down every route.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do align every route to --page-max: 1680px and --page-gutter: clamp(16px, 2.2vw, 32px) using .vault-container and VaultDock.",
+      "Do use TitleCard for every 16:9 movie/show grid item across Library, Watchlist, Recommended, and Similar views.",
+      "Do assign every circular media overlay control to its exact MediaControlButton tier (primary for Play, glass for Watchlist/Watched, ghost for Mute/Expand/Close).",
+      "Do keep prefers-reduced-motion: reduce overrides complete for every transform, shimmer, and ambient animation.",
+      "Do use Lucide icons and canonical media spec glyphs instead of explanatory sentences."
+    ],
+    "donts": [
+      "Don't place status badges, watched checkmarks, or rating pills on top of TitleCard artwork.",
+      "Don't add decorative brand colors, bright gray card fills, or marketing copy anywhere in Vault chrome.",
+      "Don't introduce custom top bars or alternate widths on individual routes—extend VaultDock slots instead.",
+      "Don't fabricate ratings, placeholder titles, or fallback release metadata when upstream APIs return nothing."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "e98b48fbaab51f7a04d7d8e340f5d3597983d26024735e537faaf5b716b351e9"
+  }
+}

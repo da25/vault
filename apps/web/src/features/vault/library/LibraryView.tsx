@@ -114,6 +114,7 @@ export function LibraryView() {
     },
   });
 
+  const activeError = watchError?.error ?? mediaQuery.error;
   const rawError =
     (watchError?.error instanceof Error ? watchError.error.message : null) ??
     signOutError ??
@@ -144,21 +145,30 @@ export function LibraryView() {
 
   const isPending = hasDebrid && mediaQuery.isPending;
   const hasWatchFilter = watched !== "ALL";
+  const hasConnectionFilter = effectiveConnectionIds.length > 0;
   const hasBrowseableItems =
-    hasDebrid && (items.length > 0 || Boolean(deferredSearch) || hasWatchFilter || isPending);
+    hasDebrid &&
+    (items.length > 0 ||
+      Boolean(deferredSearch) ||
+      hasWatchFilter ||
+      hasConnectionFilter ||
+      isPending);
   const isEmpty =
     hasDebrid &&
     !isPending &&
     !mediaQuery.error &&
     items.length === 0 &&
     !deferredSearch &&
-    !hasWatchFilter;
+    !hasWatchFilter &&
+    !hasConnectionFilter;
   const isNoMatch =
     hasDebrid &&
     !isPending &&
     !mediaQuery.error &&
     items.length === 0 &&
-    (Boolean(deferredSearch) || hasWatchFilter);
+    (Boolean(deferredSearch) || hasWatchFilter || hasConnectionFilter);
+  const isEmptyError = hasDebrid && !isPending && Boolean(mediaQuery.error) && items.length === 0;
+  const filterKey = `${sort}:${watched}:${deferredSearch}:${effectiveConnectionIds.join(",")}`;
 
   return (
     <div className="vault-app">
@@ -249,7 +259,7 @@ export function LibraryView() {
       ) : isNoMatch ? (
         <EmptyState
           message={
-            deferredSearch
+            deferredSearch || hasConnectionFilter
               ? "No matching titles."
               : watched === "WATCHED"
                 ? "No watched titles in your library."
@@ -263,34 +273,47 @@ export function LibraryView() {
                 feedback(sound, "close");
                 void setSearch("");
                 void setWatched("ALL");
+                void setSelectedIds(null);
                 setSearchOpen(false);
               }}
             >
-              {deferredSearch ? "Clear filters" : "Show all"}
+              {deferredSearch || hasConnectionFilter ? "Clear filters" : "Show all"}
+            </button>
+          }
+        />
+      ) : isEmptyError ? (
+        <EmptyState
+          message={
+            mediaQuery.error instanceof Error ? mediaQuery.error.message : "Could not load library."
+          }
+          action={
+            <button
+              type="button"
+              className="sym-pill"
+              onClick={() => {
+                feedback(sound, "open");
+                reset();
+                void mediaQuery.refetch();
+              }}
+            >
+              Retry
             </button>
           }
         />
       ) : (
         <MediaGrid
           items={items}
+          filterKey={filterKey}
           isPending={isPending}
           hasNextPage={Boolean(mediaQuery.hasNextPage)}
           isFetchingNextPage={mediaQuery.isFetchingNextPage}
           isFetchNextPageError={mediaQuery.isFetchNextPageError}
           onLoadMore={() => void mediaQuery.fetchNextPage()}
-          onFocusSearch={() => {
-            setSearchOpen(true);
-            searchRef.current?.focus();
-          }}
           sound={sound}
-          getCardArtworkProps={(media) => ({
-            logoUrl: media.logoUrl,
-            showTitleOverlay: true,
-          })}
           renderStageFooter={(media) => (
             <WatchStatusToggles
               mediaId={media.id}
-              status={media.watched ? "WATCHED" : "NONE"}
+              status={media.watchStatus}
               sound={sound}
               variant="stage"
               onError={(err) =>
@@ -304,7 +327,7 @@ export function LibraryView() {
       <ErrorToast
         message={visibleMessage}
         diagnostics={
-          visibleMessage && !needsSimklAccounts ? formatErrorDiagnostics(mediaQuery.error) : null
+          visibleMessage && !needsSimklAccounts ? formatErrorDiagnostics(activeError) : null
         }
         actionLabel={needsSimklAccounts ? "Accounts" : undefined}
         onRetry={

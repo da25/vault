@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { ArrowDownToLine, Check, LoaderCircle, RefreshCw, Square } from "lucide-react";
 import { feedback } from "../lib/feedback";
 import type { ConnectedAccount } from "../lib/useVaultConnections";
@@ -55,7 +55,7 @@ export function TopBarSyncControl({
 
   if (isReady) {
     return (
-      <motion.button
+      <m.button
         type="button"
         whileTap={{ scale: 0.94 }}
         className="dock-icon-btn vault-sync-btn"
@@ -68,15 +68,21 @@ export function TopBarSyncControl({
         }}
       >
         <ArrowDownToLine size={14} aria-hidden="true" />
-      </motion.button>
+      </m.button>
     );
   }
 
-  const effectivePicked = pickedIds.filter((id) => activeAccounts.some((a) => a.id === id));
+  const runningSet = new Set(runningConnectionIds);
+  const effectivePicked = pickedIds.filter(
+    (id) => !runningSet.has(id) && activeAccounts.some((a) => a.id === id),
+  );
+  const idleActiveCount = activeAccounts.filter((a) => !runningSet.has(a.id)).length;
   const syncButtonLabel =
     effectivePicked.length === 0
-      ? "Sync"
-      : effectivePicked.length === activeAccounts.length
+      ? isSyncing
+        ? "Syncing…"
+        : "Sync"
+      : effectivePicked.length === idleActiveCount && !isSyncing
         ? "Sync all"
         : `Sync ${effectivePicked.length}/${activeAccounts.length}`;
 
@@ -86,17 +92,19 @@ export function TopBarSyncControl({
       onOpenChange={(next) => {
         feedback(sound, next ? "open" : "close");
         if (next) {
-          setPickedIds(activeAccounts.map((a) => a.id));
+          setPickedIds(activeAccounts.filter((a) => !runningSet.has(a.id)).map((a) => a.id));
         }
         setPopoverOpen(next);
       }}
       triggerClassName="dock-icon-btn vault-sync-btn"
-      triggerAriaLabel="Choose connections to sync"
-      triggerTitle="Sync connections"
+      triggerAriaLabel={
+        isSyncing ? "Syncing library — click to manage" : "Choose connections to sync"
+      }
+      triggerTitle={isSyncing ? "Syncing library…" : "Sync connections"}
       trigger={
         <AnimatePresence mode="wait" initial={false}>
           {isSyncing ? (
-            <motion.span
+            <m.span
               key="spin"
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -109,9 +117,9 @@ export function TopBarSyncControl({
                 className="motion-safe:animate-spin [animation-duration:1.8s]"
                 aria-hidden="true"
               />
-            </motion.span>
+            </m.span>
           ) : (
-            <motion.span
+            <m.span
               key="idle"
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -120,7 +128,7 @@ export function TopBarSyncControl({
               className="grid place-items-center"
             >
               <RefreshCw size={13} aria-hidden="true" />
-            </motion.span>
+            </m.span>
           )}
         </AnimatePresence>
       }
@@ -141,14 +149,14 @@ export function TopBarSyncControl({
       <hr className="vault-menu-sep" />
       {accounts.map((acc) => {
         const stale = acc.status === REAUTH_REQUIRED_STATUS;
-        const running = runningConnectionIds.includes(acc.id);
-        const checked = !stale && effectivePicked.includes(acc.id);
+        const running = runningSet.has(acc.id);
+        const checked = !stale && !running && effectivePicked.includes(acc.id);
         return (
           <div key={acc.id} className="vault-account-row">
             <button
               type="button"
               className="vault-menu-row flex-1"
-              disabled={stale}
+              disabled={stale || running}
               aria-pressed={checked}
               onClick={() => {
                 feedback(sound, "open");
@@ -169,7 +177,7 @@ export function TopBarSyncControl({
                     aria-label="Syncing"
                   />
                 ) : (
-                  <span className="text-[10.5px] text-white/40">
+                  <span className="text-[10.5px] text-white/58">
                     {formatLastSynced(acc.lastSyncedAt)}
                   </span>
                 )}
@@ -193,7 +201,7 @@ export function TopBarSyncControl({
             {stale && (
               <button
                 type="button"
-                className="vault-account-unlink"
+                className="vault-account-action"
                 aria-label={`Reconnect ${acc.accountName}`}
                 title={`Reconnect ${acc.accountName}`}
                 onClick={() => {

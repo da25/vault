@@ -59,6 +59,7 @@ export function WatchlistView() {
     enabled: true,
   });
 
+  const activeError = watchError?.error ?? watchlistQuery.error;
   const rawError =
     (watchError?.error instanceof Error ? watchError.error.message : null) ??
     signOutError ??
@@ -111,6 +112,12 @@ export function WatchlistView() {
     !watchlistQuery.error &&
     items.length === 0 &&
     Boolean(deferredSearch);
+  const isEmptyError =
+    !isDisconnected &&
+    !watchlistQuery.isPending &&
+    Boolean(watchlistQuery.error) &&
+    items.length === 0;
+  const filterKey = `${sort}:${deferredSearch}`;
 
   return (
     <div className="vault-app">
@@ -167,27 +174,41 @@ export function WatchlistView() {
             </button>
           }
         />
+      ) : isEmptyError ? (
+        <EmptyState
+          message={
+            watchlistQuery.error instanceof Error
+              ? watchlistQuery.error.message
+              : "Could not load watchlist."
+          }
+          action={
+            <button
+              type="button"
+              className="sym-pill"
+              onClick={() => {
+                feedback(sound, "open");
+                reset();
+                void watchlistQuery.refetch();
+              }}
+            >
+              Retry
+            </button>
+          }
+        />
       ) : (
         <MediaGrid
           items={items}
+          filterKey={filterKey}
           isPending={watchlistQuery.isPending}
           hasNextPage={Boolean(watchlistQuery.hasNextPage)}
           isFetchingNextPage={watchlistQuery.isFetchingNextPage}
           isFetchNextPageError={watchlistQuery.isFetchNextPageError}
           onLoadMore={() => void watchlistQuery.fetchNextPage()}
-          onFocusSearch={() => {
-            setSearchOpen(true);
-            searchRef.current?.focus();
-          }}
           sound={sound}
-          getCardArtworkProps={(media) => ({
-            logoUrl: watchlistById.get(media.id)?.logoUrl,
-            showTitleOverlay: true,
-          })}
           renderStageFooter={(media) => (
             <WatchStatusToggles
               mediaId={media.id}
-              status="PLAN_TO_WATCH"
+              status={media.watchStatus}
               sound={sound}
               variant="stage"
               onError={(err) =>
@@ -201,9 +222,7 @@ export function WatchlistView() {
       <ErrorToast
         message={visibleMessage}
         diagnostics={
-          visibleMessage && !needsSimklAccounts
-            ? formatErrorDiagnostics(watchlistQuery.error)
-            : null
+          visibleMessage && !needsSimklAccounts ? formatErrorDiagnostics(activeError) : null
         }
         actionLabel={needsSimklAccounts ? "Accounts" : undefined}
         onRetry={

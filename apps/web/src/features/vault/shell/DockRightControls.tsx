@@ -22,7 +22,7 @@ import {
   subscribeBackendBuildSha,
 } from "@/lib/http";
 import { feedback, warmFeedback } from "../lib/feedback";
-import { isPlayerId, PLAYER_OPTIONS } from "../lib/preferences";
+import { isPlayerId, PLAYER_OPTION_GROUPS, PLAYER_OPTIONS } from "../lib/preferences";
 import { PopoverSheet } from "../ui/PopoverSheet";
 import { useVaultShell } from "./VaultShellContext";
 
@@ -125,13 +125,21 @@ export function DockRightControls() {
             >
               <Select.Popup className="vault-select-popup">
                 <Select.List className="flex flex-col gap-0.5">
-                  {PLAYER_OPTIONS.map((opt) => (
-                    <Select.Item key={opt.id} value={opt.id} className="vault-select-item">
-                      <Select.ItemText>{opt.label}</Select.ItemText>
-                      <Select.ItemIndicator>
-                        <Check size={13} />
-                      </Select.ItemIndicator>
-                    </Select.Item>
+                  {PLAYER_OPTION_GROUPS.map((group, idx) => (
+                    <Select.Group key={group.label}>
+                      {idx > 0 && <hr className="vault-menu-sep" />}
+                      <Select.GroupLabel className="vault-menu-label">
+                        {group.label}
+                      </Select.GroupLabel>
+                      {group.options.map((opt) => (
+                        <Select.Item key={opt.id} value={opt.id} className="vault-select-item">
+                          <Select.ItemText>{opt.label}</Select.ItemText>
+                          <Select.ItemIndicator>
+                            <Check size={13} aria-hidden="true" />
+                          </Select.ItemIndicator>
+                        </Select.Item>
+                      ))}
+                    </Select.Group>
                   ))}
                 </Select.List>
               </Select.Popup>
@@ -203,7 +211,7 @@ export function DockRightControls() {
       <hr className="vault-menu-sep" />
 
       <div
-        className="flex items-center justify-between gap-2 px-2 py-1 text-[10.5px] text-white/35"
+        className="flex items-center justify-between gap-2 px-2 py-1 text-[10.5px] text-white/55"
         aria-label="Build versions"
       >
         <BuildShaBadge label="UI" sha={frontendBuildSha} />
