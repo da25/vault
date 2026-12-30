@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { m } from "motion/react";
@@ -80,17 +80,14 @@ export function DetailDockMorph({
     mutation.mutate({ id: mediaId, data: { status: next } });
   }
 
-  useLayoutEffect(() => {
-    const el = titleMeasureRef.current;
-    if (!el) return;
-    setTitleWidth(el.offsetWidth);
-  }, [title]);
-
   useEffect(() => {
     const el = titleMeasureRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => {
-      setTitleWidth(el.offsetWidth);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextWidth = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+      setTitleWidth(Math.round(nextWidth));
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -138,11 +135,11 @@ export function DetailDockMorph({
           initial={false}
           animate={{
             x: scrolled ? (pill1TargetX + pill2TargetX) / 2 : 0,
-            width: scrolled ? 0 : 44,
+            scaleX: scrolled ? 0 : 1,
             opacity: scrolled ? 0 : 1,
           }}
           transition={SPLIT_SPRING}
-          className="absolute h-[28px] rounded-full bg-[#19191d]"
+          className="absolute h-[28px] w-[44px] origin-center rounded-full bg-[#19191d]"
         />
         <m.div
           initial={false}

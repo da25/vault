@@ -6,6 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { getGetCurrentUserQueryKey } from "@/lib/api/vault";
 import { warmFeedback } from "@/features/vault/lib/feedback";
+import { readRawStorage } from "@/features/vault/lib/useLocalStorage";
 import { VaultError } from "@/lib/http";
 
 const DEFAULT_STALE_TIME_MS = 30_000;
@@ -48,11 +49,21 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return client;
   });
 
-  // Pre-decode soundcn buffers once on first user interaction.
+  // Pre-decode soundcn buffers once after the first tap (deferred off the input event for INP).
   useEffect(() => {
-    const warm = () => warmFeedback();
+    let timerId: number | null = null;
+    const warm = () => {
+      if (readRawStorage("vault.sound") === "false") return;
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        warmFeedback();
+      }, 0);
+    };
     window.addEventListener("pointerdown", warm, { once: true, passive: true });
-    return () => window.removeEventListener("pointerdown", warm);
+    return () => {
+      window.removeEventListener("pointerdown", warm);
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
   }, []);
 
   return (

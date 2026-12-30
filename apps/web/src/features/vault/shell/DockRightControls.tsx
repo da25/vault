@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Select } from "@base-ui/react/select";
 import { m } from "motion/react";
 import {
@@ -21,6 +21,7 @@ import { PopoverSheet } from "../ui/PopoverSheet";
 import { useVaultShell } from "./VaultShellContext";
 
 const REAUTH_REQUIRED_STATUS = "REAUTHORIZATION_REQUIRED";
+const PLAYER_OPTION_ROW_STEP_PX = 32;
 const GLIDE_SPRING = { type: "spring" as const, stiffness: 520, damping: 36, mass: 0.7 };
 
 /** Right-side dock controls: Player dropdown + Sounds + Account link + Sign out. */
@@ -28,20 +29,7 @@ export function DockRightControls() {
   const { userName, player, onPlayerChange, sound, onSoundToggle, allAccounts, onSignOut } =
     useVaultShell();
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const playerListRef = useRef<HTMLDivElement>(null);
-  const [playerGlide, setPlayerGlide] = useState({ y: 0, height: 30, visible: false });
-
-  function movePlayerGlide(itemEl: HTMLElement) {
-    const listEl = playerListRef.current;
-    if (!listEl) return;
-    const listRect = listEl.getBoundingClientRect();
-    const itemRect = itemEl.getBoundingClientRect();
-    setPlayerGlide({
-      y: itemRect.top - listRect.top + listEl.scrollTop,
-      height: itemRect.height,
-      visible: true,
-    });
-  }
+  const [hoveredPlayerIdx, setHoveredPlayerIdx] = useState<number | null>(null);
   const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "VLC";
   const needsAttention = allAccounts.some((a) => a.status === REAUTH_REQUIRED_STATUS);
 
@@ -74,7 +62,7 @@ export function DockRightControls() {
         <Select.Root
           value={player}
           onOpenChange={(open) => {
-            if (!open) setPlayerGlide((prev) => ({ ...prev, visible: false }));
+            if (!open) setHoveredPlayerIdx(null);
           }}
           onValueChange={(value) => {
             if (value && isPlayerId(value)) {
@@ -99,27 +87,25 @@ export function DockRightControls() {
             >
               <Select.Popup className="vault-select-popup">
                 <Select.List
-                  ref={playerListRef}
                   className="vault-glide-list relative flex flex-col gap-0.5"
-                  onPointerLeave={() => setPlayerGlide((prev) => ({ ...prev, visible: false }))}
+                  onPointerLeave={() => setHoveredPlayerIdx(null)}
                 >
                   <m.div
                     aria-hidden="true"
                     initial={false}
                     animate={{
-                      y: playerGlide.y,
-                      height: playerGlide.height,
-                      opacity: playerGlide.visible ? 1 : 0,
+                      y: (hoveredPlayerIdx ?? 0) * PLAYER_OPTION_ROW_STEP_PX,
+                      opacity: hoveredPlayerIdx !== null ? 1 : 0,
                     }}
                     transition={GLIDE_SPRING}
-                    className="pointer-events-none absolute inset-x-0 top-0 rounded-[7px] bg-white/[0.1]"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[30px] rounded-[7px] bg-white/[0.1]"
                   />
-                  {PLAYER_OPTIONS.map((opt) => (
+                  {PLAYER_OPTIONS.map((opt, idx) => (
                     <Select.Item
                       key={opt.id}
                       value={opt.id}
-                      onPointerEnter={(e) => movePlayerGlide(e.currentTarget)}
-                      onFocus={(e) => movePlayerGlide(e.currentTarget)}
+                      onPointerEnter={() => setHoveredPlayerIdx(idx)}
+                      onFocus={() => setHoveredPlayerIdx(idx)}
                       className="vault-select-item"
                     >
                       <Select.ItemText>{opt.label}</Select.ItemText>

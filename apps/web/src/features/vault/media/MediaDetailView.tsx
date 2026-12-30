@@ -89,6 +89,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const castFadeRightRef = useRef<HTMLDivElement>(null);
   const castBtnLeftWrapRef = useRef<HTMLDivElement>(null);
   const castBtnRightWrapRef = useRef<HTMLDivElement>(null);
+  const castMaxScrollRef = useRef(0);
+  const castScrollRafRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
   const launchToastTimer = useRef<number | null>(null);
@@ -314,14 +316,14 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     return () => observer.disconnect();
   }, [movie?.id]);
 
-  const updateCastFadeDom = useCallback(() => {
+  const syncCastFadeFromScroll = useCallback(() => {
     const el = castRailRef.current;
     const leftEl = castFadeLeftRef.current;
     const rightEl = castFadeRightRef.current;
     const leftBtnWrap = castBtnLeftWrapRef.current;
     const rightBtnWrap = castBtnRightWrapRef.current;
     if (!el || !leftEl || !rightEl) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
+    const maxScroll = castMaxScrollRef.current;
     if (maxScroll <= 1) {
       leftEl.style.opacity = "0";
       rightEl.style.opacity = "0";
@@ -332,15 +334,24 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       return;
     }
     const FADE_RANGE_PX = 56;
-    const left = Math.min(1, Math.max(0, el.scrollLeft / FADE_RANGE_PX));
-    const right = Math.min(1, Math.max(0, (maxScroll - el.scrollLeft) / FADE_RANGE_PX));
+    const scrollLeft = el.scrollLeft;
+    const left = Math.min(1, Math.max(0, scrollLeft / FADE_RANGE_PX));
+    const right = Math.min(1, Math.max(0, (maxScroll - scrollLeft) / FADE_RANGE_PX));
     leftEl.style.opacity = String(left);
     rightEl.style.opacity = String(right);
     if (leftBtnWrap) leftBtnWrap.style.opacity = String(left);
     if (rightBtnWrap) rightBtnWrap.style.opacity = String(right);
-    setCanScrollCastLeft(el.scrollLeft > 2);
-    setCanScrollCastRight(maxScroll - el.scrollLeft > 2);
+    setCanScrollCastLeft(scrollLeft > 2);
+    setCanScrollCastRight(maxScroll - scrollLeft > 2);
   }, []);
+
+  const updateCastFadeDom = useCallback(() => {
+    if (castScrollRafRef.current !== null) return;
+    castScrollRafRef.current = window.requestAnimationFrame(() => {
+      castScrollRafRef.current = null;
+      syncCastFadeFromScroll();
+    });
+  }, [syncCastFadeFromScroll]);
 
   function scrollCastRail(direction: -1 | 1) {
     const el = castRailRef.current;
@@ -353,13 +364,23 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const castCount = enrichmentQuery.data?.cast.length ?? 0;
 
   useEffect(() => {
-    updateCastFadeDom();
     const el = castRailRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(updateCastFadeDom);
+    const measureAndSync = () => {
+      castMaxScrollRef.current = Math.max(0, el.scrollWidth - el.clientWidth);
+      syncCastFadeFromScroll();
+    };
+    measureAndSync();
+    const observer = new ResizeObserver(measureAndSync);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [castCount, updateCastFadeDom]);
+    return () => {
+      observer.disconnect();
+      if (castScrollRafRef.current !== null) {
+        window.cancelAnimationFrame(castScrollRafRef.current);
+        castScrollRafRef.current = null;
+      }
+    };
+  }, [castCount, syncCastFadeFromScroll]);
 
   function wakeHeroChrome() {
     setHeroActive(true);
