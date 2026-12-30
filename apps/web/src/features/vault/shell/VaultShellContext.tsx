@@ -2,7 +2,7 @@
 
 import "../styles/vault.css";
 import { createContext, use, useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, m } from "motion/react";
 import { parseAsString, useQueryState } from "nuqs";
@@ -271,21 +271,22 @@ function VaultAuthenticatedShell({
 export function VaultShellProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient();
   const pathname = usePathname();
+  const router = useRouter();
   const reducedMotion = usePrefersReducedMotion();
-  const [loginParam, setLoginParam] = useQueryState(LOGIN_QUERY_PARAM, parseAsString);
+  const [loginParam] = useQueryState(LOGIN_QUERY_PARAM, parseAsString);
   const [loginFailed] = useState(() => loginParam === LOGIN_FAILED_VALUE);
   const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    if (loginParam === LOGIN_FAILED_VALUE) {
-      void setLoginParam(null, { history: "replace" });
-    }
-  }, [loginParam, setLoginParam]);
 
   // Fire auth, connections/providers, and the active route's initial shelf page in parallel
   // so cold loads don't chain 3 sequential round-trips before painting LCP artwork.
   const me = useQuery(currentUserQuery());
   const conn = useVaultConnections(me.isPending || Boolean(me.data));
+
+  useEffect(() => {
+    if (!me.isPending && !me.error && !me.data) {
+      router.replace(loginFailed ? "/login?login=failed" : "/login");
+    }
+  }, [me.isPending, me.error, me.data, loginFailed, router]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -345,7 +346,7 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
       client.removeQueries({ queryKey: getListSyncsQueryKey() });
       client.removeQueries({ queryKey: getListConnectionsQueryKey() });
       client.removeQueries({ queryKey: getListProvidersQueryKey() });
-      void client.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
+      router.replace("/login");
     },
     onError: () => {
       setSigningOut(false);
@@ -361,10 +362,6 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     signOut.mutate();
   }
 
-  if (me.isPending) {
-    return <VaultGateStage mode="loading" label="Opening Vault" />;
-  }
-
   if (me.error) {
     return (
       <VaultGateStage
@@ -375,17 +372,8 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     );
   }
 
-  if (!me.data) {
-    return (
-      <VaultGateStage
-        mode="signin"
-        error={
-          loginFailed
-            ? "Sign-in failed. Make sure your Google account has a verified email and try again."
-            : undefined
-        }
-      />
-    );
+  if (me.isPending || !me.data) {
+    return <VaultGateStage mode="loading" label="Opening Vault" />;
   }
 
   return (
