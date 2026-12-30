@@ -39,20 +39,11 @@ export function VaultGateStage({
         role={isLoading ? "status" : undefined}
         aria-label={isLoading ? label : undefined}
       >
-        <m.div
+        <div
           aria-hidden="true"
-          initial={false}
-          animate={
-            isLoading && !reducedMotion
-              ? { opacity: [0.4, 0.9, 0.4], scale: [0.96, 1.06, 0.96] }
-              : { opacity: 0.78, scale: isSignIn ? 1.08 : 1 }
-          }
-          transition={
-            isLoading && !reducedMotion
-              ? { duration: 4, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }
-              : { duration: reducedMotion ? 0 : 0.45, ease: EASE_OUT_EXPO }
-          }
-          className="pointer-events-none absolute h-[300px] w-[380px] rounded-full blur-[54px]"
+          className={`pointer-events-none absolute h-[300px] w-[380px] rounded-full blur-[54px] ${
+            mode !== "error" ? "vault-gate-halo-breathing" : "opacity-[0.78]"
+          }`}
           style={{
             background:
               "radial-gradient(circle, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.025) 55%, transparent 75%)",
@@ -77,18 +68,13 @@ export function VaultGateStage({
             transition={{ duration: reducedMotion ? 0 : 0.38, ease: EASE_OUT_EXPO }}
             className="relative z-10 flex items-center justify-center"
           >
-            <m.h1
-              initial={false}
-              animate={isLoading && !reducedMotion ? { opacity: [0.62, 1, 0.62] } : { opacity: 1 }}
-              transition={
-                isLoading && !reducedMotion
-                  ? { duration: 4, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }
-                  : { duration: reducedMotion ? 0 : 0.25, ease: "easeOut" }
-              }
-              className="m-0 text-[44px] leading-none font-semibold tracking-[-0.045em] text-white"
+            <h1
+              className={`m-0 text-[44px] leading-none font-semibold tracking-[-0.045em] text-white ${
+                isLoading ? "vault-gate-wordmark-breathing" : ""
+              }`}
             >
               Vault
-            </m.h1>
+            </h1>
 
             <AnimatePresence>
               {isSignIn && (

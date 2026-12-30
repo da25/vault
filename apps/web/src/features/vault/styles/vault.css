@@ -1349,6 +1349,45 @@
   filter: blur(40px);
   pointer-events: none;
 }
+@keyframes vault-gate-halo-breathe {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+@keyframes vault-gate-wordmark-breathe {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.vault-gate-halo-breathing {
+  animation: vault-gate-halo-breathe 4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.vault-gate-wordmark-breathing {
+  animation: vault-gate-wordmark-breathe 4s ease-in-out infinite;
+  will-change: opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault-gate-halo-breathing {
+    animation: none;
+    opacity: 0.78;
+    transform: none;
+  }
+  .vault-gate-wordmark-breathing {
+    animation: none;
+    opacity: 1;
+  }
+}
 .vault-gate-card {
   position: relative;
   z-index: 1;
