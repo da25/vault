@@ -1424,7 +1424,7 @@
   will-change: transform, opacity;
 }
 .vault-gate-wordmark-breathing {
-  animation: vault-gate-wordmark-breathe 4s ease-in-out infinite;
+  animation: vault-gate-wordmark-breathe 8s ease-in-out infinite;
   will-change: opacity;
 }
 @media (prefers-reduced-motion: reduce) {
