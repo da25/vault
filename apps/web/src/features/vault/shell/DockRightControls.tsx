@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Select } from "@base-ui/react/select";
 import { m } from "motion/react";
 import {
@@ -115,20 +115,18 @@ export function DockRightControls() {
                     className="pointer-events-none absolute inset-x-0 top-0 rounded-[7px] bg-white/[0.1]"
                   />
                   {PLAYER_OPTIONS.map((opt) => (
-                    <Fragment key={opt.id}>
-                      {opt.id === "copy" && <hr className="vault-menu-sep" />}
-                      <Select.Item
-                        value={opt.id}
-                        onPointerEnter={(e) => movePlayerGlide(e.currentTarget)}
-                        onFocus={(e) => movePlayerGlide(e.currentTarget)}
-                        className="vault-select-item"
-                      >
-                        <Select.ItemText>{opt.label}</Select.ItemText>
-                        <Select.ItemIndicator>
-                          <Check size={13} aria-hidden="true" />
-                        </Select.ItemIndicator>
-                      </Select.Item>
-                    </Fragment>
+                    <Select.Item
+                      key={opt.id}
+                      value={opt.id}
+                      onPointerEnter={(e) => movePlayerGlide(e.currentTarget)}
+                      onFocus={(e) => movePlayerGlide(e.currentTarget)}
+                      className="vault-select-item"
+                    >
+                      <Select.ItemText>{opt.label}</Select.ItemText>
+                      <Select.ItemIndicator>
+                        <Check size={13} aria-hidden="true" />
+                      </Select.ItemIndicator>
+                    </Select.Item>
                   ))}
                 </Select.List>
               </Select.Popup>

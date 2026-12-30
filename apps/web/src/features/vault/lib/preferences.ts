@@ -1,13 +1,12 @@
 import { useLocalStorage } from "usehooks-ts";
 
-export type PlayerId = "iina" | "infuse" | "vlc" | "vidhub" | "copy";
+export type PlayerId = "iina" | "infuse" | "vlc" | "vidhub";
 
 export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: string }[] = [
   { id: "iina", label: "IINA" },
   { id: "infuse", label: "Infuse" },
   { id: "vlc", label: "VLC" },
   { id: "vidhub", label: "VidHub" },
-  { id: "copy", label: "Copy URL" },
 ];
 
 const DEFAULT_PLAYER_ID: PlayerId = "vlc";
@@ -60,29 +59,14 @@ export function buildPlayerUri(player: PlayerId, streamPath: string): string {
       return `open-vidhub://x-callback-url/open?url=${encodeURIComponent(absolute)}`;
     case "iina":
       return `iina://weblink?url=${encodeURIComponent(absolute)}`;
-    case "copy":
-      return absolute;
     case "vlc":
     default:
       return `vlc://${absolute}`;
   }
 }
 
-export async function launchInPlayer(
-  player: PlayerId,
-  streamPath: string,
-): Promise<"copied" | "launched"> {
-  if (player === "copy") {
-    const url = absoluteStreamUrl(streamPath);
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(url);
-      return "copied";
-    }
-    window.prompt("Stream URL", url);
-    return "copied";
-  }
+export function launchInPlayer(player: PlayerId, streamPath: string): void {
   window.location.assign(buildPlayerUri(player, streamPath));
-  return "launched";
 }
 
 export function formatBytes(bytes: number): string {
