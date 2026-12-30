@@ -45,9 +45,11 @@ import { VaultPageTransition, VaultViewTransition } from "../ui/VaultViewTransit
 import {
   ArtworkImage,
   CAST_AVATAR_ARTWORK,
+  CAST_AVATAR_SIZES,
   HERO_BACKDROP_ARTWORK,
   HERO_BACKDROP_SIZES,
   HERO_LOGO_ARTWORK,
+  HERO_LOGO_SIZES,
 } from "./ArtworkImage";
 import { DetailDockMorph } from "./DetailDockMorph";
 import { MediaControlButton } from "./MediaControlButton";
@@ -117,6 +119,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [trailerPlaying, setTrailerPlaying] = useState(false);
   const [dwellElapsed, setDwellElapsed] = useState(() => Boolean(handoff));
   const [manualTrailerEnabled, setManualTrailerEnabled] = useState(false);
+  const [trailerActivated, setTrailerActivated] = useState(() => Boolean(handoff));
   const [launchNotice, setLaunchNotice] = useState<{
     playerLabel: string;
     streamUrl: string;
@@ -165,7 +168,21 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const movie = mediaQuery.data;
   const youtubeTrailerKey = movie?.youtubeTrailerKey ?? null;
-  const trailerAllowed = !reducedMotion || manualTrailerEnabled;
+  const saveData =
+    typeof navigator !== "undefined" &&
+    Boolean(
+      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+    );
+  const trailerAllowed = (!reducedMotion && !saveData) || manualTrailerEnabled;
+  if (
+    !trailerActivated &&
+    trailerAllowed &&
+    Boolean(youtubeTrailerKey) &&
+    (dwellElapsed || manualTrailerEnabled) &&
+    !scrolledPastHero
+  ) {
+    setTrailerActivated(true);
+  }
   const trailerVisible =
     Boolean(youtubeTrailerKey) &&
     trailerAllowed &&
@@ -191,6 +208,18 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     const timer = window.setTimeout(() => setDwellElapsed(true), HERO_FANART_DWELL_MS);
     return () => window.clearTimeout(timer);
   }, [handoff, mediaId]);
+
+  useEffect(() => {
+    if (!trailerPlaying) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({
+        event: "command",
+        func: scrolledPastHero ? "pauseVideo" : "playVideo",
+        args: [],
+      }),
+      "*",
+    );
+  }, [scrolledPastHero, trailerPlaying]);
 
   useEffect(() => {
     if (!trailerAllowed || !youtubeTrailerKey) return;
@@ -583,7 +612,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
                   )}
 
-                  {trailerAllowed && ambientTrailerSrc && (
+                  {trailerActivated && trailerAllowed && ambientTrailerSrc && (
                     <div
                       className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
                         trailerVisible ? "opacity-100" : "opacity-0"
@@ -706,6 +735,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                         <ArtworkImage
                           src={movie.logoUrl}
                           artwork={HERO_LOGO_ARTWORK}
+                          sizes={HERO_LOGO_SIZES}
                           alt={movie.title}
                           width={420}
                           height={140}
@@ -855,6 +885,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                               <ArtworkImage
                                 src={person.profileUrl}
                                 artwork={CAST_AVATAR_ARTWORK}
+                                sizes={CAST_AVATAR_SIZES}
                                 alt={person.name}
                                 width={200}
                                 height={267}

@@ -9,6 +9,8 @@ import { parseAsString, useQueryState } from "nuqs";
 import { logout } from "@/lib/http";
 import {
   getGetCurrentUserQueryKey,
+  getGetMediaEnrichmentQueryOptions,
+  getGetMediaQueryOptions,
   getListConnectionsQueryKey,
   getListMediaInfiniteQueryKey,
   getListMediaInfiniteQueryOptions,
@@ -34,6 +36,9 @@ import { VaultGateStage } from "./VaultGateStage";
 const LOGIN_QUERY_PARAM = "login";
 const LOGIN_FAILED_VALUE = "failed";
 const ROUTE_PREFETCH_STALE_TIME_MS = 60_000;
+const ENRICHMENT_PREFETCH_STALE_TIME_MS = 30 * 60_000;
+const MEDIA_UUID_ROUTE_PATTERN =
+  /^\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const ENTRY_CEREMONY_STORAGE_KEY = "vault:entry-ceremony-shown";
 const ENTRY_CEREMONY_DURATION_MS = 880;
 const CRT_EXIT_DURATION_MS = 600;
@@ -290,10 +295,10 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (pathname === "/library" && !params.has("conn")) {
-      const sort = parseLibrarySort(params.get("sort"));
-      const watched = parseLibraryWatched(params.get("watched"));
-      const search = (params.get("q") ?? "").trim();
+    if ((pathname === "/library" || pathname === "/") && !params.has("conn")) {
+      const sort = pathname === "/" ? "RECENT" : parseLibrarySort(params.get("sort"));
+      const watched = pathname === "/" ? "ALL" : parseLibraryWatched(params.get("watched"));
+      const search = pathname === "/" ? "" : (params.get("q") ?? "").trim();
       void client.prefetchInfiniteQuery({
         ...getListMediaInfiniteQueryOptions(
           {
@@ -318,6 +323,21 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
       const sort = parseWatchlistSort(params.get("sort"));
       const search = (params.get("q") ?? "").trim();
       void client.prefetchInfiniteQuery(watchlistInfiniteQueryOptions({ sort, search }));
+    } else {
+      const mediaMatch = MEDIA_UUID_ROUTE_PATTERN.exec(pathname);
+      if (mediaMatch?.[1]) {
+        const mediaId = mediaMatch[1];
+        void client.prefetchQuery(
+          getGetMediaQueryOptions(mediaId, {
+            query: { staleTime: ROUTE_PREFETCH_STALE_TIME_MS },
+          }),
+        );
+        void client.prefetchQuery(
+          getGetMediaEnrichmentQueryOptions(mediaId, {
+            query: { staleTime: ENRICHMENT_PREFETCH_STALE_TIME_MS },
+          }),
+        );
+      }
     }
     // Intentionally run once on cold mount; subsequent SPA transitions fetch directly in each view.
     // eslint-disable-next-line react-hooks/exhaustive-deps

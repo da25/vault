@@ -22,7 +22,12 @@ export interface ArtworkOptions {
 function buildWsrvUrl(rawUrl: string, options: ArtworkOptions | undefined, width: number): string {
   const quality = options?.quality ?? DEFAULT_ARTWORK_QUALITY;
   const parts = [`url=${encodeURIComponent(rawUrl)}`, `w=${width}`];
-  if (options?.height) parts.push(`h=${options.height}`);
+  if (options?.height) {
+    const baseWidth = options.width ?? DEFAULT_ARTWORK_WIDTH;
+    const scaledHeight =
+      width === baseWidth ? options.height : Math.round((options.height * width) / baseWidth);
+    parts.push(`h=${scaledHeight}`);
+  }
   if (options?.fit) parts.push(`fit=${options.fit}`);
   if (options?.align) parts.push(`a=${options.align}`);
   parts.push("we");

@@ -4,18 +4,27 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { resolveArtworkSources, type ArtworkOptions } from "../lib/artwork";
 
 export const CARD_BACKDROP_ARTWORK: ArtworkOptions = { width: 960, widths: [480, 720, 960] };
-export const CARD_BACKDROP_SIZES = "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw";
-export const CARD_LOGO_ARTWORK: ArtworkOptions = { width: 480, trim: 10 };
-export const HERO_BACKDROP_ARTWORK: ArtworkOptions = { width: 1600, widths: [800, 1280, 1600] };
+export const CARD_BACKDROP_SIZES =
+  "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (min-width: 1680px) 540px, 33vw";
+export const CARD_LOGO_ARTWORK: ArtworkOptions = { width: 480, widths: [240, 360, 480], trim: 10 };
+export const CARD_LOGO_SIZES = "(max-width: 640px) 72vw, (max-width: 1024px) 36vw, 24vw";
+export const DECORATIVE_GLOW_ARTWORK: ArtworkOptions = { width: 96, quality: 50 };
+export const HERO_BACKDROP_ARTWORK: ArtworkOptions = {
+  width: 1600,
+  widths: [640, 960, 1280, 1600],
+};
 export const HERO_BACKDROP_SIZES = "100vw";
-export const HERO_LOGO_ARTWORK: ArtworkOptions = { width: 640, trim: 10 };
+export const HERO_LOGO_ARTWORK: ArtworkOptions = { width: 640, widths: [320, 480, 640], trim: 10 };
+export const HERO_LOGO_SIZES = "(max-width: 640px) 300px, 400px";
 export const CAST_AVATAR_ARTWORK: ArtworkOptions = {
   width: 240,
+  widths: [120, 240],
   height: 320,
   fit: "cover",
   align: "attention",
   quality: 82,
 };
+export const CAST_AVATAR_SIZES = "118px";
 
 /**
  * Single artwork primitive backed by wsrv.nl WebP optimization with automatic origin fallback.
