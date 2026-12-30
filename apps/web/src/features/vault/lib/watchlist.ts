@@ -3,7 +3,7 @@ import { listWatchlist } from "../../../lib/api/vault.ts";
 import type { ListWatchlistSort, WatchlistMedia } from "../../../lib/api/vault.schemas.ts";
 import type { Media } from "./queries.ts";
 
-export const WATCHLIST_PAGE_SIZE = 18;
+export const WATCHLIST_PAGE_SIZE = 36;
 const WATCHLIST_STALE_TIME_MS = 60_000;
 
 export type WatchlistSort = ListWatchlistSort;
