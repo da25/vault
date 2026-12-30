@@ -137,7 +137,7 @@ internal class SimklWatchlistServiceTests {
         every { client.fetchActivities(active.credentials) } returns
             SimklActivities("2026-12-25T09:00:00Z", "2026-12-25T09:00:00Z")
         every { client.fetchAllMovies(active.credentials) } returns listOf(item)
-        every { canonicalMedia.upsertMovie(any()) } returns mediaId
+        every { canonicalMedia.upsertMovies(any()) } returns listOf(mediaId)
         justRun { repository.upsertWatchStatuses(accountId, any()) }
         every { repository.retainOnlySimklIds(accountId, setOf(42L)) } returns 0
         justRun { repository.saveSyncState(accountId, any(), any(), any(), any()) }
@@ -204,6 +204,7 @@ internal class SimklWatchlistServiceTests {
         every { client.fetchAllMovies(active.credentials, dateFrom = "2026-12-24T00:00:00Z") } returns
             listOf(item1)
         every { client.fetchAllMovieSimklIds(active.credentials) } returns setOf(1L, 2L)
+        every { canonicalMedia.upsertMovies(any()) } returns listOf(mediaId1)
         every { canonicalMedia.upsertMovie(any()) } returns mediaId1
         justRun { repository.upsertWatchStatuses(accountId, any()) }
         every { repository.retainOnlySimklIds(accountId, setOf(1L, 2L)) } returns 1
@@ -238,7 +239,8 @@ internal class SimklWatchlistServiceTests {
         assertThat(page.items).hasSize(2)
         assertThat(page.items[0].youtubeTrailerKey).isEqualTo("yt1")
         assertThat(page.items[1].youtubeTrailerKey).isNull()
-        verify(exactly = 2) { canonicalMedia.upsertMovie(any()) }
+        verify(exactly = 1) { canonicalMedia.upsertMovies(any()) }
+        verify(exactly = 1) { canonicalMedia.upsertMovie(any()) }
     }
 
     @Test

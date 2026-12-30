@@ -180,7 +180,7 @@ class SimklWatchlistService(
             if (isInitialSync) {
                 val pulled = client.fetchAllMovies(creds)
                 transactions.executeWithoutResult {
-                    val statuses = pulled.map { item -> upsertCanonicalAndStatus(item) }
+                    val statuses = upsertCanonicalAndStatuses(pulled)
                     repository.upsertWatchStatuses(accountId, statuses)
                     repository.retainOnlySimklIds(accountId, pulled.map { it.simklId }.toSet())
                     repository.saveSyncState(
@@ -200,7 +200,7 @@ class SimklWatchlistService(
                 val activeIds = client.fetchAllMovieSimklIds(creds)
                 var removed = 0
                 transactions.executeWithoutResult {
-                    val statuses = delta.map { item -> upsertCanonicalAndStatus(item) }
+                    val statuses = upsertCanonicalAndStatuses(delta)
                     repository.upsertWatchStatuses(accountId, statuses)
                     removed = repository.retainOnlySimklIds(accountId, activeIds)
                     repository.saveSyncState(
@@ -219,15 +219,22 @@ class SimklWatchlistService(
         }
     }
 
-    private fun upsertCanonicalAndStatus(item: SimklMovieListItem): WatchStatusUpsert {
-        val externalIds =
-            buildList {
-                add(ExternalIdRef(MediaMetadataSources.SIMKL, item.simklId.toString(), item.slug))
-                item.tmdbId?.let { add(ExternalIdRef(MediaMetadataSources.TMDB, it.toString())) }
-                item.imdbId?.takeIf { it.isNotBlank() }?.let { add(ExternalIdRef(MediaMetadataSources.IMDB, it)) }
-            }
-        val mediaId =
-            canonicalMedia.upsertMovie(
+    private fun upsertCanonicalAndStatuses(items: List<SimklMovieListItem>): List<WatchStatusUpsert> {
+        if (items.isEmpty()) {
+            return emptyList()
+        }
+        val upserts =
+            items.map { item ->
+                val externalIds =
+                    buildList {
+                        add(ExternalIdRef(MediaMetadataSources.SIMKL, item.simklId.toString(), item.slug))
+                        item.tmdbId?.let { add(ExternalIdRef(MediaMetadataSources.TMDB, it.toString())) }
+                        item.imdbId?.takeIf { it.isNotBlank() }?.let {
+                            add(
+                                ExternalIdRef(MediaMetadataSources.IMDB, it),
+                            )
+                        }
+                    }
                 CanonicalMovieUpsert(
                     source = MediaMetadataSources.SIMKL,
                     externalIds = externalIds,
@@ -235,20 +242,23 @@ class SimklWatchlistService(
                     year = item.year,
                     posterUrl = item.posterPath?.takeIf { it.isNotBlank() }?.let { "$SIMKL_POSTER_BASE/${it}_w.webp" },
                     authoritativeCoreFields = false,
-                ),
-            )
-        val statusValue =
-            when (item.status) {
-                SimklMovieStatus.PLAN_TO_WATCH -> STATUS_PLAN_TO_WATCH
-                SimklMovieStatus.WATCHED -> STATUS_WATCHED
-                SimklMovieStatus.DROPPED -> STATUS_DROPPED
+                )
             }
-        return WatchStatusUpsert(
-            mediaId = mediaId,
-            status = statusValue,
-            addedAt = item.addedAt,
-            watchedAt = item.watchedAt,
-        )
+        val mediaIds = canonicalMedia.upsertMovies(upserts)
+        return items.zip(mediaIds) { item, mediaId ->
+            val statusValue =
+                when (item.status) {
+                    SimklMovieStatus.PLAN_TO_WATCH -> STATUS_PLAN_TO_WATCH
+                    SimklMovieStatus.WATCHED -> STATUS_WATCHED
+                    SimklMovieStatus.DROPPED -> STATUS_DROPPED
+                }
+            WatchStatusUpsert(
+                mediaId = mediaId,
+                status = statusValue,
+                addedAt = item.addedAt,
+                watchedAt = item.watchedAt,
+            )
+        }
     }
 
     private fun isFresh(state: WatchStatusSyncState?, now: OffsetDateTime): Boolean {
