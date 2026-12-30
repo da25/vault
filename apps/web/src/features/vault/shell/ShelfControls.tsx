@@ -86,6 +86,8 @@ export function FilmFilledIcon({ size = 13, className }: { size?: number; classN
   );
 }
 
+let lastVaultTabState: { x: number; hasActive: boolean } | null = null;
+
 /** Route-based segmented navigation between `/library` and `/watchlist` with spring-gliding thumb and active-tab scroll-to-top. */
 export function VaultTabs() {
   const pathname = usePathname();
@@ -93,14 +95,28 @@ export function VaultTabs() {
   const isLibrary = pathname === "/library";
   const isWatchlist = pathname === "/watchlist";
   const hasActive = isLibrary || isWatchlist;
+  const [mountFrom] = useState(() => lastVaultTabState);
+  const targetX = hasActive ? (isWatchlist ? 36 : 0) : (mountFrom?.x ?? 0);
+
+  useEffect(() => {
+    lastVaultTabState = { x: targetX, hasActive };
+  }, [targetX, hasActive]);
+
+  const initialThumb = mountFrom
+    ? {
+        x: mountFrom.hasActive ? mountFrom.x : targetX,
+        opacity: mountFrom.hasActive ? 1 : 0,
+        scale: mountFrom.hasActive ? 1 : 0.88,
+      }
+    : false;
 
   return (
     <nav className="vault-tab-group" aria-label="Vault view">
       <m.span
         aria-hidden="true"
-        initial={false}
+        initial={initialThumb}
         animate={{
-          x: isWatchlist ? 36 : 0,
+          x: targetX,
           opacity: hasActive ? 1 : 0,
           scale: hasActive ? 1 : 0.88,
         }}
