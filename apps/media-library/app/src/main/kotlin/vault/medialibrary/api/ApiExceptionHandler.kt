@@ -16,6 +16,7 @@ import vault.medialibrary.connection.AuthorizationNotFoundException
 import vault.medialibrary.connection.ConnectionBusyException
 import vault.medialibrary.connection.ConnectionNotFoundException
 import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
+import vault.medialibrary.connection.ProviderNotConfiguredException
 import vault.medialibrary.connection.ReconnectMismatchException
 import vault.medialibrary.connection.UnsupportedProviderException
 import vault.medialibrary.http.UpstreamServiceException
@@ -23,7 +24,6 @@ import vault.medialibrary.http.parseRetryAfterOrNull
 import vault.medialibrary.http.toSecondsCeiling
 import vault.medialibrary.integrations.simkl.SimklAuthorizationDeniedException
 import vault.medialibrary.integrations.simkl.SimklDeviceSessionExpiredException
-import vault.medialibrary.integrations.simkl.SimklNotConfiguredException
 import vault.medialibrary.library.InventoryAccountNotFoundException
 import vault.medialibrary.library.LibraryMovieNotFoundException
 import vault.medialibrary.playback.PlaybackCopyNotFoundException
@@ -101,7 +101,7 @@ class ApiExceptionHandler(private val clock: Clock) {
         },
     )
 
-    @ExceptionHandler(SimklNotConfiguredException::class)
+    @ExceptionHandler(ProviderNotConfiguredException::class)
     fun serviceUnavailable(error: RuntimeException): ProblemDetail =
         problem(HttpStatus.SERVICE_UNAVAILABLE, error, "provider-not-configured")
 

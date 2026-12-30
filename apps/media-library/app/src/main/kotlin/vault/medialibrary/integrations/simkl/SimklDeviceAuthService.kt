@@ -8,6 +8,7 @@ import vault.medialibrary.concurrency.releaseOnFailure
 import vault.medialibrary.connection.AuthorizedAccount
 import vault.medialibrary.connection.ConnectionBusyException
 import vault.medialibrary.connection.LinkedAccountRepository
+import vault.medialibrary.connection.ProviderNotConfiguredException
 import vault.medialibrary.connection.authorization.AccountAuthorizationRepository
 import vault.medialibrary.connection.authorization.AuthorizationAttempt
 import vault.medialibrary.connection.authorization.ConnectionAuthorization
@@ -28,8 +29,6 @@ import kotlin.uuid.Uuid
 import kotlin.uuid.toJavaUuid
 
 private const val SLOW_DOWN_INCREMENT_SECONDS = 5
-
-class SimklNotConfiguredException : RuntimeException("Simkl watchlist is not configured")
 
 class SimklDeviceSessionExpiredException : RuntimeException("Simkl authorization code expired. Start again.")
 
@@ -65,7 +64,7 @@ class SimklDeviceAuthService(
 
     override fun start(userId: UUID, target: AuthorizedAccount?): ConnectionAuthorization.Pending {
         if (!oauth.isConfigured()) {
-            throw SimklNotConfiguredException()
+            throw ProviderNotConfiguredException()
         }
         val device = oauth.requestDeviceCode()
         val attemptId = Uuid.generateV7().toJavaUuid()
@@ -95,6 +94,9 @@ class SimklDeviceAuthService(
             ?: return find(userId, attemptId)
         val leaseId = requireNotNull(claimed.leaseId)
         return releaseOnFailure(release = { authorizations.release(attemptId, leaseId) }) {
+            if (!oauth.isConfigured()) {
+                throw ProviderNotConfiguredException()
+            }
             val state = decodeState(userId, claimed)
             when (val result = oauth.pollDeviceToken(state.deviceCode)) {
                 SimklDevicePollResult.Pending -> {

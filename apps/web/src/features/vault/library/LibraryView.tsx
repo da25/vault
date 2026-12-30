@@ -54,7 +54,7 @@ export function LibraryView() {
   const client = useQueryClient();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
-    debridAccounts,
+    inventoryAccounts,
     watchlistAccount,
     sound,
     signOutError,
@@ -81,12 +81,14 @@ export function LibraryView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
-  const hasDebrid = !isConnectionsPending && debridAccounts.length > 0;
-  const debridIdSet = new Set(debridAccounts.map((a) => a.id));
-  const effectiveConnectionIds = selectedIds.filter((id) => debridIdSet.has(id));
-  const activeDebridIds = debridAccounts.filter((a) => a.status === "ACTIVE").map((a) => a.id);
+  const hasInventory = !isConnectionsPending && inventoryAccounts.length > 0;
+  const inventoryIdSet = new Set(inventoryAccounts.map((a) => a.id));
+  const effectiveConnectionIds = selectedIds.filter((id) => inventoryIdSet.has(id));
+  const activeInventoryIds = inventoryAccounts
+    .filter((a) => a.status === "ACTIVE")
+    .map((a) => a.id);
   const defaultSyncIds =
-    activeDebridIds.length > 0 ? activeDebridIds : debridAccounts.map((a) => a.id);
+    activeInventoryIds.length > 0 ? activeInventoryIds : inventoryAccounts.map((a) => a.id);
 
   useWatchlistRefresh(watchlistAccount);
   const watched = effectiveWatchFilter(requestedWatchFilter, watchlistAccount?.status === "ACTIVE");
@@ -101,7 +103,7 @@ export function LibraryView() {
     },
     {
       query: {
-        enabled: isConnectionsPending ? selectedIds.length === 0 : hasDebrid,
+        enabled: isConnectionsPending ? selectedIds.length === 0 : hasInventory,
         initialPageParam: undefined,
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         placeholderData: keepPreviousData,
@@ -154,18 +156,18 @@ export function LibraryView() {
     );
   }
 
-  const isPending = hasDebrid && mediaQuery.isPending;
+  const isPending = hasInventory && mediaQuery.isPending;
   const hasWatchFilter = watched !== "ALL";
   const hasConnectionFilter = effectiveConnectionIds.length > 0;
   const hasBrowseableItems =
-    hasDebrid &&
+    hasInventory &&
     (items.length > 0 ||
       Boolean(deferredSearch) ||
       hasWatchFilter ||
       hasConnectionFilter ||
       isPending);
   const isEmpty =
-    hasDebrid &&
+    hasInventory &&
     !isPending &&
     !mediaQuery.error &&
     items.length === 0 &&
@@ -173,12 +175,13 @@ export function LibraryView() {
     !hasWatchFilter &&
     !hasConnectionFilter;
   const isNoMatch =
-    hasDebrid &&
+    hasInventory &&
     !isPending &&
     !mediaQuery.error &&
     items.length === 0 &&
     (Boolean(deferredSearch) || hasWatchFilter || hasConnectionFilter);
-  const isEmptyError = hasDebrid && !isPending && Boolean(mediaQuery.error) && items.length === 0;
+  const isEmptyError =
+    hasInventory && !isPending && Boolean(mediaQuery.error) && items.length === 0;
   const filterKey = `${sort}:${watched}:${deferredSearch}:${effectiveConnectionIds.join(",")}`;
 
   return (
@@ -203,19 +206,19 @@ export function LibraryView() {
                 onChange={(next) => void setWatched(next)}
               />
             )}
-            {hasBrowseableItems && debridAccounts.length > 1 && (
+            {hasBrowseableItems && inventoryAccounts.length > 1 && (
               <ConnectionFilterControl
-                accounts={debridAccounts}
+                accounts={inventoryAccounts}
                 selectedIds={effectiveConnectionIds}
                 sound={sound}
                 onChange={(nextIds) => void setSelectedIds(nextIds.length > 0 ? nextIds : null)}
               />
             )}
-            {hasDebrid && (
+            {hasInventory && (
               <TopBarSyncControl
                 syncPhase={syncState.phase}
                 sound={sound}
-                accounts={debridAccounts}
+                accounts={inventoryAccounts}
                 runningConnectionIds={[...syncState.runningConnectionIds]}
                 onSyncTrigger={syncState.startSync}
                 onSyncStop={syncState.stopSync}
@@ -244,7 +247,7 @@ export function LibraryView() {
 
       <VaultPageTransition>
         <div className="flex-1">
-          {!hasDebrid ? (
+          {!hasInventory ? (
             <ConnectFlow
               sound={sound}
               capability="INVENTORY"

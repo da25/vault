@@ -8,13 +8,14 @@ import {
   refreshWatchlist,
   useCancelConnectionAuthorization,
   useCreateConnectionAuthorization,
-  useListProviders,
 } from "@/lib/api/vault";
 import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
 import { watchlistInfiniteQueryOptions } from "../lib/watchlist";
 import type { DevicePrompt, ManagedAccount } from "./ConnectGate";
 
-const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
+import { useVaultShell } from "../shell/VaultShellContext";
+import { canLink } from "../lib/linkedAccounts";
+
 const DEFAULT_AUTH_TTL_MS = 10 * 60_000;
 const PENDING_AUTH_STATUS = "PENDING";
 
@@ -33,7 +34,7 @@ export interface PendingAuthTarget {
 
 /**
  * Shared device-code authorization lifecycle for both inline shelf gates (`ConnectFlow`)
- * and the `/accounts` pairing modal (`AccountsPage`).
+ * and the `/account` pairing modal (`AccountsPage`).
  */
 export function useProviderAuthorization({
   capability,
@@ -48,16 +49,9 @@ export function useProviderAuthorization({
   const [problem, setProblem] = useState<string>();
   const [target, setTarget] = useState<PendingAuthTarget | null>(null);
 
-  const providersQuery = useListProviders({
-    query: {
-      staleTime: PROVIDERS_STALE_TIME_MS,
-      select: (res) => res.items,
-    },
-  });
-
-  const allProviders = providersQuery.data ?? [];
+  const { providers: allProviders, allAccounts } = useVaultShell();
   const filteredProviders = allProviders.filter(
-    (p) => !capability || p.capabilities.includes(capability),
+    (p) => (!capability || p.capabilities.includes(capability)) && canLink(p, allAccounts),
   );
 
   const start = useCreateConnectionAuthorization({
@@ -76,11 +70,8 @@ export function useProviderAuthorization({
   const activeAuthProvider = authorization
     ? allProviders.find((p) => p.id === authorization.provider)
     : undefined;
-  const supportsInventory =
-    activeAuthProvider?.capabilities.includes("INVENTORY") ??
-    authorization?.provider === "real_debrid";
-  const supportsWatchlist =
-    activeAuthProvider?.capabilities.includes("WATCHLIST") ?? authorization?.provider === "simkl";
+  const supportsInventory = activeAuthProvider?.capabilities.includes("INVENTORY");
+  const supportsWatchlist = activeAuthProvider?.capabilities.includes("WATCHLIST");
 
   const notifyConnected = useEffectEvent((startedSyncs?: Sync[]) => {
     setAuthorization(undefined);
@@ -157,8 +148,7 @@ export function useProviderAuthorization({
   const error =
     problem ??
     (start.error instanceof Error ? start.error.message : undefined) ??
-    (cancel.error instanceof Error ? cancel.error.message : undefined) ??
-    (providersQuery.error instanceof Error ? providersQuery.error.message : undefined);
+    (cancel.error instanceof Error ? cancel.error.message : undefined);
 
   const flow = authorization?.status === PENDING_AUTH_STATUS ? authorization.flow : undefined;
   const providerLabel = activeAuthProvider?.displayName ?? authorization?.provider ?? "Provider";
@@ -175,12 +165,16 @@ export function useProviderAuthorization({
     : undefined;
 
   function startConnect(providerId: Provider["id"]) {
-    const provider = allProviders.find((p) => p.id === providerId);
+    const provider = filteredProviders.find((p) => p.id === providerId);
+    if (!provider) {
+      setProblem("This account cannot be added right now.");
+      return;
+    }
     setProblem(undefined);
     setTarget({
       providerId,
-      providerLabel: provider?.displayName ?? providerId,
-      logoUrl: provider?.logoUrl,
+      providerLabel: provider.displayName,
+      logoUrl: provider.logoUrl,
     });
     start.mutate({
       data: {
@@ -220,11 +214,10 @@ export function useProviderAuthorization({
 
   return {
     providers: filteredProviders,
-    allProviders,
     device,
     target,
     isStarting: start.isPending,
-    isPending: start.isPending || cancel.isPending || providersQuery.isPending,
+    isPending: start.isPending || cancel.isPending,
     error,
     startConnect,
     startReconnect,

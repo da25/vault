@@ -74,6 +74,10 @@ Separate three questions. Which operations are installed for this service? Is th
 
 Each consuming feature defines a small operation. Inventory needs pages, identification needs sanitized evidence, playback needs a resolved stream, and watch import needs changes and authoritative membership. The adapter translates a remote protocol. Index implementations by service and reject duplicate registrations. Keep ordinary cancellation and polling ownership in accounts. Resolve the attempt once by owner before dispatch. Reconnect checks the intended target and generation on completion. Add-account may create another link. Keep RD's intermediate checkpoints and Simkl's OAuth polling details private.
 
+A saved link and an installed service answer different questions. The Accounts page lists every owned link, including a link whose service is no longer configured. Keep that link locally removable, suppress reconnect until configuration returns, and explain that the owner may need to revoke access on the provider's website. A missing installation setting produces a provider-not-configured problem on remote operations. It must never mark credentials as rejected. Local watchlist reads remain independent of the remote service.
+
+Use advertised cardinality for new links and capabilities for actions. Inventory support alone permits browsing. It never implies playback or copying a stream URL. The backend enforces these rules again when the operation runs.
+
 Derive public discovery from configured operations. Evidence is internal. An inventory import that requires evidence must have that binding. Watchlist support requires a configured watch importer. An outage affects freshness, not installation. Unknown services fail closed. The UI uses advertised support, never hard-coded service names as a substitute for authorization. Test a second inventory adapter with no playback. No library SQL should change.
 
 ## Read paths

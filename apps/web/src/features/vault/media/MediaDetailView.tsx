@@ -77,7 +77,7 @@ const HERO_LOGO_STYLE = {
 export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const router = useRouter();
   const client = useQueryClient();
-  const { debridAccounts, watchlistAccount, player, sound } = useVaultShell();
+  const { allAccounts, watchlistAccount, player, sound } = useVaultShell();
   const { copiedKey, markCopied } = useCopyFeedback<string>();
 
   const heroRef = useRef<HTMLDivElement>(null);
@@ -494,7 +494,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const recommendations = enrichmentQuery.data?.recommendations ?? [];
   const similar = enrichmentQuery.data?.similar ?? [];
   const { simklUrl, imdbId, tmdbId } = movie.externalIds;
-  const debridAccountById = new Map(debridAccounts.map((a) => [a.id, a]));
+  const accountById = new Map(allAccounts.map((a) => [a.id, a]));
   const entriesWithBadges = movie.entries.map((entry) => ({
     entry,
     badges: extractReleaseBadges(entry.name),
@@ -804,7 +804,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     title={movie.title}
                     entriesWithBadges={entriesWithBadges}
                     hasOverviewOrDirector={Boolean(movie.overview || movie.director)}
-                    debridAccountById={debridAccountById}
+                    accountById={accountById}
                     specColumns={specColumns}
                     longestSizeLabel={longestSizeLabel}
                     imdbId={imdbId}

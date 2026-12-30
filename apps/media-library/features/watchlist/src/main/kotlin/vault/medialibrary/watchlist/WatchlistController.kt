@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import vault.medialibrary.connection.ProviderNotConfiguredException
+import vault.medialibrary.connection.provider.ProviderCapability
+import vault.medialibrary.connection.provider.ServiceCatalog
 import vault.medialibrary.identity.AppPrincipal
 import vault.medialibrary.watchlist.enrichment.SimklMovieEnrichment
 import vault.medialibrary.watchlist.query.WatchlistReader
@@ -34,6 +37,7 @@ private const val MAX_WATCHLIST_LIMIT = 36L
 @RestController
 @RequestMapping(WATCHLIST_PATH, produces = [HttpMediaType.APPLICATION_JSON_VALUE])
 internal class WatchlistController(
+    private val services: ServiceCatalog,
     private val watchlist: WatchlistReader,
     private val coordinator: SimklRefreshCoordinator,
     private val enrichment: SimklMovieEnrichment,
@@ -62,7 +66,10 @@ internal class WatchlistController(
         principal: AppPrincipal,
         @RequestParam(defaultValue = "false")
         force: Boolean,
-    ): CompletableFuture<WatchlistRefresh> = coordinator.refreshAsync(principal.userId, force)
+    ): CompletableFuture<WatchlistRefresh> {
+        requireConfigured()
+        return coordinator.refreshAsync(principal.userId, force)
+    }
 
     @PostMapping("/details")
     fun enrichWatchlist(
@@ -71,5 +78,14 @@ internal class WatchlistController(
         @Valid
         @RequestBody
         request: WatchlistDetailsRequest,
-    ): CompletableFuture<Int> = enrichment.enrich(principal.userId, request.ids)
+    ): CompletableFuture<Int> {
+        requireConfigured()
+        return enrichment.enrich(principal.userId, request.ids)
+    }
+
+    private fun requireConfigured() {
+        if (!services.offers(ProviderCapability.WATCHLIST)) {
+            throw ProviderNotConfiguredException()
+        }
+    }
 }

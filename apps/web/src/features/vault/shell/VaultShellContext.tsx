@@ -87,9 +87,8 @@ export interface VaultShellValue {
   player: PlayerId;
   onPlayerChange: (next: PlayerId) => void;
   providers: Provider[];
-  providersById: Map<Provider["id"], Provider>;
   allAccounts: ConnectedAccount[];
-  debridAccounts: ConnectedAccount[];
+  inventoryAccounts: ConnectedAccount[];
   watchlistAccount?: ConnectedAccount;
   isConnectionsPending: boolean;
   connectionsError: unknown;
@@ -188,9 +187,8 @@ function VaultAuthenticatedShell({
         player,
         onPlayerChange: setPlayer,
         providers: conn.providers,
-        providersById: conn.providersById,
         allAccounts: conn.allAccounts,
-        debridAccounts: conn.debridAccounts,
+        inventoryAccounts: conn.inventoryAccounts,
         watchlistAccount: conn.watchlistAccount,
         isConnectionsPending: conn.isPending,
         connectionsError: conn.error,

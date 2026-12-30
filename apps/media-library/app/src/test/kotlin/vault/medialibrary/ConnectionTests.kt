@@ -5,7 +5,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
+import org.springframework.test.context.TestPropertySource
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.web.client.RestClientException
@@ -27,6 +28,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.test.assertFailsWith
 
+@TestPropertySource(properties = ["app.simkl.client-id="])
 internal class ConnectionTests : ApplicationIntegrationTest() {
     @Autowired
     private lateinit var providerSchemaVerifier: ServiceProviderSchemaVerifier
@@ -48,6 +50,32 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
 
         assertFailsWith<ConnectionNotFoundException> { service.disconnect(owner, id) }
         assertThat(connections.findOwned(owner, id)?.credentials).isEqualTo(replacement)
+    }
+
+    @Test
+    fun `an unconfigured service leaves saved links readable and locally removable`() {
+        val browser = Browser()
+        val owner = browser.signIn().id
+        browser.csrf()
+        val id = connections.linkAccount(ServiceProvider.simkl, owner, "saved", byteArrayOf(1))
+        val providers = browser.request(get("/api/providers"))
+        assertThat(providers).hasStatus(200)
+        assertThat(providers.response.contentAsString).doesNotContain("simkl")
+        assertThat(browser.request(get("/api/connections/$id"))).hasStatusOk()
+        assertThat(browser.request(get("/api/watchlist"))).hasStatusOk()
+        val refresh = browser.request(post("/api/watchlist/refresh").param("force", "true"))
+        assertThat(refresh).hasStatus(503)
+        assertThat(json.readTree(refresh.response.contentAsString)["type"].asString())
+            .isEqualTo("urn:media-library:provider-not-configured")
+        val details = browser.request(
+            post("/api/watchlist/details")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"ids":["00000000-0000-0000-0000-000000000123"]}"""),
+        )
+        assertThat(details).hasStatus(503)
+        assertThat(connections.findOwned(owner, id)?.reauthorizationRequired).isFalse()
+        assertThat(browser.request(delete("/api/connections/$id"))).hasStatus(204)
+        assertThat(connections.findOwned(owner, id)).isNull()
     }
 
     @Test
@@ -77,14 +105,6 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
                     .content("""{"provider":"simkl"}"""),
             ),
         ).hasStatus(409)
-        val details = browser.request(
-            post("/api/watchlist/details")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"ids":["00000000-0000-0000-0000-000000000123"]}"""),
-        )
-        val result = mvc.perform(asyncDispatch(details.mvcResult))
-        assertThat(result).hasStatusOk()
-        assertThat(result.response.contentAsString).isEqualTo("0")
     }
 
     @Test

@@ -39,6 +39,7 @@ export function WatchlistView() {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
+    providers,
     watchlistAccount,
     sound,
     signOutError,
@@ -57,10 +58,11 @@ export function WatchlistView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
+  const available = providers.some((p) => p.capabilities.includes("WATCHLIST"));
   const watchlistQuery = useWatchlistInfinite({
     sort,
     search: deferredSearch,
-    enabled: true,
+    enabled: Boolean(watchlistAccount),
   });
 
   const refresh = useWatchlistRefresh(watchlistAccount);
@@ -175,7 +177,16 @@ export function WatchlistView() {
 
       <VaultPageTransition>
         <div className="flex-1">
-          {reconnect ? (
+          {!available ? (
+            <EmptyState
+              message="Watchlist is unavailable on this installation."
+              action={
+                <Link className="sym-pill" href="/account">
+                  Accounts
+                </Link>
+              }
+            />
+          ) : reconnect ? (
             <EmptyState
               message="Reconnect Simkl in Accounts to view your watchlist."
               action={

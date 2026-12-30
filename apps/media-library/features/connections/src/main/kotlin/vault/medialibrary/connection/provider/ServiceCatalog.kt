@@ -19,4 +19,6 @@ val ServiceProvider.accountCardinality: AccountCardinality
 interface ServiceCatalog {
     val inventoryServices: Set<ServiceProvider>
     fun capabilities(provider: ServiceProvider): Set<ProviderCapability>
+
+    fun offers(capability: ProviderCapability): Boolean = ServiceProvider.entries.any { capability in capabilities(it) }
 }

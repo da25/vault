@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import vault.medialibrary.connection.ConnectionBusyException
 import vault.medialibrary.connection.LinkedAccountRepository
+import vault.medialibrary.connection.ProviderNotConfiguredException
 import vault.medialibrary.connection.authorization.AccountAuthorizationRepository
 import vault.medialibrary.connection.authorization.AuthorizationAttempt
 import vault.medialibrary.connection.authorization.ConnectionAuthorization
@@ -84,7 +85,7 @@ internal class SimklDeviceAuthServiceTests {
     @Test
     fun `start throws 503 when Simkl is not configured`() {
         every { oauth.isConfigured() } returns false
-        assertThatThrownBy { service.start(userId) }.isInstanceOf(SimklNotConfiguredException::class.java)
+        assertThatThrownBy { service.start(userId) }.isInstanceOf(ProviderNotConfiguredException::class.java)
     }
 
     @Test
@@ -134,6 +135,17 @@ internal class SimklDeviceAuthServiceTests {
         every { authorizations.release(attemptId, leaseId) } just runs
         every { authorizations.updateNextPoll(attemptId, leaseId, any()) } just runs
         every { authorizations.terminatePoll(attemptId, leaseId) } returns true
+
+        every { oauth.isConfigured() } returns false
+        assertThatThrownBy {
+            service.complete(
+                userId,
+                attemptId,
+            )
+        }.isInstanceOf(ProviderNotConfiguredException::class.java)
+        verify(exactly = 0) { oauth.pollDeviceToken(any()) }
+        verify { authorizations.release(attemptId, leaseId) }
+        every { oauth.isConfigured() } returns true
 
         // Pending
         every { oauth.pollDeviceToken("dev-code") } returns SimklDevicePollResult.Pending

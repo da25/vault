@@ -20,7 +20,7 @@ import java.time.Duration
 
 private const val PROVIDERS_PATH = "/api/providers"
 private const val SVG_MEDIA_TYPE = "image/svg+xml"
-private val PROVIDERS_CACHE_CONTROL = CacheControl.maxAge(Duration.ofHours(1)).cachePublic()
+private val PROVIDERS_CACHE_CONTROL = CacheControl.noCache()
 private val LOGO_CACHE_CONTROL = CacheControl
     .maxAge(
         Duration.ofDays(30),

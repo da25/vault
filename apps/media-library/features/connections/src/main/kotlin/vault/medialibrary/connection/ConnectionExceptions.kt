@@ -2,6 +2,8 @@ package vault.medialibrary.connection
 
 import vault.medialibrary.jooq.enums.ServiceProvider
 
+class ProviderNotConfiguredException : RuntimeException("This service is not configured on this installation")
+
 class ConnectionNotFoundException : RuntimeException("Connection not found")
 
 class ConnectionBusyException : RuntimeException("Connection credentials changed or are being refreshed; retry shortly")

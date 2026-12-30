@@ -7,6 +7,7 @@ import vault.medialibrary.connection.ConnectionBusyException
 import vault.medialibrary.connection.LinkedAccount
 import vault.medialibrary.connection.LinkedAccountRepository
 import vault.medialibrary.connection.ProviderConnectionRevoker
+import vault.medialibrary.connection.ProviderNotConfiguredException
 import vault.medialibrary.connection.refreshOrReuse
 import vault.medialibrary.crypto.EncryptedJson
 import vault.medialibrary.crypto.EncryptionContext
@@ -75,7 +76,7 @@ class SimklConnectionService(
 
     override fun getValidConnection(userId: UUID, rejected: ActiveSimklConnection?): ActiveSimklConnection? {
         if (!oauth.isConfigured()) {
-            return null
+            throw ProviderNotConfiguredException()
         }
         val row = connections.findSingleAccount(userId, ServiceProvider.simkl) ?: return null
         if (row.reauthorizationRequired) {
@@ -105,6 +106,9 @@ class SimklConnectionService(
     }
 
     override fun revoke(account: LinkedAccount) {
+        if (!oauth.isConfigured()) {
+            return
+        }
         decode(account.userId, account)?.let { stored ->
             oauth.revokeToken(stored.refreshToken)
         }
