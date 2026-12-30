@@ -4,6 +4,7 @@ import "../styles/vault.css";
 import { createContext, use, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, m } from "motion/react";
 import { parseAsString, useQueryState } from "nuqs";
 import { logout } from "@/lib/http";
 import {
@@ -14,6 +15,7 @@ import {
   getListProvidersQueryKey,
   getListSyncsQueryKey,
 } from "@/lib/api/vault";
+import { playCrtShutdownSound, playZoomEntrySound } from "../lib/ceremonyAudio";
 import { usePlayerPreference, useSoundPreference, type PlayerId } from "../lib/preferences";
 import {
   currentUserQuery,
@@ -26,12 +28,15 @@ import {
 } from "../lib/queries";
 import { useVaultConnections, type ConnectedAccount } from "../lib/useVaultConnections";
 import { watchlistInfiniteQueryOptions, type WatchlistSort } from "../lib/watchlist";
-import { GateStatus } from "../ui/GateStatus";
-import { SignInGate } from "./SignInGate";
+import { LetterboxChrome, usePrefersReducedMotion, VaultGateStage } from "./VaultGateStage";
 
 const LOGIN_QUERY_PARAM = "login";
 const LOGIN_FAILED_VALUE = "failed";
 const ROUTE_PREFETCH_STALE_TIME_MS = 60_000;
+const ENTRY_CEREMONY_STORAGE_KEY = "vault:entry-ceremony-shown";
+const ENTRY_CEREMONY_DURATION_MS = 880;
+const CRT_EXIT_DURATION_MS = 600;
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 function parseLibrarySort(raw: string | null): MediaSort {
   return raw === "TITLE" ? "TITLE" : "RECENT";
@@ -45,6 +50,30 @@ function parseLibraryWatched(raw: string | null): MediaWatchedFilter {
 function parseWatchlistSort(raw: string | null): WatchlistSort {
   if (raw === "RECENT" || raw === "TITLE") return raw;
   return "RELEASED";
+}
+
+function hasShownEntryCeremony(): boolean {
+  try {
+    return window.sessionStorage.getItem(ENTRY_CEREMONY_STORAGE_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function markEntryCeremonyShown(): void {
+  try {
+    window.sessionStorage.setItem(ENTRY_CEREMONY_STORAGE_KEY, "1");
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+function clearEntryCeremonyShown(): void {
+  try {
+    window.sessionStorage.removeItem(ENTRY_CEREMONY_STORAGE_KEY);
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
 }
 
 export interface VaultShellValue {
@@ -80,18 +109,68 @@ export function useVaultShell(): VaultShellValue {
 function VaultAuthenticatedShell({
   user,
   conn,
+  signingOut,
   onSignOut,
   signOutError,
   children,
 }: {
   user: AppUser;
   conn: ReturnType<typeof useVaultConnections>;
-  onSignOut: () => void;
+  signingOut: boolean;
+  onSignOut: (soundEnabled: boolean) => void;
   signOutError: string | null;
   children: React.ReactNode;
 }) {
   const [sound, setSound] = useSoundPreference();
   const [player, setPlayer] = usePlayerPreference();
+  const reducedMotion = usePrefersReducedMotion();
+  const [entryPending, setEntryPending] = useState(
+    () => !reducedMotion && !hasShownEntryCeremony(),
+  );
+  const entering = entryPending && !conn.isPending && !reducedMotion;
+
+  // Trigger the Zoom-Through cinema entry once per tab session once initial connections settle.
+  useEffect(() => {
+    if (!entering) return;
+    markEntryCeremonyShown();
+    playZoomEntrySound(sound);
+    const timer = window.setTimeout(() => setEntryPending(false), ENTRY_CEREMONY_DURATION_MS);
+    return () => window.clearTimeout(timer);
+    // Intentionally fire once when the entry ceremony begins.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entering]);
+
+  const content = signingOut ? (
+    <m.div
+      key="vault-crt-exit"
+      initial={{ scaleX: 1, scaleY: 1, opacity: 1 }}
+      animate={{
+        scaleY: [1, 1, 0.005, 0.005, 0],
+        scaleX: [1, 1.02, 1.04, 0.014, 0],
+        opacity: [1, 1, 0.95, 0.85, 0],
+      }}
+      transition={{
+        duration: 0.56,
+        times: [0, 0.14, 0.48, 0.82, 1],
+        ease: EASE_OUT_EXPO,
+      }}
+      className="min-h-dvh origin-center overflow-hidden"
+    >
+      {children}
+    </m.div>
+  ) : entering ? (
+    <m.div
+      key="vault-zoom-enter"
+      initial={{ opacity: 0, scale: 0.95, filter: "blur(6px)" }}
+      animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+      transition={{ duration: 0.72, delay: 0.12, ease: EASE_OUT_EXPO }}
+      className="min-h-dvh origin-center"
+    >
+      {children}
+    </m.div>
+  ) : (
+    children
+  );
 
   return (
     <VaultShellContext
@@ -111,24 +190,88 @@ function VaultAuthenticatedShell({
         connectionsError: conn.error,
         refetchConnections: conn.refetch,
         refreshConnections: conn.refreshConnections,
-        onSignOut,
+        onSignOut: () => onSignOut(sound),
         signOutError,
       }}
     >
-      {children}
+      {content}
+
+      {/* Zoom-Through Entry Overlay */}
+      <AnimatePresence>
+        {entering && (
+          <m.div
+            key="vault-entry-overlay"
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: 0.55, delay: 0.28, ease: EASE_OUT_EXPO }}
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-hidden bg-[#08080a]"
+          >
+            <LetterboxChrome />
+            <m.div
+              initial={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
+              animate={{
+                scale: [1, 1.08, 4.2],
+                opacity: [1, 1, 0],
+                filter: ["blur(0px)", "blur(0px)", "blur(10px)"],
+              }}
+              transition={{ duration: 0.82, times: [0, 0.28, 1], ease: EASE_OUT_EXPO }}
+              className="text-[44px] leading-none font-semibold tracking-[-0.045em] text-white drop-shadow-[0_0_40px_rgba(255,255,255,0.28)]"
+            >
+              Vault
+            </m.div>
+          </m.div>
+        )}
+      </AnimatePresence>
+
+      {/* CRT + Static Sign-Out Overlays (pure GPU transform + opacity) */}
+      <AnimatePresence>
+        {signingOut && (
+          <div
+            key="vault-crt-overlays"
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-hidden"
+          >
+            <m.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 0.24, 0.14, 0] }}
+              transition={{ duration: 0.22, times: [0, 0.25, 0.65, 1] }}
+              className="absolute inset-0 mix-blend-screen"
+              style={{
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E\")",
+              }}
+            />
+            <m.div
+              initial={{ opacity: 0, scaleX: 1 }}
+              animate={{ opacity: [0, 0.9, 1, 0], scaleX: [1, 1, 0.02, 0] }}
+              transition={{ duration: 0.56, times: [0, 0.36, 0.78, 1], ease: EASE_OUT_EXPO }}
+              className="absolute inset-x-0 h-[2px] bg-white shadow-[0_0_24px_4px_rgba(255,255,255,0.85)]"
+            />
+            <m.div
+              initial={{ opacity: 0, scale: 0.4 }}
+              animate={{ opacity: [0, 0, 0.95, 0], scale: [0.4, 0.8, 1.3, 0.2] }}
+              transition={{ duration: 0.6, times: [0, 0.45, 0.78, 1], ease: "easeOut" }}
+              className="absolute h-2.5 w-2.5 rounded-full bg-white shadow-[0_0_24px_8px_rgba(255,255,255,0.85)]"
+            />
+          </div>
+        )}
+      </AnimatePresence>
     </VaultShellContext>
   );
 }
 
 /**
  * Shared layout boundary for all Vault routes (`/`, `/library`, `/watchlist`, `/accounts`).
- * Owns authentication, preferences, and connected account state once across route transitions.
+ * Owns authentication, preferences, cinema ceremonies, and connected account state once across route transitions.
  */
 export function VaultShellProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient();
   const pathname = usePathname();
+  const reducedMotion = usePrefersReducedMotion();
   const [loginParam, setLoginParam] = useQueryState(LOGIN_QUERY_PARAM, parseAsString);
   const [loginFailed] = useState(() => loginParam === LOGIN_FAILED_VALUE);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (loginParam === LOGIN_FAILED_VALUE) {
@@ -177,8 +320,21 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const signOut = useMutation({
-    mutationFn: logout,
+    mutationFn: async () => {
+      if (reducedMotion) {
+        await logout();
+        return;
+      }
+      await Promise.all([
+        logout(),
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, CRT_EXIT_DURATION_MS);
+        }),
+      ]);
+    },
     onSuccess: () => {
+      clearEntryCeremonyShown();
+      setSigningOut(false);
       client.setQueryData(getGetCurrentUserQueryKey(), null);
       void client.cancelQueries({ queryKey: getListConnectionsQueryKey() });
       client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
@@ -188,15 +344,28 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
       client.removeQueries({ queryKey: getListProvidersQueryKey() });
       void client.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
     },
+    onError: () => {
+      setSigningOut(false);
+    },
   });
 
+  function handleSignOut(soundEnabled: boolean) {
+    if (signOut.isPending) return;
+    if (!reducedMotion) {
+      setSigningOut(true);
+      playCrtShutdownSound(soundEnabled);
+    }
+    signOut.mutate();
+  }
+
   if (me.isPending) {
-    return <GateStatus loading label="Opening Vault" />;
+    return <VaultGateStage mode="loading" label="Opening Vault" />;
   }
 
   if (me.error) {
     return (
-      <GateStatus
+      <VaultGateStage
+        mode="error"
         error={me.error instanceof Error ? me.error.message : "Could not connect to Vault."}
         onRetry={() => void me.refetch()}
       />
@@ -205,15 +374,14 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
 
   if (!me.data) {
     return (
-      <div className="vault-app">
-        <SignInGate
-          error={
-            loginFailed
-              ? "Sign-in failed. Make sure your Google account has a verified email and try again."
-              : undefined
-          }
-        />
-      </div>
+      <VaultGateStage
+        mode="signin"
+        error={
+          loginFailed
+            ? "Sign-in failed. Make sure your Google account has a verified email and try again."
+            : undefined
+        }
+      />
     );
   }
 
@@ -221,7 +389,8 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     <VaultAuthenticatedShell
       user={me.data}
       conn={conn}
-      onSignOut={() => signOut.mutate()}
+      signingOut={signingOut}
+      onSignOut={handleSignOut}
       signOutError={signOut.error instanceof Error ? signOut.error.message : null}
     >
       {children}
