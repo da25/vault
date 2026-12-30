@@ -1420,7 +1420,7 @@
   }
 }
 .vault-gate-halo-breathing {
-  animation: vault-gate-halo-breathe 4s ease-in-out infinite;
+  animation: vault-gate-halo-breathe 8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 .vault-gate-wordmark-breathing {
