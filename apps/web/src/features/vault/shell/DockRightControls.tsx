@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Select } from "@base-ui/react/select";
+import { m } from "motion/react";
 import {
   ArrowUpRight,
   Check,
@@ -27,6 +28,7 @@ import { PopoverSheet } from "../ui/PopoverSheet";
 import { useVaultShell } from "./VaultShellContext";
 
 const REAUTH_REQUIRED_STATUS = "REAUTHORIZATION_REQUIRED";
+const GLIDE_SPRING = { type: "spring" as const, stiffness: 520, damping: 36, mass: 0.7 };
 
 function BuildShaBadge({ label, sha }: { label: string; sha: string | null }) {
   if (!sha) {
@@ -65,6 +67,20 @@ export function DockRightControls() {
   const { userName, player, onPlayerChange, sound, onSoundToggle, allAccounts, onSignOut } =
     useVaultShell();
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const playerListRef = useRef<HTMLDivElement>(null);
+  const [playerGlide, setPlayerGlide] = useState({ y: 0, height: 30, visible: false });
+
+  function movePlayerGlide(itemEl: HTMLElement) {
+    const listEl = playerListRef.current;
+    if (!listEl) return;
+    const listRect = listEl.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+    setPlayerGlide({
+      y: itemRect.top - listRect.top + listEl.scrollTop,
+      height: itemRect.height,
+      visible: true,
+    });
+  }
   const frontendBuildSha = getFrontendBuildSha();
   const backendBuildSha = useSyncExternalStore(
     subscribeBackendBuildSha,
@@ -102,6 +118,9 @@ export function DockRightControls() {
         </span>
         <Select.Root
           value={player}
+          onOpenChange={(open) => {
+            if (!open) setPlayerGlide((prev) => ({ ...prev, visible: false }));
+          }}
           onValueChange={(value) => {
             if (value && isPlayerId(value)) {
               onPlayerChange(value);
@@ -124,7 +143,22 @@ export function DockRightControls() {
               className="vault-select-layer"
             >
               <Select.Popup className="vault-select-popup">
-                <Select.List className="flex flex-col gap-0.5">
+                <Select.List
+                  ref={playerListRef}
+                  className="vault-glide-list relative flex flex-col gap-0.5"
+                  onPointerLeave={() => setPlayerGlide((prev) => ({ ...prev, visible: false }))}
+                >
+                  <m.div
+                    aria-hidden="true"
+                    initial={false}
+                    animate={{
+                      y: playerGlide.y,
+                      height: playerGlide.height,
+                      opacity: playerGlide.visible ? 1 : 0,
+                    }}
+                    transition={GLIDE_SPRING}
+                    className="pointer-events-none absolute inset-x-0 top-0 rounded-[7px] bg-white/[0.1]"
+                  />
                   {PLAYER_OPTION_GROUPS.map((group, idx) => (
                     <Select.Group key={group.label}>
                       {idx > 0 && <hr className="vault-menu-sep" />}
@@ -132,7 +166,13 @@ export function DockRightControls() {
                         {group.label}
                       </Select.GroupLabel>
                       {group.options.map((opt) => (
-                        <Select.Item key={opt.id} value={opt.id} className="vault-select-item">
+                        <Select.Item
+                          key={opt.id}
+                          value={opt.id}
+                          onPointerEnter={(e) => movePlayerGlide(e.currentTarget)}
+                          onFocus={(e) => movePlayerGlide(e.currentTarget)}
+                          className="vault-select-item"
+                        >
                           <Select.ItemText>{opt.label}</Select.ItemText>
                           <Select.ItemIndicator>
                             <Check size={13} aria-hidden="true" />
