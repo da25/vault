@@ -297,6 +297,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [heroActive, setHeroActive] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [openRelatedCardKey, setOpenRelatedCardKey] = useState<string | null>(null);
   const [canScrollCastLeft, setCanScrollCastLeft] = useState(false);
   const [canScrollCastRight, setCanScrollCastRight] = useState(false);
   const [trailerPlaying, setTrailerPlaying] = useState(false);
@@ -719,7 +720,13 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       <main className="flex-1 pb-12">
         {/* 1. SEAMLESS FULL-BLEED HERO (56vh) — Smoothstep top/bottom mask melt with 1680px aligned overlays */}
         <section className="relative w-full overflow-hidden">
-          <VaultViewTransition name={isFullscreen ? undefined : "vault-hero"}>
+          <VaultViewTransition
+            name={
+              isFullscreen || scrolledPastHero || openRelatedCardKey !== null
+                ? undefined
+                : "vault-hero"
+            }
+          >
             <div
               ref={heroRef}
               onPointerMove={wakeHeroChrome}
@@ -1268,6 +1275,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 heading="Recommended"
                 items={recommendations}
                 sound={sound}
+                openCardKey={openRelatedCardKey}
+                onOpenCardKeyChange={setOpenRelatedCardKey}
                 onWatchStatusError={handleWatchStatusError}
               />
               <RelatedMoviesShelf
@@ -1275,6 +1284,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 heading="Similar"
                 items={similar}
                 sound={sound}
+                openCardKey={openRelatedCardKey}
+                onOpenCardKeyChange={setOpenRelatedCardKey}
                 onWatchStatusError={handleWatchStatusError}
               />
             </>

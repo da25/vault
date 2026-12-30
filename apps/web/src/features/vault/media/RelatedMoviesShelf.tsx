@@ -25,19 +25,31 @@ export function RelatedMoviesShelf({
   heading,
   items,
   sound,
+  openCardKey,
+  onOpenCardKeyChange,
   onWatchStatusError,
 }: {
   id: string;
   heading: string;
   items: RecommendedMovie[];
   sound: boolean;
+  openCardKey?: string | null;
+  onOpenCardKeyChange?: (next: string | null) => void;
   onWatchStatusError?: (err: unknown) => void;
 }) {
   const client = useQueryClient();
   const shelfRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const trailerPositions = useRef(new Map<string, number>());
-  const [openSimklId, setOpenSimklId] = useState<number | null>(null);
+  const [localOpenKey, setLocalOpenKey] = useState<string | null>(null);
+
+  const currentOpenKey = openCardKey !== undefined ? openCardKey : localOpenKey;
+  const setOpenKey = onOpenCardKeyChange ?? setLocalOpenKey;
+  const shelfPrefix = `${id}:`;
+  const openSimklId =
+    currentOpenKey && currentOpenKey.startsWith(shelfPrefix)
+      ? Number(currentOpenKey.slice(shelfPrefix.length))
+      : null;
 
   const activeItem =
     openSimklId !== null ? (items.find((item) => item.simklId === openSimklId) ?? null) : null;
@@ -75,8 +87,8 @@ export function RelatedMoviesShelf({
     if (openSimklId === null) return;
     feedback(sound, "close");
     cardRefs.current.get(`simkl-${openSimklId}`)?.focus({ preventScroll: true });
-    setOpenSimklId(null);
-  }, [openSimklId, sound]);
+    setOpenKey(null);
+  }, [openSimklId, setOpenKey, sound]);
 
   useEffect(() => {
     if (openSimklId === null) return;
@@ -150,7 +162,7 @@ export function RelatedMoviesShelf({
                   closePreview();
                 } else {
                   feedback(sound, "open");
-                  setOpenSimklId(item.simklId);
+                  setOpenKey(`${shelfPrefix}${item.simklId}`);
                 }
               }}
             />
