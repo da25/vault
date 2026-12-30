@@ -6,15 +6,36 @@ import { watchlistQueryKey, watchlistToMedia } from "../src/features/vault/lib/w
 test("resolveArtworkSources wraps TMDB and Simkl HTTPS URLs through wsrv.nl with origin fallback", () => {
   const tmdb = "https://image.tmdb.org/t/p/w1280/abc.jpg";
   assert.deepEqual(resolveArtworkSources(tmdb), {
-    primary: `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=960&we&output=webp&q=85`,
+    primary: `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=960&we&output=webp&q=85&maxage=31d`,
     fallback: tmdb,
   });
 
   const simkl = "https://simkl.in/fanart/abc_mobile.webp";
   assert.deepEqual(resolveArtworkSources(simkl), {
-    primary: `https://wsrv.nl/?url=${encodeURIComponent(simkl)}&w=960&we&output=webp&q=85`,
+    primary: `https://wsrv.nl/?url=${encodeURIComponent(simkl)}&w=960&we&output=webp&q=85&maxage=31d`,
     fallback: simkl,
   });
+
+  const logo = "https://simkl.in/logos/abc_w.avif";
+  assert.deepEqual(resolveArtworkSources(logo, { width: 480, trim: 10 }), {
+    primary: `https://wsrv.nl/?url=${encodeURIComponent(logo)}&w=480&we&trim=10&output=webp&q=85&maxage=31d`,
+    fallback: logo,
+  });
+
+  const cast = "https://image.tmdb.org/t/p/w300/face.jpg";
+  assert.deepEqual(
+    resolveArtworkSources(cast, {
+      width: 240,
+      height: 320,
+      fit: "cover",
+      align: "attention",
+      quality: 82,
+    }),
+    {
+      primary: `https://wsrv.nl/?url=${encodeURIComponent(cast)}&w=240&h=320&fit=cover&a=attention&we&output=webp&q=82&maxage=31d`,
+      fallback: cast,
+    },
+  );
 });
 
 test("resolveArtworkSources unwraps pre-proxied HTTPS wsrv.nl URLs (Simkl) for origin fallback", () => {

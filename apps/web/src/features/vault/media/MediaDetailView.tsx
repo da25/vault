@@ -26,6 +26,7 @@ import {
   useGetMediaEnrichment,
 } from "@/lib/api/vault";
 import type { Media, MediaDetail, MediaEntry, WatchlistMedia } from "@/lib/api/vault.schemas";
+import { resolveArtworkSources } from "../lib/artwork";
 import { feedback } from "../lib/feedback";
 import {
   PLAYER_OPTIONS,
@@ -262,6 +263,117 @@ function MediaDetailColdSkeleton() {
         </main>
       </VaultPageTransition>
     </div>
+  );
+}
+
+const HERO_BACKDROP_PROXY_WIDTH = 1600;
+const HERO_LOGO_PROXY_WIDTH = 640;
+const CAST_AVATAR_WIDTH = 240;
+const CAST_AVATAR_HEIGHT = 320;
+const CAST_AVATAR_QUALITY = 82;
+
+function HeroBackdropImage({ backdropUrl, title }: { backdropUrl: string; title: string }) {
+  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
+  const resolved = resolveArtworkSources(backdropUrl, { width: HERO_BACKDROP_PROXY_WIDTH });
+  const usingFallback = Boolean(resolved.fallback && primaryFailedFor === backdropUrl);
+  const src = usingFallback ? (resolved.fallback ?? backdropUrl) : resolved.primary;
+
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt={title}
+      width={1920}
+      height={1080}
+      fetchPriority="high"
+      decoding="async"
+      className="h-full w-full object-cover object-center"
+      onError={() => {
+        if (!usingFallback && resolved.fallback) {
+          setPrimaryFailedFor(backdropUrl);
+        }
+      }}
+    />
+  );
+}
+
+function CastPortraitImage({ profileUrl, name }: { profileUrl: string; name: string }) {
+  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
+  const resolved = resolveArtworkSources(profileUrl, {
+    width: CAST_AVATAR_WIDTH,
+    height: CAST_AVATAR_HEIGHT,
+    fit: "cover",
+    align: "attention",
+    quality: CAST_AVATAR_QUALITY,
+  });
+  const usingFallback = Boolean(resolved.fallback && primaryFailedFor === profileUrl);
+  const src = usingFallback ? (resolved.fallback ?? profileUrl) : resolved.primary;
+
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt={name}
+      width={200}
+      height={267}
+      loading="lazy"
+      fetchPriority="low"
+      decoding="async"
+      className="h-full w-full object-cover object-top"
+      onError={() => {
+        if (!usingFallback && resolved.fallback) {
+          setPrimaryFailedFor(profileUrl);
+        }
+      }}
+    />
+  );
+}
+
+function HeroTitleLogo({ logoUrl, title }: { logoUrl?: string | null; title: string }) {
+  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+
+  const resolved = logoUrl
+    ? resolveArtworkSources(logoUrl, { width: HERO_LOGO_PROXY_WIDTH, trim: 10 })
+    : null;
+  const usingFallback = Boolean(resolved?.fallback && logoUrl && primaryFailedFor === logoUrl);
+  const src = resolved
+    ? usingFallback
+      ? (resolved.fallback ?? undefined)
+      : resolved.primary
+    : undefined;
+  const failed = logoUrl != null && failedFor === logoUrl;
+
+  if (!src || failed) {
+    return (
+      <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">{title}</h1>
+    );
+  }
+
+  return (
+    <>
+      <h1 className="sr-only">{title}</h1>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={title}
+        width={420}
+        height={140}
+        fetchPriority="high"
+        style={{
+          filter:
+            "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
+        }}
+        className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
+        onError={() => {
+          if (!usingFallback && resolved?.fallback && logoUrl) {
+            setPrimaryFailedFor(logoUrl);
+          } else if (logoUrl) {
+            setFailedFor(logoUrl);
+          }
+        }}
+      />
+    </>
   );
 }
 
@@ -743,16 +855,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   }
                 >
                   {movie.backdropUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={movie.backdropUrl}
-                      alt={movie.title}
-                      width={1920}
-                      height={1080}
-                      fetchPriority="high"
-                      decoding="async"
-                      className="h-full w-full object-cover object-center"
-                    />
+                    <HeroBackdropImage backdropUrl={movie.backdropUrl} title={movie.title} />
                   ) : (
                     <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
                   )}
@@ -877,28 +980,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   <div className="vault-container flex items-end justify-between gap-6 pb-8">
                     <div className="flex min-w-0 flex-col gap-3">
                       <div className="flex min-h-14 items-end">
-                        {movie.logoUrl ? (
-                          <>
-                            <h1 className="sr-only">{movie.title}</h1>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={movie.logoUrl}
-                              alt={movie.title}
-                              width={420}
-                              height={140}
-                              fetchPriority="high"
-                              style={{
-                                filter:
-                                  "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
-                              }}
-                              className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
-                            />
-                          </>
-                        ) : (
-                          <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
-                            {movie.title}
-                          </h1>
-                        )}
+                        <HeroTitleLogo logoUrl={movie.logoUrl} title={movie.title} />
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] tracking-[-0.005em] text-white/65">
@@ -1178,16 +1260,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                           <div key={person.id} className="w-[118px] shrink-0 snap-start">
                             <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#141417]">
                               {person.profileUrl ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={person.profileUrl}
-                                  alt={person.name}
-                                  width={200}
-                                  height={267}
-                                  loading="lazy"
-                                  fetchPriority="low"
-                                  decoding="async"
-                                  className="h-full w-full object-cover object-top"
+                                <CastPortraitImage
+                                  profileUrl={person.profileUrl}
+                                  name={person.name}
                                 />
                               ) : (
                                 <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
