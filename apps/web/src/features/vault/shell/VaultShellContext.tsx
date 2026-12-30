@@ -224,7 +224,8 @@ function VaultAuthenticatedShell({
                 filter: ["blur(0px)", "blur(0px)", "blur(10px)"],
               }}
               transition={{ duration: 0.82, times: [0, 0.28, 1], ease: EASE_OUT_EXPO }}
-              className="text-[44px] leading-none font-semibold tracking-[-0.045em] text-white drop-shadow-[0_0_40px_rgba(255,255,255,0.28)]"
+              style={{ color: "color(display-p3 1 1 1)" }}
+              className="text-[44px] leading-none font-semibold tracking-[-0.045em] text-white"
             >
               Vault
             </m.div>

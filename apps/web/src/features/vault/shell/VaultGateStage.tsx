@@ -62,6 +62,7 @@ export function VaultGateStage({
             className="relative z-10 flex items-center justify-center"
           >
             <h1
+              style={{ color: "color(display-p3 1 1 1)" }}
               className={`m-0 text-[44px] leading-none font-semibold tracking-[-0.045em] text-white transition-opacity duration-250 ease-out ${
                 isLoading ? "vault-gate-wordmark-breathing" : ""
               }`}
@@ -84,6 +85,7 @@ export function VaultGateStage({
                   className="absolute top-[calc(100%+26px)] flex flex-col items-center gap-4"
                 >
                   <a
+                    style={{ backgroundColor: "color(display-p3 1 1 1)" }}
                     className="sym-play-primary vault-gate-cta group transition-transform duration-150 hover:scale-[1.03] active:scale-[0.96]"
                     href={href}
                     aria-label="Sign in with Google"
