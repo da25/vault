@@ -20,6 +20,7 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
+import { VaultPageTransition } from "../ui/VaultViewTransition";
 import { ConnectionFilterControl } from "./ConnectionFilterControl";
 import { TopBarSyncControl } from "./TopBarSyncControl";
 
@@ -237,98 +238,104 @@ export function LibraryView() {
         }
       />
 
-      {!hasDebrid ? (
-        <ConnectFlow
-          sound={sound}
-          capability="INVENTORY"
-          onConnected={(startedSyncs) => refreshConnections(startedSyncs)}
-        />
-      ) : isEmpty ? (
-        <EmptyState
-          message={syncState.busy ? "Finding media…" : "Your library is empty."}
-          action={
-            !syncState.busy && (
-              <button
-                type="button"
-                className="sym-play-primary"
-                disabled={syncState.isStarting}
-                onClick={() => {
-                  feedback(sound, "open");
-                  syncState.startSync(defaultSyncIds);
-                }}
-              >
-                Sync library
-              </button>
-            )
-          }
-        />
-      ) : isNoMatch ? (
-        <EmptyState
-          message={
-            deferredSearch || hasConnectionFilter
-              ? "No matching titles."
-              : watched === "WATCHED"
-                ? "No watched titles in your library."
-                : "All library titles have been watched."
-          }
-          action={
-            <button
-              type="button"
-              className="sym-pill"
-              onClick={() => {
-                feedback(sound, "close");
-                void setSearch("");
-                void setWatched("ALL");
-                void setSelectedIds(null);
-                setSearchOpen(false);
-              }}
-            >
-              {deferredSearch || hasConnectionFilter ? "Clear filters" : "Show all"}
-            </button>
-          }
-        />
-      ) : isEmptyError ? (
-        <EmptyState
-          message={
-            mediaQuery.error instanceof Error ? mediaQuery.error.message : "Could not load library."
-          }
-          action={
-            <button
-              type="button"
-              className="sym-pill"
-              onClick={() => {
-                feedback(sound, "open");
-                reset();
-                void mediaQuery.refetch();
-              }}
-            >
-              Retry
-            </button>
-          }
-        />
-      ) : (
-        <MediaGrid
-          items={items}
-          filterKey={filterKey}
-          isPending={isPending}
-          hasNextPage={Boolean(mediaQuery.hasNextPage)}
-          isFetchingNextPage={mediaQuery.isFetchingNextPage}
-          isFetchNextPageError={mediaQuery.isFetchNextPageError}
-          onLoadMore={() => void mediaQuery.fetchNextPage()}
-          sound={sound}
-          renderStageFooter={(media) => (
-            <WatchStatusToggles
-              mediaId={media.id}
-              status={media.watchStatus}
+      <VaultPageTransition>
+        <div className="flex-1">
+          {!hasDebrid ? (
+            <ConnectFlow
               sound={sound}
-              variant="stage"
-              onError={(err) =>
-                setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+              capability="INVENTORY"
+              onConnected={(startedSyncs) => refreshConnections(startedSyncs)}
+            />
+          ) : isEmpty ? (
+            <EmptyState
+              message={syncState.busy ? "Finding media…" : "Your library is empty."}
+              action={
+                !syncState.busy && (
+                  <button
+                    type="button"
+                    className="sym-play-primary"
+                    disabled={syncState.isStarting}
+                    onClick={() => {
+                      feedback(sound, "open");
+                      syncState.startSync(defaultSyncIds);
+                    }}
+                  >
+                    Sync library
+                  </button>
+                )
               }
             />
+          ) : isNoMatch ? (
+            <EmptyState
+              message={
+                deferredSearch || hasConnectionFilter
+                  ? "No matching titles."
+                  : watched === "WATCHED"
+                    ? "No watched titles in your library."
+                    : "All library titles have been watched."
+              }
+              action={
+                <button
+                  type="button"
+                  className="sym-pill"
+                  onClick={() => {
+                    feedback(sound, "close");
+                    void setSearch("");
+                    void setWatched("ALL");
+                    void setSelectedIds(null);
+                    setSearchOpen(false);
+                  }}
+                >
+                  {deferredSearch || hasConnectionFilter ? "Clear filters" : "Show all"}
+                </button>
+              }
+            />
+          ) : isEmptyError ? (
+            <EmptyState
+              message={
+                mediaQuery.error instanceof Error
+                  ? mediaQuery.error.message
+                  : "Could not load library."
+              }
+              action={
+                <button
+                  type="button"
+                  className="sym-pill"
+                  onClick={() => {
+                    feedback(sound, "open");
+                    reset();
+                    void mediaQuery.refetch();
+                  }}
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : (
+            <MediaGrid
+              items={items}
+              filterKey={filterKey}
+              isPending={isPending}
+              hasNextPage={Boolean(mediaQuery.hasNextPage)}
+              isFetchingNextPage={mediaQuery.isFetchingNextPage}
+              isFetchNextPageError={mediaQuery.isFetchNextPageError}
+              onLoadMore={() => void mediaQuery.fetchNextPage()}
+              sound={sound}
+              renderStageFooter={(media) => (
+                <WatchStatusToggles
+                  mediaId={media.id}
+                  status={media.watchStatus}
+                  sound={sound}
+                  variant="stage"
+                  onError={(err) =>
+                    setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+                  }
+                />
+              )}
+            />
           )}
-        />
-      )}
+        </div>
+      </VaultPageTransition>
 
       <ErrorToast
         message={visibleMessage}

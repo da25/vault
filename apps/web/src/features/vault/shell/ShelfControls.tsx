@@ -126,6 +126,7 @@ export function VaultTabs() {
       <WarmTooltip label="Library">
         <Link
           href="/library"
+          transitionTypes={["tab-left"]}
           className="vault-tab-btn no-underline"
           aria-label="Library"
           aria-current={isLibrary ? "page" : undefined}
@@ -145,6 +146,7 @@ export function VaultTabs() {
       <WarmTooltip label="Watchlist">
         <Link
           href="/watchlist"
+          transitionTypes={["tab-right"]}
           className="vault-tab-btn no-underline"
           aria-label="Watchlist"
           aria-current={isWatchlist ? "page" : undefined}
