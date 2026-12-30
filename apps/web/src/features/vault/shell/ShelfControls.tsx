@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Select } from "@base-ui/react/select";
+import { m } from "motion/react";
 import { ArrowLeft, Bookmark, Check, Film, Search, X, type LucideIcon } from "lucide-react";
 import { feedback } from "../lib/feedback";
+import { WarmTooltip } from "../ui/WarmTooltip";
 import { useVaultShell } from "./VaultShellContext";
 
 /**
@@ -42,24 +44,25 @@ export function DockBackButton({ fallbackHref = "/library" }: { fallbackHref?: s
   const { sound } = useVaultShell();
 
   return (
-    <button
-      type="button"
-      className="dock-icon-btn"
-      aria-label="Back"
-      title="Back"
-      onClick={() => {
-        feedback(sound, "close");
-        const isExternalReferrer =
-          Boolean(document.referrer) && !document.referrer.startsWith(window.location.origin);
-        if (window.history.length > 1 && !isExternalReferrer) {
-          router.back();
-        } else {
-          router.push(fallbackHref);
-        }
-      }}
-    >
-      <ArrowLeft size={14} aria-hidden="true" />
-    </button>
+    <WarmTooltip label="Back">
+      <button
+        type="button"
+        className="dock-icon-btn"
+        aria-label="Back"
+        onClick={() => {
+          feedback(sound, "close");
+          const isExternalReferrer =
+            Boolean(document.referrer) && !document.referrer.startsWith(window.location.origin);
+          if (window.history.length > 1 && !isExternalReferrer) {
+            router.back();
+          } else {
+            router.push(fallbackHref);
+          }
+        }}
+      >
+        <ArrowLeft size={14} aria-hidden="true" />
+      </button>
+    </WarmTooltip>
   );
 }
 
@@ -76,41 +79,65 @@ function FilmFilledIcon({ size = 13 }: { size?: number }) {
   );
 }
 
-/** Route-based segmented navigation between `/library` and `/watchlist`. */
+/** Route-based segmented navigation between `/library` and `/watchlist` with spring-gliding thumb and active-tab scroll-to-top. */
 export function VaultTabs() {
   const pathname = usePathname();
   const { sound } = useVaultShell();
   const isLibrary = pathname === "/library";
   const isWatchlist = pathname === "/watchlist";
+  const hasActive = isLibrary || isWatchlist;
 
   return (
     <nav className="vault-tab-group" aria-label="Vault view">
-      <Link
-        href="/library"
-        className="vault-tab-btn no-underline"
-        aria-label="Library"
-        title="Library"
-        aria-current={isLibrary ? "page" : undefined}
-        data-active={isLibrary || undefined}
-        onClick={() => {
-          if (!isLibrary) feedback(sound, "open");
+      <m.span
+        aria-hidden="true"
+        initial={false}
+        animate={{
+          x: isWatchlist ? 36 : 0,
+          opacity: hasActive ? 1 : 0,
+          scale: hasActive ? 1 : 0.88,
         }}
-      >
-        {isLibrary ? <FilmFilledIcon size={13} /> : <Film size={13} aria-hidden="true" />}
-      </Link>
-      <Link
-        href="/watchlist"
-        className="vault-tab-btn no-underline"
-        aria-label="Watchlist"
-        title="Watchlist"
-        aria-current={isWatchlist ? "page" : undefined}
-        data-active={isWatchlist || undefined}
-        onClick={() => {
-          if (!isWatchlist) feedback(sound, "open");
-        }}
-      >
-        <Bookmark size={13} fill={isWatchlist ? "currentColor" : "none"} aria-hidden="true" />
-      </Link>
+        transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
+        className="pointer-events-none absolute left-[2px] top-[2px] h-6 w-[34px] rounded-full bg-white/[0.14]"
+      />
+      <WarmTooltip label="Library">
+        <Link
+          href="/library"
+          className="vault-tab-btn no-underline"
+          aria-label="Library"
+          aria-current={isLibrary ? "page" : undefined}
+          data-active={isLibrary || undefined}
+          onClick={(e) => {
+            if (isLibrary) {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            } else {
+              feedback(sound, "open");
+            }
+          }}
+        >
+          {isLibrary ? <FilmFilledIcon size={13} /> : <Film size={13} aria-hidden="true" />}
+        </Link>
+      </WarmTooltip>
+      <WarmTooltip label="Watchlist">
+        <Link
+          href="/watchlist"
+          className="vault-tab-btn no-underline"
+          aria-label="Watchlist"
+          aria-current={isWatchlist ? "page" : undefined}
+          data-active={isWatchlist || undefined}
+          onClick={(e) => {
+            if (isWatchlist) {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            } else {
+              feedback(sound, "open");
+            }
+          }}
+        >
+          <Bookmark size={13} fill={isWatchlist ? "currentColor" : "none"} aria-hidden="true" />
+        </Link>
+      </WarmTooltip>
     </nav>
   );
 }
@@ -136,6 +163,7 @@ export function SortSelect<T extends string>({
   onChange: (next: T) => void;
   labelPrefix?: string;
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number>(-1);
   const current = options.find((o) => o.value === value) ?? options[0];
   const ActiveIcon = current?.icon;
   const triggerLabel = current ? `${labelPrefix}: ${current.label}` : labelPrefix;
@@ -143,19 +171,23 @@ export function SortSelect<T extends string>({
   return (
     <Select.Root
       value={value}
+      onOpenChange={(open) => {
+        if (!open) setHoveredIdx(-1);
+      }}
       onValueChange={(next) => {
         if (!next) return;
         feedback(sound, "open");
         onChange(next as T);
       }}
     >
-      <Select.Trigger
-        className={`dock-icon-btn ${current?.triggerClassName ?? ""}`}
-        aria-label={triggerLabel}
-        title={triggerLabel}
-      >
-        {ActiveIcon && <ActiveIcon size={14} aria-hidden="true" />}
-      </Select.Trigger>
+      <WarmTooltip label={triggerLabel}>
+        <Select.Trigger
+          className={`dock-icon-btn ${current?.triggerClassName ?? ""}`}
+          aria-label={triggerLabel}
+        >
+          {ActiveIcon && <ActiveIcon size={14} aria-hidden="true" />}
+        </Select.Trigger>
+      </WarmTooltip>
       <Select.Portal>
         <Select.Positioner
           alignItemWithTrigger={false}
@@ -165,11 +197,30 @@ export function SortSelect<T extends string>({
           className="vault-select-layer"
         >
           <Select.Popup className="vault-select-popup">
-            <Select.List className="flex flex-col gap-0.5">
-              {options.map((opt) => {
+            <Select.List
+              className="vault-glide-list relative flex flex-col gap-[2px]"
+              onPointerLeave={() => setHoveredIdx(-1)}
+            >
+              <m.div
+                aria-hidden="true"
+                initial={false}
+                animate={{
+                  y: hoveredIdx >= 0 ? hoveredIdx * 32 : 0,
+                  opacity: hoveredIdx >= 0 ? 1 : 0,
+                }}
+                transition={{ type: "spring", stiffness: 520, damping: 36, mass: 0.7 }}
+                className="pointer-events-none absolute inset-x-0 top-0 h-[30px] rounded-[7px] bg-white/[0.1]"
+              />
+              {options.map((opt, idx) => {
                 const Icon = opt.icon;
                 return (
-                  <Select.Item key={opt.value} value={opt.value} className="vault-select-item">
+                  <Select.Item
+                    key={opt.value}
+                    value={opt.value}
+                    onPointerEnter={() => setHoveredIdx(idx)}
+                    onFocus={() => setHoveredIdx(idx)}
+                    className="vault-select-item"
+                  >
                     <span className="flex items-center gap-2">
                       <Icon
                         size={13}
