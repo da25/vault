@@ -6,9 +6,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Configuration
-import vault.medialibrary.identification.IdentificationConfigurationValidator
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.tmdb.TmdbSettings
+import vault.medialibrary.identification.configuration.IdentificationConfigurationValidator
+import vault.medialibrary.tmdb.TmdbProperties
 
 internal class IdentificationConfigurationTests {
     private val runner =
@@ -22,6 +22,12 @@ internal class IdentificationConfigurationTests {
         runner.run { context ->
             assertThat(context).hasNotFailed().hasSingleBean(IdentificationConfigurationValidator::class.java)
         }
+        runner.withPropertyValues("spring.ai.model.chat=unknown").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(
+                context.startupFailure,
+            ).hasRootCauseMessage("spring.ai.model.chat must be openai or google-genai")
+        }
         runner.withPropertyValues("app.tmdb.api-key=").run { context ->
             assertThat(context).hasFailed()
             assertThat(
@@ -31,7 +37,7 @@ internal class IdentificationConfigurationTests {
         runner.withPropertyValues("app.identification.prompt-version=wrong-version").run { context ->
             assertThat(context).hasFailed()
             assertThat(context.startupFailure).hasRootCauseMessage(
-                "app.identification.prompt-version must match entry-identification-v4",
+                "app.identification.prompt-version must match entry-identification-v5",
             )
         }
         runner
@@ -53,6 +59,16 @@ internal class IdentificationConfigurationTests {
             "spring.ai.openai.api-key=synthetic",
         )
         openai.run { assertThat(it).hasNotFailed() }
+        openai.withPropertyValues("app.identification.model=gemini-test").run {
+            assertThat(it.startupFailure).hasRootCauseMessage(
+                "A Gemini identification model cannot be used with the OpenAI provider",
+            )
+        }
+        runner.withPropertyValues("spring.ai.model.chat=google-genai", "app.identification.model=gpt-test").run {
+            assertThat(it.startupFailure).hasRootCauseMessage(
+                "A GPT identification model cannot be used with the Gemini provider",
+            )
+        }
         openai.withPropertyValues("spring.ai.openai.api-key=").run {
             assertThat(it).hasFailed()
             assertThat(it.startupFailure).hasRootCauseMessage(
@@ -78,6 +94,6 @@ internal class IdentificationConfigurationTests {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(IdentificationPolicy::class, TmdbSettings::class)
+    @EnableConfigurationProperties(IdentificationPolicy::class, TmdbProperties::class)
     class Settings
 }

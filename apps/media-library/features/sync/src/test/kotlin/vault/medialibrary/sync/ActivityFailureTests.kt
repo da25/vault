@@ -2,21 +2,37 @@ package vault.medialibrary.sync
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.ai.retry.NonTransientAiException
-import org.springframework.ai.retry.TransientAiException
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.web.client.HttpClientErrorException
+import org.springframework.web.client.RestClientException
+import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
+import vault.medialibrary.http.UpstreamServiceException
+import vault.medialibrary.sync.temporal.ActivityFailureTranslator
+import java.time.Clock
 import java.time.Duration
 
 internal class ActivityFailureTests {
-    private val translator = ActivityFailureTranslator()
+    private val translator = ActivityFailureTranslator(clock = Clock.systemUTC())
 
     @Test
-    fun `transient AI and database failures retry without persisting private bodies`() {
+    fun `only explicitly transient provider exceptions retry and reconnect is terminal`() {
+        val permanent = translator.translate(UpstreamServiceException("private"))
+        val transient = translator.translate(UpstreamServiceException("private", retryable = true))
+        val reconnect = translator.translateWithDiagnostics(ConnectionReauthorizationRequiredException())
+
+        assertThat(permanent.isNonRetryable).isTrue()
+        assertThat(transient.isNonRetryable).isFalse()
+        assertThat(transient.message).doesNotContain("private")
+        assertThat(reconnect.retryable).isFalse()
+        assertThat(reconnect.category).isEqualTo("auth_failed")
+    }
+
+    @Test
+    fun `transient HTTP and database failures retry without persisting private bodies`() {
         for (error in listOf(
-            TransientAiException("private model body"),
+            RestClientException("private HTTP body"),
             DataAccessResourceFailureException("private SQL"),
         )) {
             val failure = translator.translate(error)
@@ -25,7 +41,6 @@ internal class ActivityFailureTests {
             assertThat(failure.message).doesNotContain("private")
             assertThat(failure.details.size).isZero()
         }
-        assertThat(translator.translate(NonTransientAiException("private token")).isNonRetryable).isTrue()
     }
 
     @Test

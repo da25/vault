@@ -1,16 +1,17 @@
 rootProject.name = "media-library"
 
 include(
-    ":platform:common",
+    ":platform:infrastructure",
     ":platform:persistence",
     ":connectors:real-debrid",
     ":connectors:simkl",
     ":connectors:tmdb",
+    ":features:catalog",
     ":features:identity",
     ":features:connections",
     ":features:inventory",
     ":features:identification",
-    ":features:media",
+    ":features:library",
     ":features:watchlist",
     ":features:playback",
     ":features:sync",

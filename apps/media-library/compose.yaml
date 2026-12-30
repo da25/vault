@@ -17,6 +17,24 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  codegen:
+    profiles: [build]
+    image: postgres:18
+    environment:
+      POSTGRES_DB: media_library_codegen
+      POSTGRES_USER: codegen
+      POSTGRES_PASSWORD: codegen
+    ports:
+      - '127.0.0.1:${CODEGEN_POSTGRES_PORT:-64346}:5432'
+    tmpfs:
+      - /var/lib/postgresql
+    labels:
+      org.springframework.boot.ignore: true
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 1s
+      timeout: 3s
+      retries: 30
   temporal:
     image: 'temporalio/temporal:1.10.1'
     command: ['server', 'start-dev', '--ip', '0.0.0.0', '--db-filename', '/home/temporal/temporal.db']

@@ -1,9 +1,10 @@
 dependencies {
-    api(project(":platform:common"))
+    implementation(libs.spring.tx)
     implementation(project(":platform:persistence"))
-    api(libs.spring.boot.starter.security)
-    api(libs.spring.boot.starter.oauth2.client)
-    api(libs.spring.boot.starter.session.jdbc)
+    // AppPrincipal extends DefaultOidcUser. Login and filter configuration stay here.
+    api(libs.spring.security.oauth2.core)
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.oauth2.client)
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.swagger.annotations.jakarta)
     implementation(libs.kotlin.logging.jvm)

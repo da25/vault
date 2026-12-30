@@ -29,15 +29,19 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.testcontainers.postgresql.PostgreSQLContainer
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.connection.ConnectionRepository
+import vault.medialibrary.connection.LinkedAccountRepository
+import vault.medialibrary.crypto.EncryptedJson
+import vault.medialibrary.crypto.EncryptionContext
 import vault.medialibrary.identity.AppPrincipal
 import vault.medialibrary.identity.AppUser
+import vault.medialibrary.identity.LoginIdentity
 import vault.medialibrary.identity.UserRepository
-import vault.medialibrary.realdebrid.ConnectionTorrentsService
-import vault.medialibrary.realdebrid.DeviceAuthorizationRepository
-import vault.medialibrary.realdebrid.DeviceAuthorizationSettings
-import vault.medialibrary.realdebrid.DeviceAuthorizationStateCodec
+import vault.medialibrary.inventory.InventorySource
 import vault.medialibrary.realdebrid.RealDebridCredentials
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationProperties
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationRepository
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationStateCodec
+import vault.medialibrary.realdebrid.credentialContext
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
@@ -53,7 +57,7 @@ internal const val TEST_TINK_KEYSET =
         "spring.security.oauth2.client.registration.google.client-secret=synthetic-google-secret",
         "app.real-debrid.client-id=public-test-client",
         "app.real-debrid.authorization-lease=37s", "app.real-debrid.request-interval=1ms",
-        "app.credentials.encryption-key=$TEST_TINK_KEYSET",
+        "app.crypto.keyset-json=$TEST_TINK_KEYSET",
     ],
 )
 @ActiveProfiles("test")
@@ -68,7 +72,7 @@ internal abstract class ApplicationIntegrationTest {
 
     @Autowired lateinit var attempts: DeviceAuthorizationRepository
 
-    @Autowired lateinit var codec: CredentialCodec
+    @Autowired lateinit var codec: EncryptedJson
 
     @Autowired lateinit var loginStates: DeviceAuthorizationStateCodec
 
@@ -76,11 +80,11 @@ internal abstract class ApplicationIntegrationTest {
 
     @Autowired lateinit var postgres: PostgreSQLContainer
 
-    @Autowired lateinit var settings: DeviceAuthorizationSettings
+    @Autowired lateinit var settings: DeviceAuthorizationProperties
 
-    @Autowired lateinit var connections: ConnectionRepository
+    @Autowired lateinit var connections: LinkedAccountRepository
 
-    @Autowired lateinit var torrents: ConnectionTorrentsService
+    @Autowired lateinit var torrents: InventorySource
 
     @Autowired lateinit var users: UserRepository
 
@@ -104,16 +108,22 @@ internal abstract class ApplicationIntegrationTest {
         accountId.toString(),
     )!!
 
-    protected fun connectionCredentials(id: UUID): RealDebridCredentials = codec.decode(
+    protected fun contextFor(id: UUID): EncryptionContext = jdbc.queryForObject(
+        "SELECT user_id, external_account_id FROM linked_account WHERE id = ?",
+        { row, _ -> credentialContext(row.getObject(1, UUID::class.java), row.getString(2)) },
+        id,
+    )
+
+    protected fun connectionCredentials(id: UUID): RealDebridCredentials = codec.decrypt<RealDebridCredentials>(
         jdbc.queryForObject<ByteArray>("SELECT credentials FROM linked_account WHERE id = ?", id)!!,
-        RealDebridCredentials::class.java,
+        contextFor(id),
     )
 
     protected fun expireConnection(id: UUID): RealDebridCredentials {
         val old = connectionCredentials(id)
         jdbc.update(
             "UPDATE linked_account SET credentials = ? WHERE id = ?",
-            codec.encode(
+            codec.encrypt(
                 RealDebridCredentials(
                     old.client,
                     old.tokens,
@@ -121,6 +131,7 @@ internal abstract class ApplicationIntegrationTest {
                         .now()
                         .minusSeconds(60),
                 ),
+                contextFor(id),
             ),
             id,
         )
@@ -157,7 +168,7 @@ internal abstract class ApplicationIntegrationTest {
             email: String = "$subject@example.test",
             displayName: String = subject,
         ): AppUser {
-            val signedIn = users.upsert("https://accounts.google.com", subject, email, displayName)
+            val signedIn = users.recordSignIn(LoginIdentity("https://accounts.google.com", subject), email, displayName)
             val now = Instant.now()
             val idToken =
                 OidcIdToken(

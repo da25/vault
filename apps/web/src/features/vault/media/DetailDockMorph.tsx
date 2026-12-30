@@ -7,7 +7,7 @@ import { m } from "motion/react";
 import { Bookmark, Eye, Film } from "lucide-react";
 import {
   getGetMediaQueryKey,
-  getListMediaInfiniteQueryKey,
+  getListLibraryMoviesInfiniteQueryKey,
   useUpdateWatchStatus,
 } from "@/lib/api/vault";
 import type { MediaDetailWatchStatus } from "@/lib/api/vault.schemas";
@@ -62,7 +62,7 @@ export function DetailDockMorph({
       onSuccess: async () => {
         await Promise.all([
           client.invalidateQueries({ queryKey: getGetMediaQueryKey(mediaId) }),
-          client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() }),
+          client.invalidateQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() }),
           client.invalidateQueries({ queryKey: ["watchlist"] }),
         ]);
         setOptimistic(null);

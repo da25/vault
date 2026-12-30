@@ -23,15 +23,10 @@ import {
   useGetMedia,
   useGetMediaEnrichment,
 } from "@/lib/api/vault";
-import type { MediaEntry } from "@/lib/api/vault.schemas";
+import type { LibraryCopy } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
-import {
-  PLAYER_OPTIONS,
-  absoluteStreamUrl,
-  extractReleaseBadges,
-  formatBytes,
-  launchInPlayer,
-} from "../lib/preferences";
+import { PLAYER_OPTIONS, extractReleaseBadges, formatBytes } from "../lib/preferences";
+import { absoluteStreamUrl, copyStreamUrl, launchInPlayer } from "../lib/playback";
 import { clearTrailerHandoff, peekTrailerHandoff } from "../lib/trailerHandoff";
 import { useCopyFeedback } from "../lib/useCopyFeedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
@@ -102,7 +97,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [launchDragging, setLaunchDragging] = useState(false);
   const [launchPaused, setLaunchPaused] = useState(false);
   const [lastPlaybackAttempt, setLastPlaybackAttempt] = useState<{
-    entry: MediaEntry;
+    entry: LibraryCopy;
     mode: "play" | "copy";
   } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -424,27 +419,23 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     scheduleLaunchDismiss();
   }
 
-  async function copyStreamUrl(streamPath: string): Promise<void> {
-    const url = absoluteStreamUrl(streamPath);
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(url);
-      return;
-    }
-    window.prompt("Stream URL", url);
-  }
-
-  function handlePlayCopy(entry: MediaEntry) {
+  function handlePlayCopy(entry: LibraryCopy) {
     feedback(sound, "play");
     setWatchError(null);
     setLastPlaybackAttempt({ entry, mode: "play" });
     setPendingAction({ entryId: entry.id, mode: "play" });
     const playerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "player";
     playback.mutate(
-      { data: { entryId: entry.id, intent: "PLAY" } },
+      { data: { copyId: entry.id, intent: "PLAY" } },
       {
         onSuccess: (result) => {
           const url = absoluteStreamUrl(result.streamUrl);
-          launchInPlayer(player, result.streamUrl);
+          try {
+            launchInPlayer(player, result.streamUrl);
+          } catch (error) {
+            handleWatchStatusError(error);
+            return;
+          }
           showLaunchNotice(playerLabel, url);
         },
         onSettled: () => setPendingAction(null),
@@ -452,17 +443,17 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     );
   }
 
-  function handleCopyLink(entry: MediaEntry) {
+  function handleCopyLink(entry: LibraryCopy) {
     feedback(sound, "open");
     setWatchError(null);
     setLastPlaybackAttempt({ entry, mode: "copy" });
     setPendingAction({ entryId: entry.id, mode: "copy" });
     playback.mutate(
-      { data: { entryId: entry.id, intent: "COPY" } },
+      { data: { copyId: entry.id, intent: "COPY" } },
       {
         onSuccess: (result) => {
           void copyStreamUrl(result.streamUrl)
-            .then(() => markCopied(`copy:${entry.id}`))
+            .then((status) => status === "copied" && markCopied(`copy:${entry.id}`))
             .catch((err) => {
               handleWatchStatusError(
                 err instanceof Error ? err : new Error("Could not copy stream URL."),
@@ -1046,7 +1037,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 onClick={() => {
                   feedback(sound, "open");
                   void copyStreamUrl(launchNotice.streamUrl)
-                    .then(() => {
+                    .then((status) => {
+                      if (status !== "copied") return;
                       setLaunchNotice((prev) => (prev ? { ...prev, copied: true } : null));
                       scheduleLaunchDismiss();
                     })

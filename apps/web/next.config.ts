@@ -5,24 +5,19 @@ const backend = new URL(
   process.env.VAULT_BACKEND_URL ?? `http://127.0.0.1:${process.env.SERVER_PORT ?? 8080}`,
 );
 
-if (isProd) {
-  if (
-    (backend.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(backend.hostname)) ||
-    backend.username ||
-    backend.password
-  ) {
-    throw new Error(
-      "VAULT_BACKEND_URL must be an HTTPS origin in production (or loopback HTTP for local prod builds)",
-    );
-  }
-} else if (
-  !["localhost", "127.0.0.1"].includes(backend.hostname) ||
-  backend.protocol !== "http:" ||
+const localHttp =
+  backend.protocol === "http:" && ["localhost", "127.0.0.1"].includes(backend.hostname);
+const productionHttps = isProd && backend.protocol === "https:";
+if (
+  !(localHttp || productionHttps) ||
   backend.username ||
   backend.password ||
-  backend.port === "0"
+  backend.port === "0" ||
+  backend.href !== backend.origin + "/"
 ) {
-  throw new Error("VAULT_BACKEND_URL must point to a loopback HTTP origin in development");
+  throw new Error(
+    "VAULT_BACKEND_URL must be a loopback HTTP origin or, in production, an HTTPS origin",
+  );
 }
 
 const securityHeaders = [

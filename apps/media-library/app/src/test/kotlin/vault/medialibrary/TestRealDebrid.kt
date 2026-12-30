@@ -53,9 +53,17 @@ internal class TestRealDebrid : AutoCloseable {
     @Volatile var redirectTorrents = false
     private val refreshSequence = AtomicInteger()
 
-    @Volatile var userFailure = false
+    @Volatile var beforeUserResponse: (() -> Unit)? = null
+
+    @Volatile var userFailureStatus: Int? = null
+
+    @Volatile var throttleApproval = false
 
     @Volatile var playbackMultiFile = false
+
+    @Volatile var playbackLinks: List<String>? = null
+
+    @Volatile var onUnrestrict: (() -> Unit)? = null
 
     @Volatile var invalidVerificationUrl = false
 
@@ -116,7 +124,11 @@ internal class TestRealDebrid : AutoCloseable {
                 "/oauth/device/credentials" -> {
                     credentialsCalls.incrementAndGet()
                     val device = devices[request.queryParams.mapValues { it.value.firstValue() }["code"]]
-                    if (device?.accountId == null) {
+                    if (throttleApproval) {
+                        status = 429
+                        response.withHeader("Retry-After", "7")
+                        mapOf("error" to "PRIVATE_UPSTREAM_BODY")
+                    } else if (device?.accountId == null) {
                         status = 403
                         mapOf("error" to "authorization_pending")
                     } else {
@@ -232,8 +244,11 @@ internal class TestRealDebrid : AutoCloseable {
                 }
 
                 "/rest/user" -> {
-                    if (userFailure) {
-                        status = 503
+                    beforeUserResponse?.invoke()
+                    val failure = userFailureStatus
+                    if (failure != null) {
+                        status = failure
+                        response.withHeader("Retry-After", "12")
                         mapOf("error" to "PRIVATE_UPSTREAM_BODY")
                     } else {
                         val token = request.getHeader("Authorization").removePrefix("Bearer ")
@@ -248,6 +263,7 @@ internal class TestRealDebrid : AutoCloseable {
                         status = 401
                         mapOf("error" to "unauthorized")
                     } else {
+                        onUnrestrict?.invoke()
                         val link = request.formParameters()["link"]?.firstValue().orEmpty()
                         val filename = link.substringAfterLast('/')
                         mapOf(
@@ -292,10 +308,12 @@ internal class TestRealDebrid : AutoCloseable {
                                             ),
                                         ),
                                     "links" to
-                                        listOf(
-                                            "https://real-debrid.com/d/Movie.Part1.mkv",
-                                            "https://real-debrid.com/d/Movie.Part2.mkv",
-                                        ),
+                                        (
+                                            playbackLinks ?: listOf(
+                                                "https://real-debrid.com/d/Movie.Part1.mkv",
+                                                "https://real-debrid.com/d/Movie.Part2.mkv",
+                                            )
+                                            ),
                                 )
                             } else {
                                 mapOf(
@@ -349,8 +367,12 @@ internal class TestRealDebrid : AutoCloseable {
         issuedTokens.clear()
         refreshTokens.clear()
         totalCountHeader = "3"
-        userFailure = false
+        beforeUserResponse = null
+        userFailureStatus = null
+        throttleApproval = false
         playbackMultiFile = false
+        playbackLinks = null
+        onUnrestrict = null
         invalidVerificationUrl = false
         redirectDeviceStart = false
         redirectCalls.set(0)

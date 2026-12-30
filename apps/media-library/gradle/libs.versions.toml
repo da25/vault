@@ -24,7 +24,16 @@ kotest = "6.2.7"
 archunit = "1.5.1"
 
 [libraries]
+nimbus-oauth2 = { module = "com.nimbusds:oauth2-oidc-sdk", version = "11.38.2" }
+jooq-core = { module = "org.jooq:jooq" }
+spring-security-oauth2-core = { module = "org.springframework.security:spring-security-oauth2-core" }
+spring-context = { module = "org.springframework:spring-context" }
+spring-tx = { module = "org.springframework:spring-tx" }
+spring-test = { module = "org.springframework:spring-test" }
+micrometer-core = { module = "io.micrometer:micrometer-core" }
+guava = { module = "com.google.guava:guava", version = "33.6.0-jre" }
 # BOMs
+spring-boot-http-client = { module = "org.springframework.boot:spring-boot-http-client" }
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "spring-ai" }
 
@@ -68,6 +77,7 @@ kotlin-logging-jvm = { module = "io.github.oshai:kotlin-logging-jvm", version.re
 springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 temporal-sdk = { module = "io.temporal:temporal-sdk", version.ref = "temporal" }
 temporal-kotlin = { module = "io.temporal:temporal-kotlin", version.ref = "temporal" }
+temporal-spring-boot-autoconfigure = { module = "io.temporal:temporal-spring-boot-autoconfigure", version.ref = "temporal" }
 temporal-spring-boot-starter = { module = "io.temporal:temporal-spring-boot-starter", version.ref = "temporal" }
 temporal-testing = { module = "io.temporal:temporal-testing", version.ref = "temporal" }
 

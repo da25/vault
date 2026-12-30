@@ -7,3 +7,9 @@ data class AppUser(
     val email: String,
     val displayName: String?,
 )
+
+/** Stable OIDC key. Email and display name can change between sign-ins. */
+data class LoginIdentity(
+    val issuer: String,
+    val subject: String,
+)

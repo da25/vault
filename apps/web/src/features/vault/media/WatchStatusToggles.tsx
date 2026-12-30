@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Eye } from "lucide-react";
 import {
   getGetMediaQueryKey,
-  getListMediaInfiniteQueryKey,
+  getListLibraryMoviesInfiniteQueryKey,
   useUpdateWatchStatus,
 } from "@/lib/api/vault";
 import type { MediaDetailWatchStatus } from "@/lib/api/vault.schemas";
@@ -38,7 +38,7 @@ export function WatchStatusToggles({
       onSuccess: async () => {
         await Promise.all([
           client.invalidateQueries({ queryKey: getGetMediaQueryKey(mediaId) }),
-          client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() }),
+          client.invalidateQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() }),
           client.invalidateQueries({ queryKey: ["watchlist"] }),
         ]);
         setOptimistic(null);

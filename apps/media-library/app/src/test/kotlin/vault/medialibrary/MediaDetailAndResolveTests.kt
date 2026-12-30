@@ -7,11 +7,16 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import vault.medialibrary.catalog.MetadataSource
+import vault.medialibrary.catalog.MovieCatalog
+import vault.medialibrary.catalog.MovieContribution
+import vault.medialibrary.catalog.identity.ExternalMovieId
+import vault.medialibrary.catalog.metadata.MovieMetadata
 import java.time.LocalDate
 
 internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
     @Autowired
-    private lateinit var canonicalMediaStore: CanonicalMediaStore
+    private lateinit var canonicalMediaStore: MovieCatalog
 
     @Test
     fun `getMedia returns full MediaDetail for 0-copy catalog movie`() {
@@ -19,26 +24,28 @@ internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
         browser.signIn("detail-zero-copy")
 
         val mediaId =
-            canonicalMediaStore.upsertMovie(
-                CanonicalMovieUpsert(
-                    source = MediaMetadataSources.SIMKL,
-                    externalIds =
-                    listOf(
-                        ExternalIdRef(MediaMetadataSources.SIMKL, "991001", slug = "the-odyssey"),
-                        ExternalIdRef(MediaMetadataSources.TMDB, "1368337"),
-                        ExternalIdRef(MediaMetadataSources.IMDB, "tt33764258"),
+            canonicalMediaStore.contribute(
+                MovieContribution(
+                    source = MetadataSource.SIMKL,
+                    simklSlug = "the-odyssey",
+                    identifiers = listOf(
+                        ExternalMovieId.Simkl(991001),
+                        ExternalMovieId.Tmdb(1368337),
+                        ExternalMovieId.Imdb("tt33764258"),
                     ),
-                    title = "The Odyssey",
-                    year = 2026,
-                    releasedDate = LocalDate.of(2026, 7, 17),
-                    runtimeMinutes = 173,
-                    director = "Christopher Nolan",
-                    genres = listOf("Action", "Adventure"),
-                    overview = "Odysseus faces his perilous journey home.",
-                    certification = "PG-13",
-                    backdropUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_medium.webp",
-                    logoUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_logo.webp",
-                    youtubeTrailerKey = "Mzw2ttJD2qQ",
+                    metadata = MovieMetadata(
+                        title = "The Odyssey",
+                        year = 2026,
+                        releasedDate = LocalDate.of(2026, 7, 17),
+                        runtimeMinutes = 173,
+                        director = "Christopher Nolan",
+                        genres = listOf("Action", "Adventure"),
+                        overview = "Odysseus faces his perilous journey home.",
+                        certification = "PG-13",
+                        backdropUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_medium.webp",
+                        logoUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_logo.webp",
+                        youtubeTrailerKey = "Mzw2ttJD2qQ",
+                    ),
                 ),
             )
 
@@ -91,7 +98,7 @@ internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    @Sql(scripts = ["/sql/media-pagination-fixture.sql"], executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    @Sql(scripts = ["/sql/library.sql"], executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
     fun `getMedia returns active copies sorted by resolution tier then size descending`() {
         val browser = Browser()
         browser.signIn("google-42")

@@ -25,15 +25,16 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.identification.AiFailureClassification
+import vault.medialibrary.failure.FailureClassification
 import vault.medialibrary.identification.EntrySnapshot
-import vault.medialibrary.identification.GeminiConfiguration
-import vault.medialibrary.identification.GeminiFailureClassifier
 import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationChat
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationRejected
-import vault.medialibrary.identification.IdentificationTools
+import vault.medialibrary.identification.IdentificationRejectedException
+import vault.medialibrary.identification.UnresolvedReason
+import vault.medialibrary.identification.inference.IdentificationChat
+import vault.medialibrary.identification.inference.IdentificationTools
+import vault.medialibrary.identification.providers.GeminiConfiguration
+import vault.medialibrary.identification.providers.GeminiFailureClassifier
 import vault.medialibrary.identification.testEntrySnapshot
 import java.time.Clock
 
@@ -84,9 +85,9 @@ internal class GeminiTransportTests {
             assertThat(error).isInstanceOf(Exception::class.java)
             val classified = classifier.classify(error, Clock.systemUTC())!!
             if (status in setOf(408, 409, 429, 500, 503)) {
-                assertThat(classified).isInstanceOf(AiFailureClassification.Retryable::class.java)
+                assertThat(classified).isInstanceOf(FailureClassification.Retryable::class.java)
             } else {
-                assertThat(classified).isInstanceOf(AiFailureClassification.NonRetryable::class.java)
+                assertThat(classified).isInstanceOf(FailureClassification.NonRetryable::class.java)
             }
             server.verify(1, postRequestedFor(urlEqualTo(endpoint)))
         }
@@ -107,7 +108,7 @@ internal class GeminiTransportTests {
             }
             assertThat(error).isInstanceOf(Exception::class.java)
             assertThat(classifier.classify(error, Clock.systemUTC()))
-                .isInstanceOf(AiFailureClassification.Retryable::class.java)
+                .isInstanceOf(FailureClassification.Retryable::class.java)
             server.verify(1, postRequestedFor(urlEqualTo(endpoint)))
         }
     }
@@ -149,14 +150,16 @@ internal class GeminiTransportTests {
                 .willReturn(
                     aResponse()
                         .withHeader("Content-Type", "application/json")
-                        .withBody(response("report_unresolved", """{"reason":"Synthetic ambiguity"}""")),
+                        .withBody(response("report_unresolved", ambiguousDecision)),
                 ),
         )
         runner().run { context ->
             val tools = tools()
             chat(context.getBean(GoogleGenAiChatModel::class.java))
                 .run(snapshot(context.getBean(IdentificationPolicy::class.java)), tools)
-            assertThat(tools.decision).isEqualTo(Identification.Unresolved("Synthetic ambiguity"))
+            assertThat(
+                tools.decision,
+            ).isEqualTo(Identification.Unresolved(UnresolvedReason.AMBIGUOUS, "Synthetic ambiguity"))
             val requests = server.findAll(postRequestedFor(urlEqualTo(endpoint)))
             assertThat(requests).hasSize(2)
             assertThat(requests.map { it.getHeader("x-goog-api-key") }).containsOnly("synthetic-gemini-key")
@@ -175,7 +178,7 @@ internal class GeminiTransportTests {
             post(urlEqualTo(endpoint)).willReturn(
                 aResponse()
                     .withHeader("Content-Type", "application/json")
-                    .withBody(response("report_unresolved", """{"reason":"Synthetic ambiguity"}""", reason)),
+                    .withBody(response("report_unresolved", ambiguousDecision, reason)),
             ),
         )
         runner().run { context ->
@@ -184,7 +187,7 @@ internal class GeminiTransportTests {
                 chat(context.getBean(GoogleGenAiChatModel::class.java))
                     .run(snapshot(context.getBean(IdentificationPolicy::class.java)), tools)
             }
-            assertThat(error).isInstanceOf(IdentificationRejected::class.java)
+            assertThat(error).isInstanceOf(IdentificationRejectedException::class.java)
             assertThat(tools.decision).isNull()
         }
     }
@@ -201,6 +204,7 @@ internal class GeminiTransportTests {
         ToolCallingAdvisor.builder(),
         ObservationRegistry.NOOP,
         mapper,
+        clock = Clock.systemUTC(),
     )
 
     private fun snapshot(policy: IdentificationPolicy): EntrySnapshot = testEntrySnapshot(
@@ -208,6 +212,8 @@ internal class GeminiTransportTests {
         hash = "hash",
         sizeBytes = 12,
     )
+
+    private val ambiguousDecision = """{"category":"AMBIGUOUS","reason":"Synthetic ambiguity"}"""
 
     private fun response(name: String, arguments: String, reason: String = "STOP", signature: String? = null): String {
         val part =

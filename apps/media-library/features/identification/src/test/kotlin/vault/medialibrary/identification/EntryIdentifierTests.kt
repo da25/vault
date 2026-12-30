@@ -1,5 +1,6 @@
 package vault.medialibrary.identification
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.ObservationRegistry
 import io.mockk.every
 import io.mockk.mockk
@@ -20,21 +21,32 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers.request
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.MovieMetadata
-import vault.medialibrary.connection.SourceDetailsReader
+import vault.medialibrary.catalog.identity.ExternalMovieId
+import vault.medialibrary.identification.evidence.SourceDetailsReader
+import vault.medialibrary.identification.inference.IdentificationChat
+import vault.medialibrary.identification.persistence.IdentificationRepository
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
 import vault.medialibrary.tmdb.TmdbClient
-import vault.medialibrary.tmdb.TmdbSettings
+import vault.medialibrary.tmdb.TmdbProperties
 import java.net.URI
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 internal class EntryIdentifierTests {
+    private val metrics = SimpleMeterRegistry()
+
     @Test
-    fun `complete tool attempt fetches canonical metadata again before the only database acceptance`() {
+    fun `current catalog movie still requires inspection but skips both enrichment requests`() = identify(true)
+
+    @Test
+    fun `catalog miss fetches definitive metadata after inspection`() = identify(false)
+
+    private fun identify(current: Boolean) {
         val builder = RestClient.builder()
         val server = MockRestServiceServer.bindTo(builder).build()
 
@@ -48,15 +60,17 @@ internal class EntryIdentifierTests {
             "movie/17?api_key=test&append_to_response=release_dates%2Calternative_titles%2Ccredits",
             """{"id":17,"title":"Original","runtime":102}""",
         )
-        response(
-            "movie/17?api_key=test&append_to_response=videos",
-            """{"id":17,"title":"Canonical","release_date":"2025-01-01","imdb_id":"tt-test"}""",
-        )
+        if (!current) {
+            response(
+                "movie/17?api_key=test&append_to_response=videos%2Cimages&include_image_language=en%2Cnull",
+                """{"id":17,"title":"Canonical","release_date":"2025-01-01","imdb_id":"tt0000017"}""",
+            )
+        }
         val model =
             ScriptedModel(
                 listOf(
                     "tmdb_search_movie" to """{"query":"Original"}""",
-                    "tmdb_movie_details" to """{"movie_id":17}""",
+                    "tmdb_movie_details" to """{"tmdbId":17}""",
                     "identify_media" to """{"tmdbId":17,"evidenceSummary":"Title agrees"}""",
                 ),
             )
@@ -84,13 +98,17 @@ internal class EntryIdentifierTests {
         val scope = ScanScope(ScanRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), scan), 1)
         val command = IdentificationCommand(scope, UUID.randomUUID(), policy)
         val deadline = Instant.now().plusSeconds(60)
-        val snapshot = EntrySnapshot(command, "source", "原始 Original (2025)", "hash", 12, UUID.randomUUID(), deadline)
+        val snapshot = EntrySnapshot(command, "source", "The.Collection.mkv", "hash", 12, UUID.randomUUID(), deadline)
         val repository = mockk<IdentificationRepository>()
         every { repository.begin(command, 1, deadline) } returns snapshot
-        every { repository.findAcceptedByHash("hash", policy.identificationVersion) } returns null
+        every { repository.tryReuse(snapshot) } returns null
         val identified = Identification.Identified(17, "Title agrees", null)
-        val metadata = MovieMetadata(17, "tt-test", "Canonical", 2025, null, null)
-        every { repository.accept(snapshot, identified, metadata) } returns IdentificationOutcome.IDENTIFIED
+        every { repository.acceptIfCurrent(snapshot, identified) } returns if (current) {
+            IdentificationOutcome.IDENTIFIED
+        } else {
+            null
+        }
+        every { repository.accept(snapshot, identified, any()) } returns IdentificationOutcome.IDENTIFIED
         val identifier =
             EntryIdentifier(
                 IdentificationChat(
@@ -98,18 +116,39 @@ internal class EntryIdentifierTests {
                     ToolCallingAdvisor.builder(),
                     ObservationRegistry.NOOP,
                     JsonMapper.builder().build(),
+                    clock = Clock.systemUTC(),
                 ),
                 policy,
                 repository,
                 JsonMapper.builder().build(),
                 TmdbClient(
                     builder,
-                    TmdbSettings(URI("https://tmdb.invalid/3/"), "test"),
+                    TmdbProperties(URI("https://tmdb.invalid/3/"), "test"),
                 ),
+                MovieEnrichment { null },
                 mockk<SourceDetailsReader>(),
+                metrics,
             )
         assertThat(identifier.identify(command, 1, deadline) {}).isEqualTo(IdentificationOutcome.IDENTIFIED)
-        verify(exactly = 1) { repository.accept(snapshot, identified, metadata) }
+        verify(exactly = 1) { repository.acceptIfCurrent(snapshot, identified) }
+        if (current) {
+            verify(exactly = 0) { repository.accept(any(), any(), any()) }
+        } else {
+            verify(exactly = 1) {
+                repository.accept(
+                    snapshot,
+                    identified,
+                    withArg {
+                        assertThat(
+                            it.identifiers,
+                        ).containsExactly(ExternalMovieId.Tmdb(17), ExternalMovieId.Imdb("tt0000017"))
+                        assertThat(it.metadata.title).isEqualTo("Canonical")
+                        assertThat(it.metadata.releasedDate).isEqualTo(LocalDate.of(2025, 1, 1))
+                        assertThat(it.schemaVersion).isEqualTo(policy.metadataVersion)
+                    },
+                )
+            }
+        }
         assertThat(model.calls).isEqualTo(3)
         server.verify()
     }
@@ -152,11 +191,9 @@ internal class EntryIdentifierTests {
                 UUID.randomUUID(),
                 deadline,
             )
-        val cached = CachedHashIdentification(UUID.randomUUID(), "2160p")
         val repository = mockk<IdentificationRepository>()
         every { repository.begin(command, 1, deadline) } returns snapshot
-        every { repository.findAcceptedByHash(infoHash, policy.identificationVersion) } returns cached
-        every { repository.acceptCached(snapshot, cached) } returns IdentificationOutcome.IDENTIFIED
+        every { repository.tryReuse(snapshot) } returns IdentificationOutcome.IDENTIFIED
 
         val identifier =
             EntryIdentifier(
@@ -165,30 +202,27 @@ internal class EntryIdentifierTests {
                     ToolCallingAdvisor.builder(),
                     ObservationRegistry.NOOP,
                     JsonMapper.builder().build(),
+                    clock = Clock.systemUTC(),
                 ),
                 policy,
                 repository,
                 JsonMapper.builder().build(),
                 mockk(),
+                mockk(),
                 mockk<SourceDetailsReader>(),
+                metrics,
             )
 
         assertThat(identifier.identify(command, 1, deadline) {}).isEqualTo(IdentificationOutcome.IDENTIFIED)
-        verify(exactly = 1) { repository.acceptCached(snapshot, cached) }
+        verify(exactly = 1) { repository.tryReuse(snapshot) }
         assertThat(model.calls).isZero()
-    }
-
-    @Test
-    fun `pre-filter refuses pure audio, jav codes, and multi-film collections before model call`() {
-        assertThat(IdentificationPreFilter.refusalReason("MUSE Simulation Theory [DELUXE] FLAC CD 2018")).isNotNull()
-        assertThat(IdentificationPreFilter.refusalReason("PKPD-234.mp4")).isNotNull()
-        assertThat(IdentificationPreFilter.refusalReason("The Dirty Harry Collection (1971-1988)")).isNotNull()
-        assertThat(IdentificationPreFilter.refusalReason("The Matrix Trilogy 1080p BluRay")).isNotNull()
-        // Single films with "Collection" in the edition name or concert videos with video tags must pass through
         assertThat(
-            IdentificationPreFilter.refusalReason("Seven.Samurai.1954.Criterion.Collection.1080p.BluRay.mkv"),
-        ).isNull()
-        assertThat(IdentificationPreFilter.refusalReason("Interstellar.2014.2160p.UHD.BluRay.FLAC.mkv")).isNull()
+            metrics
+                .get("vault.identification.decisions")
+                .tag("path", "same_owner_hash")
+                .counter()
+                .count(),
+        ).isEqualTo(1.0)
     }
 
     private class ScriptedModel(val script: List<Pair<String, String>>) : ChatModel {

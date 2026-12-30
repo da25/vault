@@ -14,6 +14,8 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import vault.medialibrary.simkl.authorization.SimklDevicePollResult
+import vault.medialibrary.simkl.authorization.SimklOAuthClient
 import java.net.URI
 
 class SimklOAuthClientTests {
@@ -25,7 +27,7 @@ class SimklOAuthClientTests {
         server = WireMockServer(wireMockConfig().dynamicPort())
         server.start()
         val settings =
-            SimklSettings(
+            SimklProperties(
                 issuer = URI.create(server.baseUrl()),
                 clientId = "test-client-id",
                 appName = "vault-test",
@@ -69,6 +71,7 @@ class SimklOAuthClientTests {
             post(urlEqualTo("/oauth/device"))
                 .withHeader("User-Agent", equalTo("vault-test/2.0"))
                 .withRequestBody(containing("client_id=test-client-id"))
+                .withRequestBody(containing("scope=media%3Aread"))
                 .willReturn(
                     aResponse()
                         .withStatus(200)
@@ -206,5 +209,71 @@ class SimklOAuthClientTests {
         )
         oauth.revokeToken("ref-1")
         server.verify(postRequestedFor(urlEqualTo("/oauth/revoke")))
+    }
+
+    @Test
+    fun `client and scope errors do not revoke the user grant`() {
+        stubDiscovery()
+        for (code in listOf("invalid_client", "invalid_scope")) {
+            server.stubFor(
+                post(urlEqualTo("/oauth/token")).willReturn(
+                    aResponse()
+                        .withStatus(400)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""{"error":"$code"}"""),
+                ),
+            )
+            assertThatThrownBy { oauth.refreshToken("refresh") }
+                .isInstanceOf(SimklUpstreamException::class.java)
+                .hasMessageContaining("operator")
+        }
+    }
+
+    @Test
+    fun `initial grant must include refresh credentials`() {
+        stubDiscovery()
+        server.stubFor(
+            post(urlEqualTo("/oauth/token")).willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"access_token":"secret","token_type":"Bearer","expires_in":7200}"""),
+            ),
+        )
+        assertThatThrownBy { oauth.pollDeviceToken("device") }
+            .isInstanceOf(SimklUpstreamException::class.java)
+            .hasMessageContaining("missing refresh_token")
+            .hasMessageNotContaining("secret")
+    }
+
+    @Test
+    fun `incomplete discovery fails before issuing a device code`() {
+        val base = server.baseUrl()
+        server.stubFor(
+            get(urlEqualTo("/.well-known/oauth-authorization-server")).willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"issuer":"$base","device_authorization_endpoint":"$base/oauth/device"}"""),
+            ),
+        )
+        assertThatThrownBy { oauth.requestDeviceCode() }.isInstanceOf(SimklUpstreamException::class.java)
+        server.verify(0, postRequestedFor(urlEqualTo("/oauth/device")))
+    }
+
+    @Test
+    fun `invalid approval URI is never returned to the browser`() {
+        stubDiscovery()
+        server.stubFor(
+            post(urlEqualTo("/oauth/device")).willReturn(
+                aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(
+                    """
+                {"device_code":"device","user_code":"ABC","verification_uri":"https://simkl.com/pin",
+                 "verification_uri_complete":"file:///tmp/invalid","expires_in":900,"interval":5}
+                    """.trimIndent(),
+                ),
+            ),
+        )
+        assertThatThrownBy { oauth.requestDeviceCode() }.isInstanceOf(SimklUpstreamException::class.java)
     }
 }

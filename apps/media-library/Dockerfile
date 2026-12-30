@@ -32,7 +32,7 @@ RUN set -eu; \
       --spring.ai.openai.api-key=aot-train \
       --spring.security.oauth2.client.registration.google.client-id=aot-train \
       --spring.security.oauth2.client.registration.google.client-secret=aot-train \
-      "--app.credentials.encryption-key=${TINK_JSON}" \
+      "--app.crypto.keyset-json=${TINK_JSON}" \
       --app.tmdb.api-key=aot-train \
       --app.schema-verification.enabled=false \
       --management.tracing.export.enabled=false \

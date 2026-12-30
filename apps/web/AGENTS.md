@@ -1,7 +1,7 @@
 # Vault frontend
 
 - Routes/layouts live in `src/app`; connection and media UI live in `src/features`.
-- Use the generated client through `src/lib/client.ts`. Regenerate with `npm run generate:api`.
+- Use the generated client in `src/lib/api/vault.ts` with the shared transport in `src/lib/http.ts`. Regenerate with `npm run generate:api`.
 - Use the same-origin proxy. Keep browser requests relative and both development listeners loopback-only.
 - Use semantic controls, visible focus, separate loading and error states, and `next/image` for remote artwork.
 

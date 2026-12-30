@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveArtworkSources } from "../src/features/vault/lib/artwork.ts";
-import { watchlistQueryKey, watchlistToMedia } from "../src/features/vault/lib/watchlist.ts";
+import { watchlistQueryKey } from "../src/features/vault/lib/watchlist.ts";
 
 test("resolveArtworkSources wraps TMDB and Simkl HTTPS URLs through wsrv.nl with origin fallback", () => {
   const tmdb = "https://image.tmdb.org/t/p/w1280/abc.jpg";
@@ -107,37 +107,4 @@ test("watchlistQueryKey applies defaults and distinguishes sort and search", () 
     "TITLE",
     "dune",
   ]);
-});
-
-test("watchlistToMedia normalizes nullable backdrop and trailer fields", () => {
-  const mapped = watchlistToMedia({
-    id: "simkl:42",
-    mediaId: "0194b8a0-0000-7000-8000-000000000042",
-    simklId: 42,
-    title: "The Holdovers",
-    year: 2023,
-    releasedDate: "2023-10-27",
-    backdropUrl: null,
-    logoUrl: null,
-    youtubeTrailerKey: "AhKLpJmHhIg",
-    simklUrl: "https://simkl.com/movies/42/the-holdovers",
-    imdbId: "tt14849194",
-    runtimeMinutes: 133,
-    genres: ["Comedy", "Drama"],
-  });
-
-  assert.deepEqual(mapped, {
-    id: "0194b8a0-0000-7000-8000-000000000042",
-    type: "movie",
-    title: "The Holdovers",
-    backdropUrl: undefined,
-    logoUrl: undefined,
-    youtubeTrailerKey: "AhKLpJmHhIg",
-    connectionIds: [],
-    watchStatus: "PLAN_TO_WATCH",
-    watched: false,
-    releasedDate: "2023-10-27",
-    runtimeMinutes: 133,
-    genres: ["Comedy", "Drama"],
-  });
 });

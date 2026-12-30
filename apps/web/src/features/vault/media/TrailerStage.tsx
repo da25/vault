@@ -9,7 +9,7 @@ import { m } from "motion/react";
 import { Maximize2, Minimize2, TvMinimal, X } from "lucide-react";
 import { getGetMediaEnrichmentQueryOptions, getGetMediaQueryOptions } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import { setTrailerHandoff } from "../lib/trailerHandoff";
 import { VaultViewTransition } from "../ui/VaultViewTransition";
 import { CinemaArtwork } from "./CinemaArtwork";
@@ -52,7 +52,7 @@ export function TrailerStage({
   initialBox,
   onClose,
 }: {
-  media: Media;
+  media: MoviePresentation;
   anchorId?: string;
   detailHref?: string;
   canPrefetch?: boolean;

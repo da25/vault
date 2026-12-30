@@ -1,13 +1,13 @@
 "use client";
 
 import { ArrowUpRight, Check, Copy, LoaderCircle, Play } from "lucide-react";
-import type { MediaEntry } from "@/lib/api/vault.schemas";
+import type { LibraryCopy } from "@/lib/api/vault.schemas";
 import type { ConnectedAccount } from "../lib/useVaultConnections";
 import { ProviderLogo } from "../ui/BrandLogos";
 import { ReleaseSpecGlyphs, type SpecColumnMask } from "./MediaSpecGlyphs";
 
 export interface EntryWithBadges {
-  entry: MediaEntry;
+  entry: LibraryCopy;
   badges: string[];
   sizeLabel: string;
 }
@@ -36,8 +36,8 @@ export function MediaCopiesSection({
   isPlaybackPending: boolean;
   pendingAction: { entryId: string; mode: "play" | "copy" } | null;
   copiedKey: string | null;
-  onPlayCopy: (entry: MediaEntry) => void;
-  onCopyLink: (entry: MediaEntry) => void;
+  onPlayCopy: (entry: LibraryCopy) => void;
+  onCopyLink: (entry: LibraryCopy) => void;
 }) {
   if (entriesWithBadges.length === 0 && !imdbId) return null;
 

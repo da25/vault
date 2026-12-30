@@ -1,6 +1,6 @@
 "use client";
 
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import {
   ArtworkImage,
   CARD_BACKDROP_ARTWORK,
@@ -27,7 +27,7 @@ export function CinemaArtwork({
   eager = false,
   priority,
 }: {
-  media: Media;
+  media: MoviePresentation;
   logoUrl?: string | null;
   showTitleOverlay?: boolean;
   decorative?: boolean;

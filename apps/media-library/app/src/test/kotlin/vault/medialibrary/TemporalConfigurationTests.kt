@@ -10,19 +10,25 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.getBean
 import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.ComponentScan
+import org.springframework.context.annotation.FilterType
 import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.ConnectionScanWorkflow
-import vault.medialibrary.sync.IdentificationActivities
-import vault.medialibrary.sync.InventoryActivities
-import vault.medialibrary.sync.MaintenanceActivities
+import vault.medialibrary.sync.activities.IdentificationActivities
+import vault.medialibrary.sync.activities.InventoryActivities
+import vault.medialibrary.sync.maintenance.MaintenanceActivities
+import vault.medialibrary.sync.temporal.SyncProperties
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflow
+import vault.medialibrary.sync.workflows.SyncPass
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -32,6 +38,7 @@ internal class TemporalConfigurationTests {
     private val contextRunner =
         ApplicationContextRunner().withConfiguration(
             AutoConfigurations.of(
+                TaskSchedulingAutoConfiguration::class.java,
                 TestServerAutoConfiguration::class.java,
                 ServiceStubsAutoConfiguration::class.java,
                 RootNamespaceAutoConfiguration::class.java,
@@ -46,10 +53,12 @@ internal class TemporalConfigurationTests {
             .withPropertyValues(
                 "spring.config.location=classpath:application.yaml",
                 "spring.profiles.active=test",
+                "spring.temporal.start-workers=true",
                 "app.sync.task-queue=inventory",
                 "spring.temporal.test-server.enabled=true",
             ).run { context ->
                 assertThat(context).hasNotFailed()
+                assertThat(context).hasBean("maintenanceScheduleRegistrar")
                 val environment = context.getBean<TestWorkflowEnvironment>()
                 environment.start()
                 val workflow =
@@ -90,7 +99,34 @@ internal class TemporalConfigurationTests {
             }
     }
 
+    @Test
+    fun `API only mode has a Temporal client without starting workers or reconciling schedules`() {
+        contextRunner
+            .withUserConfiguration(InventoryWiringConfiguration::class.java)
+            .withPropertyValues(
+                "app.sync.task-queue=inventory",
+                "spring.temporal.test-server.enabled=true",
+                "spring.temporal.start-workers=false",
+            ).run { context ->
+                assertThat(context)
+                    .hasNotFailed()
+                    .hasSingleBean(WorkflowClient::class.java)
+                    .doesNotHaveBean("maintenanceScheduleRegistrar")
+                assertThat(context.getBean<TestWorkflowEnvironment>().workerFactory.isStarted).isFalse()
+            }
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(SyncProperties::class)
+    @ComponentScan(
+        basePackageClasses = [MaintenanceActivities::class],
+        excludeFilters = [
+            ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE,
+                classes = [MaintenanceActivities::class],
+            ),
+        ],
+    )
     class InventoryWiringConfiguration {
         @Bean
         fun inventoryActivities(): WiringActivities = WiringActivities()
@@ -118,10 +154,8 @@ internal class TemporalConfigurationTests {
         val phases = CopyOnWriteArrayList<String>()
         val virtualScan = AtomicBoolean()
 
-        override fun allocateEpoch(): Long {
-            phases.add("allocate")
-            return 1
-        }
+        override fun preparePass(userId: UUID, connectionId: UUID): SyncPass =
+            error("Scan child does not prepare passes")
 
         override fun initialize(scope: ScanScope) {
             phases.add("initialize")

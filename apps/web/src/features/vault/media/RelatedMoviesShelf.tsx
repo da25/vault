@@ -7,7 +7,7 @@ import { AnimatePresence } from "motion/react";
 import { getGetMediaQueryOptions, resolveMedia } from "@/lib/api/vault";
 import type { RecommendedMovie } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
 import { WatchStatusToggles } from "./WatchStatusToggles";
 import { measureStageBox, type StageBox } from "./stageBox";
@@ -132,15 +132,15 @@ export function RelatedMoviesShelf({
   if (items.length === 0) return null;
 
   const resolvedDetail = resolvedQuery.data;
-  const stageMedia: Media | null = activeItem
+  const stageMedia: MoviePresentation | null = activeItem
     ? {
         id: resolvedDetail?.id ?? `simkl-${activeItem.simklId}`,
-        type: "movie",
+
         title: resolvedDetail?.title ?? activeItem.title,
         backdropUrl: resolvedDetail?.backdropUrl ?? activeItem.backdropUrl ?? undefined,
         logoUrl: resolvedDetail?.logoUrl ?? activeItem.logoUrl ?? undefined,
         youtubeTrailerKey: resolvedDetail?.youtubeTrailerKey ?? undefined,
-        connectionIds: [],
+
         watchStatus: resolvedDetail?.watchStatus ?? "NONE",
         watched: resolvedDetail?.watched ?? false,
         releasedDate: resolvedDetail?.releasedDate ?? undefined,

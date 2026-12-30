@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { getListMediaInfiniteQueryKey } from "@/lib/api/vault";
-import type { Media, MediaDetail, WatchlistMedia } from "@/lib/api/vault.schemas";
+import { getListLibraryMoviesInfiniteQueryKey } from "@/lib/api/vault";
+import type { LibraryMovie, MediaDetail, WatchlistMovie } from "@/lib/api/vault.schemas";
 
 export function formatRuntime(minutes: number): string {
   const hrs = Math.floor(minutes / 60);
@@ -15,8 +15,8 @@ export function formatRuntime(minutes: number): string {
  * so the hero renders on frame 1 without waiting for `GET /api/media/{id}`.
  */
 export function findCachedMediaSeed(client: QueryClient, mediaId: string): MediaDetail | undefined {
-  const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: Media[] }> }>({
-    queryKey: getListMediaInfiniteQueryKey(),
+  const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: LibraryMovie[] }> }>({
+    queryKey: getListLibraryMoviesInfiniteQueryKey(),
   });
   for (const [, data] of libraryQueries) {
     for (const page of data?.pages ?? []) {
@@ -41,15 +41,15 @@ export function findCachedMediaSeed(client: QueryClient, mediaId: string): Media
     }
   }
 
-  const watchlistQueries = client.getQueriesData<{ pages?: Array<{ items?: WatchlistMedia[] }> }>({
+  const watchlistQueries = client.getQueriesData<{ pages?: Array<{ items?: WatchlistMovie[] }> }>({
     queryKey: ["watchlist"],
   });
   for (const [, data] of watchlistQueries) {
     for (const page of data?.pages ?? []) {
-      const hit = page.items?.find((item) => item.mediaId === mediaId);
+      const hit = page.items?.find((item) => item.id === mediaId);
       if (hit) {
         return {
-          id: hit.mediaId,
+          id: hit.id,
           type: "movie",
           title: hit.title,
           backdropUrl: hit.backdropUrl,
@@ -57,7 +57,7 @@ export function findCachedMediaSeed(client: QueryClient, mediaId: string): Media
           youtubeTrailerKey: hit.youtubeTrailerKey,
           watchStatus: "PLAN_TO_WATCH",
           watched: false,
-          releasedDate: hit.releasedDate,
+
           runtimeMinutes: hit.runtimeMinutes,
           genres: hit.genres,
           entries: [],

@@ -5,11 +5,15 @@ import { useRouter } from "next/navigation";
 import { ArrowDownAZ, ClockArrowDown, Eye, EyeOff } from "lucide-react";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { getListMediaInfiniteQueryKey, useListMediaInfinite } from "@/lib/api/vault";
+import {
+  getListLibraryMoviesInfiniteQueryKey,
+  useListLibraryMoviesInfinite,
+} from "@/lib/api/vault";
 import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
-import { PAGE_SIZE, type Media } from "../lib/queries";
+import { useWatchlistRefresh } from "../lib/useWatchlistRefresh";
+import { effectiveWatchFilter, PAGE_SIZE, type LibraryMovie } from "../lib/queries";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { useSyncState } from "../lib/useSyncState";
 import { MediaGrid } from "../media/MediaGrid";
@@ -64,7 +68,7 @@ export function LibraryView() {
     "sort",
     parseAsStringLiteral(LIBRARY_SORT_VALUES).withDefault("RECENT"),
   );
-  const [watched, setWatched] = useQueryState(
+  const [requestedWatchFilter, setWatched] = useQueryState(
     "watched",
     parseAsStringLiteral(WATCHED_FILTER_VALUES).withDefault("ALL"),
   );
@@ -84,7 +88,12 @@ export function LibraryView() {
   const defaultSyncIds =
     activeDebridIds.length > 0 ? activeDebridIds : debridAccounts.map((a) => a.id);
 
-  const mediaQuery = useListMediaInfinite(
+  useWatchlistRefresh(watchlistAccounts[0]);
+  const watched = effectiveWatchFilter(
+    requestedWatchFilter,
+    watchlistAccounts[0]?.status === "ACTIVE",
+  );
+  const mediaQuery = useListLibraryMoviesInfinite(
     {
       type: "movie",
       sort,
@@ -105,7 +114,7 @@ export function LibraryView() {
     },
   );
 
-  const items: Media[] = [
+  const items: LibraryMovie[] = [
     ...new Map(
       (mediaQuery.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [item.id, item]),
     ).values(),
@@ -114,7 +123,7 @@ export function LibraryView() {
   const syncState = useSyncState({
     shelfItemCount: items.length,
     onPullUpdates: () => {
-      void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
+      void client.invalidateQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() });
       if (sort === "RECENT") {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -190,7 +199,7 @@ export function LibraryView() {
                 onChange={(next) => void setSort(next)}
               />
             )}
-            {hasBrowseableItems && watchlistAccounts.length > 0 && (
+            {hasBrowseableItems && watchlistAccounts[0]?.status === "ACTIVE" && (
               <SortSelect
                 value={watched}
                 options={WATCHED_FILTER_OPTIONS}

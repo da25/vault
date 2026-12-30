@@ -2,10 +2,10 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { VaultError, vaultFetchWithResponse } from "@/lib/http";
+import { isTerminalPollError, pollAuthorization } from "./pollAuthorization";
 import {
   createSync,
-  getCompleteConnectionAuthorizationUrl,
+  refreshWatchlist,
   useCancelConnectionAuthorization,
   useCreateConnectionAuthorization,
   useListProviders,
@@ -102,23 +102,12 @@ export function useProviderAuthorization({
       }
       let nextDelay = defaultDelay;
       try {
-        const result = await vaultFetchWithResponse<ConnectionAuthorization>(
-          getCompleteConnectionAuthorizationUrl(authorization.id),
-          {
-            method: "POST",
-            signal: controller.signal,
-          },
-        );
+        const completed = await pollAuthorization(authorization, controller.signal);
         if (controller.signal.aborted) return;
-
-        if (result.response.status === 202) {
-          const retryAfter = Number(result.response.headers.get("Retry-After"));
-          if (Number.isFinite(retryAfter) && retryAfter > 0) {
-            nextDelay = retryAfter * 1000;
-          }
+        if (completed.status === "PENDING") {
+          nextDelay = Math.max(defaultDelay, completed.retryAfterSeconds * 1000);
           setProblem(undefined);
         } else {
-          const completed = result.data;
           let startedSyncs: Sync[] | undefined;
           if (completed.status === "COMPLETED" && supportsInventory) {
             try {
@@ -132,12 +121,14 @@ export function useProviderAuthorization({
             }
           }
           if (completed.status === "COMPLETED" && supportsWatchlist) {
-            // Non-blocking pre-warm: triggers initial Simkl sync on Cloud Run and populates
-            // the browser's Watchlist cache so opening /watchlist renders immediately.
-            void queryClient.prefetchInfiniteQuery({
-              ...watchlistInfiniteQueryOptions({ sort: "RELEASED", search: "" }),
-              staleTime: 0,
-            });
+            void refreshWatchlist({ force: false })
+              .then(() =>
+                queryClient.prefetchInfiniteQuery({
+                  ...watchlistInfiniteQueryOptions({ sort: "RELEASED", search: "" }),
+                  staleTime: 0,
+                }),
+              )
+              .catch(() => undefined);
           }
           if (!controller.signal.aborted) {
             notifyConnected(startedSyncs);
@@ -146,8 +137,8 @@ export function useProviderAuthorization({
         }
       } catch (err) {
         if (controller.signal.aborted) return;
-        if (err instanceof VaultError && err.status === 410) {
-          setProblem("Code expired. Start again.");
+        if (isTerminalPollError(err)) {
+          setProblem(err.status === 410 ? "Code expired. Start again." : err.message);
           setAuthorization(undefined);
           return;
         }

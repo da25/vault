@@ -10,6 +10,8 @@ import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.springframework.web.bind.annotation.RestController
+import vault.medialibrary.crypto.EncryptedJson
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ArchitectureTests {
@@ -17,6 +19,51 @@ class ArchitectureTests {
         ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("vault.medialibrary")
+
+    @Test
+    fun `only repositories may depend on generated database records`() {
+        noClasses()
+            .that()
+            .resideOutsideOfPackage("vault.medialibrary.jooq..")
+            .and()
+            .haveSimpleNameNotEndingWith("Repository")
+            .and()
+            .haveSimpleNameNotEndingWith("RepositoryKt")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("vault.medialibrary.jooq.tables.records..")
+            .check(classes)
+    }
+
+    @Test
+    fun `only identification depends on model SDKs and Spring AI`() {
+        noClasses()
+            .that()
+            .resideOutsideOfPackage("vault.medialibrary.identification..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework.ai..", "com.openai..", "com.google.genai..")
+            .check(classes)
+    }
+
+    @Test
+    fun `controllers and synchronization cannot query the database directly`() {
+        noClasses()
+            .that()
+            .areAnnotatedWith(RestController::class.java)
+            .or()
+            .resideInAPackage("vault.medialibrary.sync..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(
+                "org.jooq..",
+                "java.sql..",
+                "javax.sql..",
+                "org.springframework.jdbc..",
+                "vault.medialibrary.jooq.tables..",
+                "vault.medialibrary.persistence..",
+            ).check(classes)
+    }
 
     @Test
     fun `feature packages remain acyclic`() {
@@ -31,7 +78,7 @@ class ArchitectureTests {
     fun `workflow implementations do not access Spring HTTP or database infrastructure`() {
         noClasses()
             .that()
-            .haveSimpleNameEndingWith("WorkflowImpl")
+            .resideInAPackage("vault.medialibrary.sync.workflows..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage(
@@ -39,6 +86,9 @@ class ArchitectureTests {
                 "org.jooq..",
                 "java.net..",
                 "java.sql..",
+                "vault.medialibrary.crypto..",
+                "vault.medialibrary.inventory.persistence..",
+                "vault.medialibrary.identification.persistence..",
                 "vault.medialibrary.connection..",
                 "vault.medialibrary.realdebrid..",
                 "vault.medialibrary.simkl..",
@@ -46,13 +96,13 @@ class ArchitectureTests {
             ).check(classes)
         noClasses()
             .that()
-            .haveSimpleNameEndingWith("WorkflowImpl")
+            .resideInAPackage("vault.medialibrary.sync.workflows..")
             .should()
             .dependOnClassesThat()
             .haveSimpleNameEndingWith("Repository")
             .orShould()
             .dependOnClassesThat()
-            .haveSimpleName("CredentialCodec")
+            .haveSimpleName("EncryptedJson")
             .check(classes)
     }
 
@@ -60,13 +110,11 @@ class ArchitectureTests {
     fun `provider clients do not depend on application features or persistence`() {
         noClasses()
             .that()
-            .resideInAPackage("vault.medialibrary.tmdb..")
+            .resideInAnyPackage("vault.medialibrary.tmdb..")
             .or()
             .resideInAPackage("vault.medialibrary.simkl..")
             .or()
-            .haveSimpleNameStartingWith("RealDebridClient")
-            .or()
-            .haveSimpleNameStartingWith("RealDebridApi")
+            .resideInAPackage("vault.medialibrary.realdebrid.client..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage(
@@ -74,12 +122,16 @@ class ArchitectureTests {
                 "vault.medialibrary.identity..",
                 "vault.medialibrary.inventory..",
                 "vault.medialibrary.identification..",
-                "vault.medialibrary.media..",
+                "vault.medialibrary.library..",
                 "vault.medialibrary.watchlist..",
                 "vault.medialibrary.playback..",
                 "vault.medialibrary.sync..",
                 "vault.medialibrary.jooq..",
+                "vault.medialibrary.persistence..",
+                "vault.medialibrary.catalog..",
                 "org.jooq..",
+                "java.sql..",
+                "javax.sql..",
                 "org.springframework.jdbc..",
             ).check(classes)
     }
@@ -90,11 +142,11 @@ class ArchitectureTests {
             .that()
             .resideInAnyPackage(
                 "vault.medialibrary.inventory..",
-                "vault.medialibrary.identification..",
-                "vault.medialibrary.media..",
+                "vault.medialibrary.library..",
                 "vault.medialibrary.playback..",
                 "vault.medialibrary.sync..",
                 "vault.medialibrary.watchlist",
+                "vault.medialibrary.watchlist.query..",
             ).should()
             .dependOnClassesThat()
             .resideInAnyPackage(
@@ -105,11 +157,46 @@ class ArchitectureTests {
     }
 
     @Test
+    fun `Simkl and TMDB providers are independent`() {
+        for ((client, other) in listOf("tmdb" to "simkl", "simkl" to "tmdb")) {
+            noClasses()
+                .that()
+                .resideInAPackage("vault.medialibrary.$client..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("vault.medialibrary.$other..")
+                .check(classes)
+        }
+    }
+
+    @Test
+    fun `only the identification tools and entry identifier use movie and artwork providers in identification`() {
+        noClasses()
+            .that()
+            .resideInAPackage("vault.medialibrary.identification..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("vault.medialibrary.realdebrid..", "vault.medialibrary.simkl..")
+            .check(classes)
+        noClasses()
+            .that()
+            .resideInAPackage("vault.medialibrary.identification..")
+            .and()
+            .haveSimpleNameNotStartingWith("IdentificationTools")
+            .and()
+            .haveSimpleNameNotStartingWith("EntryIdentifier")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("vault.medialibrary.tmdb..")
+            .check(classes)
+    }
+
+    @Test
     fun `read-only feature slices do not mutate database tables directly`() {
         noClasses()
             .that()
             .resideInAnyPackage(
-                "vault.medialibrary.media..",
+                "vault.medialibrary.library..",
                 "vault.medialibrary.playback..",
             ).should()
             .callMethodWhere(

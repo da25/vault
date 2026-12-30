@@ -4,6 +4,14 @@
  * OpenAPI definition
  * OpenAPI spec version: v0
  */
+export interface ApiProblem {
+  detail?: string;
+  instance?: string;
+  status?: number;
+  title?: string;
+  type?: string;
+}
+
 export interface AppUser {
   /** @nullable */
   displayName?: string | null;
@@ -82,15 +90,8 @@ export const ConnectionAuthorizationStatus = {
   COMPLETED: "COMPLETED",
 } as const;
 
-export type DeviceCodeFlowType = (typeof DeviceCodeFlowType)[keyof typeof DeviceCodeFlowType];
-
-export const DeviceCodeFlowType = {
-  DEVICE_CODE: "DEVICE_CODE",
-} as const;
-
 export interface DeviceCodeFlow {
   pollIntervalSeconds: number;
-  type: DeviceCodeFlowType;
   userCode: string;
   verificationUrl: string;
 }
@@ -153,7 +154,7 @@ export const CreatePlaybackRequestIntent = {
 } as const;
 
 export interface CreatePlaybackRequest {
-  entryId: string;
+  copyId: string;
   intent: CreatePlaybackRequestIntent;
 }
 
@@ -165,31 +166,45 @@ export interface CreateSyncRequest {
   connectionIds: string[];
 }
 
-export interface CsrfToken {
-  headerName?: string;
-  parameterName?: string;
-  token?: string;
+export interface CsrfHeaders {
+  headerName: string;
+  token: string;
 }
 
-export type MediaType = (typeof MediaType)[keyof typeof MediaType];
+export interface LibraryCopy {
+  connectionId: string;
+  id: string;
+  name: string;
+  sizeBytes: number;
+  /** @nullable */
+  videoResolution?: string | null;
+}
 
-export const MediaType = {
+export interface CursorPageLibraryCopy {
+  items: LibraryCopy[];
+  /** @nullable */
+  nextCursor?: string | null;
+}
+
+export type LibraryMovieType = (typeof LibraryMovieType)[keyof typeof LibraryMovieType];
+
+export const LibraryMovieType = {
   movie: "movie",
 } as const;
 
-export type MediaWatchStatus = (typeof MediaWatchStatus)[keyof typeof MediaWatchStatus];
+export type LibraryMovieWatchStatus =
+  (typeof LibraryMovieWatchStatus)[keyof typeof LibraryMovieWatchStatus];
 
-export const MediaWatchStatus = {
+export const LibraryMovieWatchStatus = {
   NONE: "NONE",
   PLAN_TO_WATCH: "PLAN_TO_WATCH",
   WATCHED: "WATCHED",
   DROPPED: "DROPPED",
 } as const;
 
-export interface Media {
+export interface LibraryMovie {
   /** @nullable */
   backdropUrl?: string | null;
-  connectionIds: string[];
   genres: string[];
   id: string;
   /** @nullable */
@@ -199,32 +214,15 @@ export interface Media {
   /** @nullable */
   runtimeMinutes?: number | null;
   title: string;
-  type: MediaType;
-  watchStatus: MediaWatchStatus;
+  type: LibraryMovieType;
+  watchStatus: LibraryMovieWatchStatus;
   watched: boolean;
-  /** @nullable */
-  watchedAt?: string | null;
   /** @nullable */
   youtubeTrailerKey?: string | null;
 }
 
-export interface CursorPageMedia {
-  items: Media[];
-  /** @nullable */
-  nextCursor?: string | null;
-}
-
-export interface MediaEntry {
-  connectionId: string;
-  id: string;
-  name: string;
-  sizeBytes: number;
-  /** @nullable */
-  videoResolution?: string | null;
-}
-
-export interface CursorPageMediaEntry {
-  items: MediaEntry[];
+export interface CursorPageLibraryMovie {
+  items: LibraryMovie[];
   /** @nullable */
   nextCursor?: string | null;
 }
@@ -269,10 +267,12 @@ export interface ItemsConnection {
   items: Connection[];
 }
 
-export type ProviderAuthFlow = (typeof ProviderAuthFlow)[keyof typeof ProviderAuthFlow];
+export type ProviderAccountCardinality =
+  (typeof ProviderAccountCardinality)[keyof typeof ProviderAccountCardinality];
 
-export const ProviderAuthFlow = {
-  DEVICE_CODE: "DEVICE_CODE",
+export const ProviderAccountCardinality = {
+  SINGLE: "SINGLE",
+  MULTIPLE: "MULTIPLE",
 } as const;
 
 export type ProviderCapabilitiesItem =
@@ -292,7 +292,7 @@ export const ProviderId = {
 } as const;
 
 export interface Provider {
-  authFlow: ProviderAuthFlow;
+  accountCardinality: ProviderAccountCardinality;
   capabilities: ProviderCapabilitiesItem[];
   displayName: string;
   id: ProviderId;
@@ -301,10 +301,6 @@ export interface Provider {
 
 export interface ItemsProvider {
   items: Provider[];
-}
-
-export interface ItemsSync {
-  items: Sync[];
 }
 
 export type MediaDetailType = (typeof MediaDetailType)[keyof typeof MediaDetailType];
@@ -343,7 +339,7 @@ export interface MediaDetail {
   certification?: string | null;
   /** @nullable */
   director?: string | null;
-  entries: MediaEntry[];
+  entries: LibraryCopy[];
   externalIds: MediaExternalIds;
   genres: string[];
   id: string;
@@ -398,9 +394,27 @@ export interface MediaResolveResponse {
   mediaId: string;
 }
 
-export interface Playback {
+export interface PlaybackLink {
   expiresAt: string;
   streamUrl: string;
+}
+
+export type SyncStartFailureReason =
+  (typeof SyncStartFailureReason)[keyof typeof SyncStartFailureReason];
+
+export const SyncStartFailureReason = {
+  REAUTHORIZATION_REQUIRED: "REAUTHORIZATION_REQUIRED",
+  UNCONFIRMED: "UNCONFIRMED",
+} as const;
+
+export interface SyncStartFailure {
+  connectionId: string;
+  reason: SyncStartFailureReason;
+}
+
+export interface SyncSubmission {
+  failures: SyncStartFailure[];
+  items: Sync[];
 }
 
 export type UpdateWatchStatusRequestStatus =
@@ -417,46 +431,71 @@ export interface UpdateWatchStatusRequest {
   status: UpdateWatchStatusRequestStatus;
 }
 
-export interface WatchlistMedia {
+export interface WatchlistDetailsRequest {
+  /**
+   * @minItems 1
+   * @maxItems 36
+   */
+  ids: string[];
+}
+
+export interface WatchlistMovie {
   /** @nullable */
   backdropUrl?: string | null;
   genres: string[];
   id: string;
   /** @nullable */
   imdbId?: string | null;
-  /** @nullable */
-  libraryMediaId?: string | null;
+  inLibrary: boolean;
   /** @nullable */
   logoUrl?: string | null;
-  mediaId: string;
-  /** @nullable */
-  releasedDate?: string | null;
+  needsDetails: boolean;
+  providerUrl: string;
   /** @nullable */
   runtimeMinutes?: number | null;
-  simklId: number;
-  simklUrl: string;
   title: string;
-  /** @nullable */
-  tmdbId?: number | null;
   /** @nullable */
   year?: number | null;
   /** @nullable */
   youtubeTrailerKey?: string | null;
 }
 
+export type WatchlistPageState = (typeof WatchlistPageState)[keyof typeof WatchlistPageState];
+
+export const WatchlistPageState = {
+  DISCONNECTED: "DISCONNECTED",
+  RECONNECT_REQUIRED: "RECONNECT_REQUIRED",
+  PENDING: "PENDING",
+  READY: "READY",
+} as const;
+
 export interface WatchlistPage {
+  items: WatchlistMovie[];
   /** @nullable */
-  accountName?: string | null;
-  connected: boolean;
-  items: WatchlistMedia[];
+  lastCheckedAt?: string | null;
   /** @nullable */
   nextCursor?: string | null;
+  /** @nullable */
+  revision?: string | null;
+  state: WatchlistPageState;
 }
 
-export type ListMediaParams = {
-  type?: ListMediaType;
-  sort?: ListMediaSort;
-  watched?: ListMediaWatched;
+export interface WatchlistRefresh {
+  /** @nullable */
+  lastCheckedAt?: string | null;
+  /** @nullable */
+  revision?: string | null;
+}
+
+/**
+ * Request failed. The response may include problem details.
+ */
+export type ApiErrorResponse = ApiProblem;
+
+export type ListLibraryMoviesParams = {
+  type?: ListLibraryMoviesType;
+  sort?: ListLibraryMoviesSort;
+  watched?: ListLibraryMoviesWatched;
   /**
    * @minLength 0
    * @maxLength 150
@@ -479,28 +518,31 @@ export type ListMediaParams = {
   limit?: number;
 };
 
-export type ListMediaType = (typeof ListMediaType)[keyof typeof ListMediaType];
+export type ListLibraryMoviesType =
+  (typeof ListLibraryMoviesType)[keyof typeof ListLibraryMoviesType];
 
-export const ListMediaType = {
+export const ListLibraryMoviesType = {
   movie: "movie",
 } as const;
 
-export type ListMediaSort = (typeof ListMediaSort)[keyof typeof ListMediaSort];
+export type ListLibraryMoviesSort =
+  (typeof ListLibraryMoviesSort)[keyof typeof ListLibraryMoviesSort];
 
-export const ListMediaSort = {
+export const ListLibraryMoviesSort = {
   RECENT: "RECENT",
   TITLE: "TITLE",
 } as const;
 
-export type ListMediaWatched = (typeof ListMediaWatched)[keyof typeof ListMediaWatched];
+export type ListLibraryMoviesWatched =
+  (typeof ListLibraryMoviesWatched)[keyof typeof ListLibraryMoviesWatched];
 
-export const ListMediaWatched = {
+export const ListLibraryMoviesWatched = {
   ALL: "ALL",
   UNWATCHED: "UNWATCHED",
   WATCHED: "WATCHED",
 } as const;
 
-export type ListMediaEntriesParams = {
+export type ListLibraryCopiesParams = {
   /**
    * @minItems 0
    * @maxItems 100
@@ -545,6 +587,14 @@ export const ListSyncsStatus = {
   TIMED_OUT: "TIMED_OUT",
 } as const;
 
+export type GetSyncParams = {
+  connectionId: string;
+};
+
+export type CancelSyncParams = {
+  connectionId: string;
+};
+
 export type ListWatchlistParams = {
   sort?: ListWatchlistSort;
   /**
@@ -554,7 +604,7 @@ export type ListWatchlistParams = {
   search?: string;
   /**
    * @minLength 0
-   * @maxLength 64
+   * @maxLength 4096
    */
   cursor?: string;
   /**
@@ -571,3 +621,7 @@ export const ListWatchlistSort = {
   RELEASED: "RELEASED",
   TITLE: "TITLE",
 } as const;
+
+export type RefreshWatchlistParams = {
+  force?: boolean;
+};

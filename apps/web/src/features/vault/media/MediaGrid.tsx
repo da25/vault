@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { RefreshCw } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
 import { measureStageBox, type StageBox } from "./stageBox";
 
@@ -52,7 +52,7 @@ export function MediaGrid({
   defaultHasPlayableEntries = false,
   renderStageFooter,
 }: {
-  items: Media[];
+  items: MoviePresentation[];
   filterKey?: string;
   isPending: boolean;
   hasNextPage: boolean;
@@ -61,7 +61,7 @@ export function MediaGrid({
   onLoadMore: () => void;
   sound: boolean;
   defaultHasPlayableEntries?: boolean;
-  renderStageFooter?: (media: Media) => React.ReactNode;
+  renderStageFooter?: (media: MoviePresentation) => React.ReactNode;
 }) {
   const [openState, setOpenState] = useState<{
     id: string;

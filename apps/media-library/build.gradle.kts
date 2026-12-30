@@ -3,12 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 // Flyway loads database support from the Gradle plugin classloader.
 buildscript {
-    val flywayVersion =
-        Regex("""^flyway\s*=\s*"([^"]+)"""", RegexOption.MULTILINE)
-            .find(file("gradle/libs.versions.toml").readText())!!
-            .groupValues[1]
     repositories { mavenCentral() }
-    dependencies { classpath("org.flywaydb:flyway-database-postgresql:$flywayVersion") }
+    dependencies { classpath("org.flywaydb:flyway-database-postgresql:${libs.versions.flyway.get()}") }
 }
 
 plugins {
@@ -54,7 +50,8 @@ subprojects {
     extensions.configure<KotlinJvmProjectExtension> {
         compilerOptions {
             javaParameters = true // Spring AI method tools use Java reflection parameter names.
-            freeCompilerArgs.add("-Xjsr305=strict")
+            // Bean Validation reads container constraints such as Set<@NotNull UUID> from JVM type annotations.
+            freeCompilerArgs.addAll("-Xjsr305=strict", "-Xemit-jvm-type-annotations")
         }
     }
 
@@ -80,7 +77,7 @@ subprojects {
         }
     }
 
-    tasks.withType<Test> {
+    tasks.withType<Test>().configureEach {
         useJUnitPlatform()
     }
 }
@@ -112,29 +109,10 @@ detekt {
         "app/build.gradle.kts",
         "app/src/main/kotlin",
         "app/src/test/kotlin",
-        fileTree("platform") {
-            include(
-                "*/build.gradle.kts",
-                "*/src/main/kotlin/**",
-                "*/src/test/kotlin/**",
-                "*/src/testFixtures/kotlin/**",
-            )
-        },
-        fileTree("connectors") {
-            include(
-                "*/build.gradle.kts",
-                "*/src/main/kotlin/**",
-                "*/src/test/kotlin/**",
-                "*/src/testFixtures/kotlin/**",
-            )
-        },
-        fileTree("features") {
-            include(
-                "*/build.gradle.kts",
-                "*/src/main/kotlin/**",
-                "*/src/test/kotlin/**",
-                "*/src/testFixtures/kotlin/**",
-            )
+        fileTree(projectDir) {
+            for (group in listOf("platform", "connectors", "features")) {
+                include("$group/*/build.gradle.kts", "$group/*/src/*/kotlin/**/*.kt")
+            }
         },
     )
 }

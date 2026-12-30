@@ -8,9 +8,66 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import tools.jackson.databind.JsonNode
+import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID
 
 internal class MultipleConnectionTests : ApplicationIntegrationTest() {
+    @Test
+    fun `reconnect cannot silently link a different account`() {
+        val browser = Browser()
+        val user = browser.signIn("google-42")
+        assertThat(browser.connect(42)).hasStatus(200)
+        val target = connectionIdForUser(user.id)
+        val body = reconnect(browser, target)
+        provider.approve(body["flow"]["userCode"].asString(), 84)
+        ready()
+        assertThat(browser.completeAuthorization(body["id"].asString())).hasStatus(409)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(1)
+        assertThat(connectionIdForUser(user.id)).isEqualTo(target)
+    }
+
+    private fun reconnect(browser: Browser, target: UUID): JsonNode {
+        browser.csrf()
+        val started = browser.request(
+            post("/api/connection-authorizations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"provider":"real_debrid","connectionId":"$target"}"""),
+        )
+        assertThat(started).hasStatus(201)
+        return json.readTree(started.response.contentAsString)
+    }
+
+    @Test
+    fun `unlink during a pending reconnect cannot recreate the account`() {
+        val browser = Browser()
+        browser.login()
+        val id = connectionId()
+        val body = reconnect(browser, id)
+        provider.approve(body["flow"]["userCode"].asString(), 42)
+        ready()
+        assertThat(browser.request(delete("/api/connections/$id"))).hasStatus(204)
+        assertThat(browser.completeAuthorization(body["id"].asString())).hasStatus(410)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isZero()
+    }
+
+    @Test
+    fun `an in-flight reconnect cannot overwrite a grant replaced during provider lookup`() {
+        val browser = Browser()
+        browser.login()
+        val owner = localUserId()
+        val id = connectionId()
+        val body = reconnect(browser, id)
+        provider.approve(body["flow"]["userCode"].asString(), 42)
+        ready()
+        val replacement = codec.encrypt(connectionCredentials(id), contextFor(id))
+        provider.beforeUserResponse = {
+            connections.linkInventoryAccount(ServiceProvider.real_debrid, owner, "42", replacement)
+        }
+        assertThat(browser.completeAuthorization(body["id"].asString())).hasStatus(409)
+        assertThat(connections.findOwned(owner, id)!!.credentials).isEqualTo(replacement)
+    }
+
     @Test
     fun `connecting another account preserves the app identity profile and authenticated session`() {
         val browser = Browser()
@@ -29,7 +86,7 @@ internal class MultipleConnectionTests : ApplicationIntegrationTest() {
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM login_identity")).isEqualTo(1)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(2)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_sync")).isEqualTo(2)
-        assertThat(torrents.torrents(first.id, connectionIdForUser(first.id, 84), page = 1, limit = 100).entries)
+        assertThat(torrents.listPage(first.id, connectionIdForUser(first.id, 84), page = 1, limit = 100).entries)
             .hasSize(3)
     }
 

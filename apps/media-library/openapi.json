@@ -1,6 +1,42 @@
 {
   "components" : {
+    "responses" : {
+      "ApiError" : {
+        "content" : {
+          "application/problem+json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ApiProblem",
+              "type" : "object"
+            }
+          }
+        },
+        "description" : "Request failed. The response may include problem details."
+      }
+    },
     "schemas" : {
+      "ApiProblem" : {
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "format" : "uri-reference",
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "format" : "uri-reference",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AppUser" : {
         "properties" : {
           "displayName" : {
@@ -141,7 +177,7 @@
       },
       "CreatePlaybackRequest" : {
         "properties" : {
-          "entryId" : {
+          "copyId" : {
             "format" : "uuid",
             "type" : "string"
           },
@@ -150,7 +186,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "entryId", "intent" ],
+        "required" : [ "copyId", "intent" ],
         "type" : "object"
       },
       "CreateSyncRequest" : {
@@ -169,25 +205,23 @@
         "required" : [ "connectionIds" ],
         "type" : "object"
       },
-      "CsrfToken" : {
+      "CsrfHeaders" : {
         "properties" : {
           "headerName" : {
-            "type" : "string"
-          },
-          "parameterName" : {
             "type" : "string"
           },
           "token" : {
             "type" : "string"
           }
         },
+        "required" : [ "headerName", "token" ],
         "type" : "object"
       },
-      "CursorPageMedia" : {
+      "CursorPageLibraryCopy" : {
         "properties" : {
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/Media"
+              "$ref" : "#/components/schemas/LibraryCopy"
             },
             "type" : "array"
           },
@@ -198,11 +232,11 @@
         "required" : [ "items" ],
         "type" : "object"
       },
-      "CursorPageMediaEntry" : {
+      "CursorPageLibraryMovie" : {
         "properties" : {
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/MediaEntry"
+              "$ref" : "#/components/schemas/LibraryMovie"
             },
             "type" : "array"
           },
@@ -234,10 +268,6 @@
             "format" : "int32",
             "type" : "integer"
           },
-          "type" : {
-            "enum" : [ "DEVICE_CODE" ],
-            "type" : "string"
-          },
           "userCode" : {
             "type" : "string"
           },
@@ -246,7 +276,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "pollIntervalSeconds", "type", "userCode", "verificationUrl" ],
+        "required" : [ "pollIntervalSeconds", "userCode", "verificationUrl" ],
         "type" : "object"
       },
       "ItemsConnection" : {
@@ -273,31 +303,35 @@
         "required" : [ "items" ],
         "type" : "object"
       },
-      "ItemsSync" : {
+      "LibraryCopy" : {
         "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/Sync"
-            },
-            "type" : "array"
+          "connectionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "sizeBytes" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "videoResolution" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "items" ],
+        "required" : [ "connectionId", "id", "name", "sizeBytes" ],
         "type" : "object"
       },
-      "Media" : {
+      "LibraryMovie" : {
         "properties" : {
           "backdropUrl" : {
             "format" : "uri",
             "type" : [ "string", "null" ]
-          },
-          "connectionIds" : {
-            "items" : {
-              "format" : "uuid",
-              "type" : "string"
-            },
-            "type" : "array",
-            "uniqueItems" : true
           },
           "genres" : {
             "items" : {
@@ -335,15 +369,11 @@
           "watched" : {
             "type" : "boolean"
           },
-          "watchedAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          },
           "youtubeTrailerKey" : {
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "connectionIds", "genres", "id", "title", "type", "watchStatus", "watched" ],
+        "required" : [ "genres", "id", "title", "type", "watchStatus", "watched" ],
         "type" : "object"
       },
       "MediaDetail" : {
@@ -360,7 +390,7 @@
           },
           "entries" : {
             "items" : {
-              "$ref" : "#/components/schemas/MediaEntry"
+              "$ref" : "#/components/schemas/LibraryCopy"
             },
             "type" : "array"
           },
@@ -449,30 +479,6 @@
         "required" : [ "cast", "recommendations", "similar" ],
         "type" : "object"
       },
-      "MediaEntry" : {
-        "properties" : {
-          "connectionId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "sizeBytes" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "videoResolution" : {
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "connectionId", "id", "name", "sizeBytes" ],
-        "type" : "object"
-      },
       "MediaExternalIds" : {
         "properties" : {
           "imdbId" : {
@@ -546,7 +552,7 @@
         "required" : [ "expiresAt", "flow", "id", "provider", "status" ],
         "type" : "object"
       },
-      "Playback" : {
+      "PlaybackLink" : {
         "properties" : {
           "expiresAt" : {
             "format" : "date-time",
@@ -562,8 +568,8 @@
       },
       "Provider" : {
         "properties" : {
-          "authFlow" : {
-            "enum" : [ "DEVICE_CODE" ],
+          "accountCardinality" : {
+            "enum" : [ "SINGLE", "MULTIPLE" ],
             "type" : "string"
           },
           "capabilities" : {
@@ -586,7 +592,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "authFlow", "capabilities", "displayName", "id", "logoUrl" ],
+        "required" : [ "accountCardinality", "capabilities", "displayName", "id", "logoUrl" ],
         "type" : "object"
       },
       "RecommendedMovie" : {
@@ -674,6 +680,38 @@
         "required" : [ "failed", "identified", "removed", "skipped", "unresolved" ],
         "type" : "object"
       },
+      "SyncStartFailure" : {
+        "properties" : {
+          "connectionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "REAUTHORIZATION_REQUIRED", "UNCONFIRMED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "connectionId", "reason" ],
+        "type" : "object"
+      },
+      "SyncSubmission" : {
+        "properties" : {
+          "failures" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SyncStartFailure"
+            },
+            "type" : "array"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Sync"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "failures", "items" ],
+        "type" : "object"
+      },
       "UpdateWatchStatusRequest" : {
         "properties" : {
           "status" : {
@@ -684,7 +722,23 @@
         "required" : [ "status" ],
         "type" : "object"
       },
-      "WatchlistMedia" : {
+      "WatchlistDetailsRequest" : {
+        "properties" : {
+          "ids" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 36,
+            "minItems" : 1,
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "ids" ],
+        "type" : "object"
+      },
+      "WatchlistMovie" : {
         "properties" : {
           "backdropUrl" : {
             "format" : "uri",
@@ -697,45 +751,32 @@
             "type" : "array"
           },
           "id" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "imdbId" : {
             "type" : [ "string", "null" ]
           },
-          "libraryMediaId" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
+          "inLibrary" : {
+            "type" : "boolean"
           },
           "logoUrl" : {
             "format" : "uri",
             "type" : [ "string", "null" ]
           },
-          "mediaId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "needsDetails" : {
+            "type" : "boolean"
           },
-          "releasedDate" : {
-            "format" : "date",
-            "type" : [ "string", "null" ]
+          "providerUrl" : {
+            "format" : "uri",
+            "type" : "string"
           },
           "runtimeMinutes" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]
           },
-          "simklId" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "simklUrl" : {
-            "format" : "uri",
-            "type" : "string"
-          },
           "title" : {
             "type" : "string"
-          },
-          "tmdbId" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
           },
           "year" : {
             "format" : "int32",
@@ -745,28 +786,47 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "genres", "id", "mediaId", "simklId", "simklUrl", "title" ],
+        "required" : [ "genres", "id", "inLibrary", "needsDetails", "providerUrl", "title" ],
         "type" : "object"
       },
       "WatchlistPage" : {
         "properties" : {
-          "accountName" : {
-            "type" : [ "string", "null" ]
-          },
-          "connected" : {
-            "type" : "boolean"
-          },
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/WatchlistMedia"
+              "$ref" : "#/components/schemas/WatchlistMovie"
             },
             "type" : "array"
           },
+          "lastCheckedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "nextCursor" : {
+            "type" : [ "string", "null" ]
+          },
+          "revision" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "state" : {
+            "enum" : [ "DISCONNECTED", "RECONNECT_REQUIRED", "PENDING", "READY" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "items", "state" ],
+        "type" : "object"
+      },
+      "WatchlistRefresh" : {
+        "properties" : {
+          "lastCheckedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "revision" : {
+            "format" : "uuid",
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "connected", "items" ],
         "type" : "object"
       }
     }
@@ -785,11 +845,14 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CsrfToken"
+                  "$ref" : "#/components/schemas/CsrfHeaders"
                 }
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "auth-controller" ]
@@ -813,11 +876,14 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ConnectionAuthorization"
+                  "$ref" : "#/components/schemas/Pending"
                 }
               }
             },
             "description" : "Created"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-authorization-controller" ]
@@ -838,6 +904,9 @@
         "responses" : {
           "204" : {
             "description" : "No Content"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-authorization-controller" ]
@@ -863,6 +932,9 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-authorization-controller" ]
@@ -885,7 +957,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ConnectionAuthorization"
+                  "$ref" : "#/components/schemas/Completed"
                 }
               }
             },
@@ -895,7 +967,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ConnectionAuthorization"
+                  "$ref" : "#/components/schemas/Pending"
                 }
               }
             },
@@ -908,6 +980,9 @@
                 "style" : "simple"
               }
             }
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-authorization-controller" ]
@@ -926,6 +1001,9 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-controller" ]
@@ -946,6 +1024,9 @@
         "responses" : {
           "204" : {
             "description" : "No Content"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-controller" ]
@@ -971,32 +1052,17 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "connection-controller" ]
       }
     },
-    "/api/me" : {
+    "/api/library/movies" : {
       "get" : {
-        "operationId" : "getCurrentUser",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AppUser"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "identity-controller" ]
-      }
-    },
-    "/api/media" : {
-      "get" : {
-        "operationId" : "listMedia",
+        "operationId" : "listLibraryMovies",
         "parameters" : [ {
           "in" : "query",
           "name" : "type",
@@ -1075,47 +1141,22 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageMedia"
+                  "$ref" : "#/components/schemas/CursorPageLibraryMovie"
                 }
               }
             },
             "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      }
-    },
-    "/api/media/resolve" : {
-      "post" : {
-        "operationId" : "resolveMedia",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/MediaResolveRequest"
-              }
-            }
           },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/MediaResolveResponse"
-                }
-              }
-            },
-            "description" : "OK"
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
-        "tags" : [ "media-controller" ]
+        "tags" : [ "library-controller" ]
       }
     },
-    "/api/media/{id}" : {
+    "/api/library/movies/{id}" : {
       "get" : {
-        "operationId" : "getMedia",
+        "operationId" : "getLibraryMovie",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1130,46 +1171,22 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/MediaDetail"
+                  "$ref" : "#/components/schemas/LibraryMovie"
                 }
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
-        "tags" : [ "media-controller" ]
+        "tags" : [ "library-controller" ]
       }
     },
-    "/api/media/{id}/enrichment" : {
+    "/api/library/movies/{id}/copies" : {
       "get" : {
-        "operationId" : "getMediaEnrichment",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/MediaEnrichment"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "media-controller" ]
-      }
-    },
-    "/api/media/{id}/entries" : {
-      "get" : {
-        "operationId" : "listMediaEntries",
+        "operationId" : "listLibraryCopies",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1219,11 +1236,126 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageMediaEntry"
+                  "$ref" : "#/components/schemas/CursorPageLibraryCopy"
                 }
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "library-controller" ]
+      }
+    },
+    "/api/me" : {
+      "get" : {
+        "operationId" : "getCurrentUser",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppUser"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "identity-controller" ]
+      }
+    },
+    "/api/media/resolve" : {
+      "post" : {
+        "operationId" : "resolveMedia",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MediaResolveRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaResolveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
+    "/api/media/{id}" : {
+      "get" : {
+        "operationId" : "getMedia",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaDetail"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "media-controller" ]
+      }
+    },
+    "/api/media/{id}/enrichment" : {
+      "get" : {
+        "operationId" : "getMediaEnrichment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MediaEnrichment"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "media-controller" ]
@@ -1254,6 +1386,9 @@
         "responses" : {
           "204" : {
             "description" : "No Content"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "media-controller" ]
@@ -1277,11 +1412,14 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Playback"
+                  "$ref" : "#/components/schemas/PlaybackLink"
                 }
               }
             },
             "description" : "Created"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "playback-controller" ]
@@ -1300,6 +1438,9 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "provider-controller" ]
@@ -1328,6 +1469,9 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "provider-controller" ]
@@ -1383,6 +1527,9 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "sync-controller" ]
@@ -1404,11 +1551,14 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ItemsSync"
+                  "$ref" : "#/components/schemas/SyncSubmission"
                 }
               }
             },
             "description" : "Accepted"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "sync-controller" ]
@@ -1418,6 +1568,14 @@
       "get" : {
         "operationId" : "getSync",
         "parameters" : [ {
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
           "in" : "path",
           "name" : "id",
           "required" : true,
@@ -1436,6 +1594,9 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "sync-controller" ]
@@ -1445,6 +1606,14 @@
       "post" : {
         "operationId" : "cancelSync",
         "parameters" : [ {
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
           "in" : "path",
           "name" : "id",
           "required" : true,
@@ -1463,6 +1632,9 @@
               }
             },
             "description" : "Accepted"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "sync-controller" ]
@@ -1495,7 +1667,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 64,
+            "maxLength" : 4096,
             "minLength" : 0,
             "type" : "string"
           }
@@ -1521,6 +1693,71 @@
               }
             },
             "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "watchlist-controller" ]
+      }
+    },
+    "/api/watchlist/details" : {
+      "post" : {
+        "operationId" : "enrichWatchlist",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WatchlistDetailsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "format" : "int32",
+                  "type" : "integer"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
+          }
+        },
+        "tags" : [ "watchlist-controller" ]
+      }
+    },
+    "/api/watchlist/refresh" : {
+      "post" : {
+        "operationId" : "refreshWatchlist",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "force",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WatchlistRefresh"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "$ref" : "#/components/responses/ApiError"
           }
         },
         "tags" : [ "watchlist-controller" ]

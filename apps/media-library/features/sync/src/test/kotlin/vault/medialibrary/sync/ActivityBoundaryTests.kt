@@ -12,7 +12,10 @@ import io.temporal.worker.WorkerFactoryOptions
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
-import org.springframework.ai.retry.TransientAiException
+import org.springframework.dao.DataAccessResourceFailureException
+import vault.medialibrary.sync.temporal.ActivityBoundaryInterceptor
+import vault.medialibrary.sync.temporal.ActivityFailureTranslator
+import java.time.Clock
 import kotlin.test.assertFailsWith
 
 internal class ActivityBoundaryTests {
@@ -29,8 +32,12 @@ internal class ActivityBoundaryTests {
                     .setWorkerFactoryOptions(
                         WorkerFactoryOptions
                             .newBuilder()
-                            .setWorkerInterceptors(ActivityBoundaryInterceptor(metrics, ActivityFailureTranslator()))
-                            .build(),
+                            .setWorkerInterceptors(
+                                ActivityBoundaryInterceptor(
+                                    metrics,
+                                    ActivityFailureTranslator(clock = Clock.systemUTC()),
+                                ),
+                            ).build(),
                     ).build(),
             ).setActivityImplementations(Probe())
             .build()
@@ -75,7 +82,7 @@ internal class ActivityBoundaryTests {
 
     class Probe : ProbeOperations {
         override fun run(outcome: String): String = when (outcome) {
-            "fail" -> throw TransientAiException("private provider body")
+            "fail" -> throw DataAccessResourceFailureException("private database body")
             "cancel" -> throw ActivityCanceledException()
             else -> "done"
         }
