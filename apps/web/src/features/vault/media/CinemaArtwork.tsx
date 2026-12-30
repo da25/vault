@@ -8,6 +8,7 @@ const ARTWORK_WIDTH = 1280;
 const ARTWORK_HEIGHT = 720;
 const LOGO_WIDTH = 320;
 const LOGO_HEIGHT = 124;
+const LOGO_PROXY_WIDTH = 480;
 const FALLBACK_ARTWORK_STYLE = {
   background: "linear-gradient(145deg, #232328 0%, #111114 75%, #070709 100%)",
 } as const;
@@ -30,6 +31,7 @@ export function CinemaArtwork({
 }) {
   const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [logoPrimaryFailedFor, setLogoPrimaryFailedFor] = useState<string | null>(null);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
 
   const rawSrc = media.backdropUrl ?? undefined;
@@ -41,6 +43,16 @@ export function CinemaArtwork({
       : resolved.primary
     : undefined;
   const failed = rawSrc != null && failedSrc === rawSrc;
+
+  const resolvedLogo = logoUrl ? resolveArtworkSources(logoUrl, LOGO_PROXY_WIDTH) : null;
+  const usingLogoFallback = Boolean(
+    resolvedLogo?.fallback && logoUrl && logoPrimaryFailedFor === logoUrl,
+  );
+  const logoSrc = resolvedLogo
+    ? usingLogoFallback
+      ? (resolvedLogo.fallback ?? undefined)
+      : resolvedLogo.primary
+    : undefined;
   const logoFailed = logoUrl != null && failedLogoUrl === logoUrl;
 
   if (src && !failed) {
@@ -68,17 +80,23 @@ export function CinemaArtwork({
           <>
             <div className="cinema-card-scrim" aria-hidden="true" />
             <div className="cinema-card-logo-wrap" aria-hidden="true">
-              {logoUrl && !logoFailed ? (
+              {logoSrc && !logoFailed ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={logoUrl}
+                  src={logoSrc}
                   alt=""
                   width={LOGO_WIDTH}
                   height={LOGO_HEIGHT}
                   loading={eager ? "eager" : "lazy"}
                   decoding="async"
                   className="cinema-card-logo"
-                  onError={() => setFailedLogoUrl(logoUrl)}
+                  onError={() => {
+                    if (!usingLogoFallback && resolvedLogo?.fallback && logoUrl) {
+                      setLogoPrimaryFailedFor(logoUrl);
+                    } else if (logoUrl) {
+                      setFailedLogoUrl(logoUrl);
+                    }
+                  }}
                 />
               ) : (
                 <span className="cinema-card-title-fallback">{media.title}</span>
