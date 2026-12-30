@@ -216,7 +216,7 @@ export function LibraryView() {
                 onSyncTrigger={syncState.startSync}
                 onSyncStop={syncState.stopSync}
                 onPullNew={syncState.acknowledgeUpdates}
-                onReconnectAccount={() => router.push("/accounts")}
+                onReconnectAccount={() => router.push("/account")}
               />
             )}
           </>
@@ -346,7 +346,7 @@ export function LibraryView() {
         actionLabel={needsSimklAccounts ? "Accounts" : undefined}
         onRetry={
           needsSimklAccounts
-            ? () => router.push("/accounts")
+            ? () => router.push("/account")
             : mediaQuery.error
               ? () => {
                   feedback(sound, "open");

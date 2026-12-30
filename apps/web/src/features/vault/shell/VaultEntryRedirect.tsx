@@ -7,7 +7,7 @@ import { VaultGateStage } from "./VaultGateStage";
 
 /**
  * Smart `/` entry redirector:
- * - No connected accounts -> `/accounts`
+ * - No connected accounts -> `/account`
  * - Has any Debrid (`INVENTORY`) account -> `/library`
  * - Only Watchlist (`WATCHLIST`) account -> `/watchlist`
  */
@@ -24,7 +24,7 @@ export function VaultEntryRedirect() {
   useEffect(() => {
     if (isConnectionsPending || connectionsError) return;
     if (allAccounts.length === 0) {
-      router.replace("/accounts");
+      router.replace("/account");
     } else if (debridAccounts.length > 0) {
       router.replace("/library");
     } else {

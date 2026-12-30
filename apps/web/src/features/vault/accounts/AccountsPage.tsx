@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bookmark,
+  ChevronRight,
   LoaderCircle,
   LogOut,
   Plus,
@@ -209,9 +210,11 @@ function EmptyProviderRow({
   );
 }
 
-/** `/accounts` route view: centered 720px capability-first editorial settings column. */
+/** `/account` route view: centered 720px profile header + capability-first connections column. */
 export function AccountsPage() {
   const {
+    user,
+    userName,
     sound,
     providers,
     allAccounts,
@@ -314,21 +317,41 @@ export function AccountsPage() {
       <VaultPageTransition>
         <main className="vault-container pb-16 pt-10 sm:pt-12">
           <div className="mx-auto flex max-w-[720px] flex-col gap-9">
-            <header className="flex items-center justify-between gap-4">
-              <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-white">
-                Accounts
-              </h1>
-              {startedFromEmpty && hasConnections && (
-                <Link
-                  href="/"
-                  transitionTypes={["page-fade"]}
-                  onClick={() => feedback(sound, "open")}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-zinc-950 no-underline transition-transform hover:scale-[1.02] active:scale-[0.97]"
-                >
-                  <span>Enter Vault</span>
-                  <ArrowRight size={12} aria-hidden="true" />
-                </Link>
-              )}
+            <header className="flex items-center justify-between gap-4 pr-[17px]">
+              <div className="min-w-0">
+                <h1 className="m-0 truncate text-[28px] font-semibold tracking-[-0.03em] text-white">
+                  {userName || "Account"}
+                </h1>
+                {user.email && user.email !== userName && (
+                  <p className="m-0 mt-0.5 truncate text-[13px] text-white/45">{user.email}</p>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {startedFromEmpty && hasConnections && (
+                  <Link
+                    href="/"
+                    transitionTypes={["page-fade"]}
+                    onClick={() => feedback(sound, "open")}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-zinc-950 no-underline transition-transform hover:scale-[1.02] active:scale-[0.97]"
+                  >
+                    <span>Enter Vault</span>
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </Link>
+                )}
+                <WarmTooltip label="Sign out">
+                  <button
+                    type="button"
+                    aria-label="Sign out"
+                    onClick={() => {
+                      feedback(sound, "close");
+                      onSignOut();
+                    }}
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.03] text-white/60 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300"
+                  >
+                    <LogOut size={13} aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+              </div>
             </header>
 
             {pageError && (
@@ -476,6 +499,18 @@ export function AccountsPage() {
                 </div>
               )}
             </section>
+
+            <footer className="pt-4">
+              <Link
+                href="/about"
+                transitionTypes={["page-fade"]}
+                onClick={() => feedback(sound, "open")}
+                className="inline-flex items-center gap-1 text-[12.5px] text-white/40 no-underline transition-colors hover:text-white/80"
+              >
+                <span>About Vault</span>
+                <ChevronRight size={12} aria-hidden="true" />
+              </Link>
+            </footer>
           </div>
         </main>
       </VaultPageTransition>

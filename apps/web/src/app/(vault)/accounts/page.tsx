@@ -1,5 +1,5 @@
-import { AccountsPage } from "@/features/vault/accounts/AccountsPage";
+import { redirect } from "next/navigation";
 
-export default function Page() {
-  return <AccountsPage />;
+export default function LegacyAccountsRedirect() {
+  redirect("/account");
 }

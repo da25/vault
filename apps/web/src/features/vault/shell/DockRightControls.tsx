@@ -1,27 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Select } from "@base-ui/react/select";
 import { m } from "motion/react";
 import {
-  ArrowUpRight,
   Check,
   ChevronDown,
+  ChevronRight,
   Ellipsis,
-  Link2,
   LogOut,
   Play,
+  User,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import {
-  buildCommitUrl,
-  formatShortBuildSha,
-  getBackendBuildSha,
-  getFrontendBuildSha,
-  subscribeBackendBuildSha,
-} from "@/lib/http";
 import { feedback, warmFeedback } from "../lib/feedback";
 import { isPlayerId, PLAYER_OPTIONS } from "../lib/preferences";
 import { PopoverSheet } from "../ui/PopoverSheet";
@@ -30,39 +23,7 @@ import { useVaultShell } from "./VaultShellContext";
 const REAUTH_REQUIRED_STATUS = "REAUTHORIZATION_REQUIRED";
 const GLIDE_SPRING = { type: "spring" as const, stiffness: 520, damping: 36, mass: 0.7 };
 
-function BuildShaBadge({ label, sha }: { label: string; sha: string | null }) {
-  if (!sha) {
-    return (
-      <span>
-        {label} <span className="font-mono">—</span>
-      </span>
-    );
-  }
-  const shortSha = formatShortBuildSha(sha);
-  const href = buildCommitUrl(sha);
-  return (
-    <span>
-      {label}{" "}
-      {href ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-mono underline-offset-2 transition-colors hover:text-white/80 hover:underline"
-          title={`${label} commit ${sha}`}
-        >
-          {shortSha}
-        </a>
-      ) : (
-        <span className="font-mono" title={`${label} build ${sha}`}>
-          {shortSha}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** Right-side dock controls: Player dropdown + Sounds + Accounts link + Sign out + Build SHAs. */
+/** Right-side dock controls: Player dropdown + Sounds + Account link + Sign out. */
 export function DockRightControls() {
   const { userName, player, onPlayerChange, sound, onSoundToggle, allAccounts, onSignOut } =
     useVaultShell();
@@ -81,12 +42,6 @@ export function DockRightControls() {
       visible: true,
     });
   }
-  const frontendBuildSha = getFrontendBuildSha();
-  const backendBuildSha = useSyncExternalStore(
-    subscribeBackendBuildSha,
-    getBackendBuildSha,
-    () => null,
-  );
   const currentPlayerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "VLC";
   const needsAttention = allAccounts.some((a) => a.status === REAUTH_REQUIRED_STATUS);
 
@@ -206,7 +161,7 @@ export function DockRightControls() {
       <hr className="vault-menu-sep" />
 
       <Link
-        href="/accounts"
+        href="/account"
         transitionTypes={["page-fade"]}
         className="vault-menu-row no-underline"
         onClick={() => {
@@ -214,20 +169,18 @@ export function DockRightControls() {
           setPopoverOpen(false);
         }}
       >
-        <span className="vault-menu-row-main">
-          <Link2 size={13} className="vault-menu-icon" aria-hidden="true" />
-          <span>Accounts</span>
+        <span className="vault-menu-row-main min-w-0">
+          <User size={13} className="vault-menu-icon shrink-0" aria-hidden="true" />
+          <span className="truncate">{userName || "Account"}</span>
         </span>
-        <span className="vault-accounts-meta">
+        <span className="vault-accounts-meta shrink-0">
           {needsAttention && <span className="vault-attention-dot" aria-hidden="true" />}
-          <span className="vault-count-pill">{allAccounts.length}</span>
-          <ArrowUpRight size={13} className="vault-chevron" aria-hidden="true" />
+          <ChevronRight size={13} className="vault-chevron" aria-hidden="true" />
         </span>
       </Link>
 
       <hr className="vault-menu-sep" />
 
-      {userName && <span className="vault-menu-label">{userName}</span>}
       <button
         type="button"
         className="vault-menu-row"
@@ -242,17 +195,6 @@ export function DockRightControls() {
           <span>Sign out</span>
         </span>
       </button>
-
-      <hr className="vault-menu-sep" />
-
-      <div
-        className="flex items-center justify-between gap-2 px-2 py-1 text-[10.5px] text-white/55"
-        aria-label="Build versions"
-      >
-        <BuildShaBadge label="UI" sha={frontendBuildSha} />
-        <span aria-hidden="true">·</span>
-        <BuildShaBadge label="API" sha={backendBuildSha} />
-      </div>
     </PopoverSheet>
   );
 }
