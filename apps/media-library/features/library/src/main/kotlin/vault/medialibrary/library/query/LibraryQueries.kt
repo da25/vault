@@ -12,7 +12,6 @@ import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS
-import vault.medialibrary.library.LibraryAvailability
 import vault.medialibrary.library.LibraryCopy
 import vault.medialibrary.library.LibraryFilter
 import vault.medialibrary.library.LibraryMovie
@@ -29,23 +28,10 @@ import vault.medialibrary.library.pagination.keysetPage
 import vault.medialibrary.web.CursorPage
 import vault.medialibrary.web.InvalidCursorException
 import java.net.URI
-import java.time.OffsetDateTime
 import java.util.UUID
 
 @Repository
-class LibraryQueries(private val dsl: DSLContext) : LibraryAvailability {
-    override fun availableMovieIds(userId: UUID, mediaIds: Set<UUID>): Set<UUID> {
-        if (mediaIds.isEmpty()) {
-            return emptySet()
-        }
-        return dsl
-            .selectDistinct(ENTRY_IDENTIFICATION.MEDIA_ID)
-            .from(dsl.visibleCopies(userId))
-            .where(ENTRY_IDENTIFICATION.MEDIA_ID.`in`(mediaIds))
-            .fetchInto(UUID::class.java)
-            .toSet()
-    }
-
+class LibraryQueries(private val dsl: DSLContext) {
     fun get(userId: UUID, movieId: UUID): LibraryMovie =
         movies(userId, LibraryFilter(), null, 1, movieId).items.singleOrNull() ?: throw LibraryMovieNotFoundException()
 
@@ -249,7 +235,7 @@ class LibraryQueries(private val dsl: DSLContext) : LibraryAvailability {
                 .fetchOne() ?: throw LibraryMovieNotFoundException()
 
         val externalIds = loadExternalIds(mediaId)
-        val (watchStatus, watchedAt) = loadWatchStatus(userId, mediaId)
+        val watchStatus = loadWatchStatus(userId, mediaId)
         // The Library page filter does not restrict a movie's own detail page.
         val entries = orderedCopies(userId, mediaId, emptySet()).fetch(::copyOf)
 
@@ -270,7 +256,6 @@ class LibraryQueries(private val dsl: DSLContext) : LibraryAvailability {
             youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
             watchStatus = watchStatus,
             watched = watchStatus == WatchStatus.WATCHED,
-            watchedAt = watchedAt,
             externalIds = externalIds,
             entries = entries,
         )
@@ -340,15 +325,15 @@ class LibraryQueries(private val dsl: DSLContext) : LibraryAvailability {
         )
     }
 
-    private fun loadWatchStatus(userId: UUID, mediaId: UUID): Pair<WatchStatus, OffsetDateTime?> {
+    private fun loadWatchStatus(userId: UUID, mediaId: UUID): WatchStatus {
         val row = dsl
-            .select(WATCH_STATUS.STATUS, WATCH_STATUS.WATCHED_AT)
+            .select(WATCH_STATUS.STATUS)
             .from(WATCH_STATUS)
             .join(LINKED_ACCOUNT)
             .on(LINKED_ACCOUNT.ID.eq(WATCH_STATUS.ACCOUNT_ID))
             .where(LINKED_ACCOUNT.USER_ID.eq(userId))
             .and(WATCH_STATUS.MEDIA_ID.eq(mediaId))
-            .fetchOne() ?: return WatchStatus.NONE to null
-        return WatchStatus.entries.single { it.stored == row[WATCH_STATUS.STATUS] } to row[WATCH_STATUS.WATCHED_AT]
+            .fetchOne() ?: return WatchStatus.NONE
+        return WatchStatus.entries.single { it.stored == row[WATCH_STATUS.STATUS] }
     }
 }

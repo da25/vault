@@ -23,7 +23,7 @@ Alice saves Arrival on Simkl and later imports two releases. Bob imports a third
 | Watch status | Linked account + movie | Latest imported planned, watched or dropped state. Not an event history. |
 | Copy | Visible identified inventory item | Query result. One item may contain several files. |
 | Library | User + optional account filter | Distinct movies reachable through visible copies. |
-| Watchlist | User's linked Simkl account | Planned movies with the canonical movie ID and library membership. |
+| Watchlist | User's linked Simkl account | Planned movies keyed by canonical movie ID. |
 | Playback | Copy + live grant generation | Resolve on demand. The encrypted short-lived ticket carries a single expiry. |
 
 An identity provider, a linkable service, a catalog namespace, an artwork source and a model are different roles. Simkl fills more than one role. Google sign-in, TMDB lookup and model selection do not need rows in linked_account. Keep wire terms such as connectionId at the HTTP boundary where useful. Inside a feature prefer linkedAccountId for the local ID and externalAccountId for the remote one. A title, a file name and a movie ID are never interchangeable.
@@ -188,7 +188,7 @@ Paths are relative to the backend. In IntelliJ use Navigate → Class or Navigat
 
 - Connections owns `AuthorizedAccount`. Its owner, linked account and authorization generation identify the exact grant a worker expects. The adapter checks current authorization before using it.
 - Inventory and playback each define the data they consume. The app maps Real-Debrid responses into these contracts. The connector retains the raw provider statuses.
-- Library owns `WatchStatus` and `LibraryAvailability`. The watchlist translates Simkl's completed status into watched. Availability is evaluated against the resolved movie ID.
+- Library owns `WatchStatus`. The watchlist translates Simkl's completed status into watched. Movie details supply the current user’s copies.
 - Catalog distinguishes the source contributing metadata from the namespace of each identifier. A Simkl response can provide a TMDB ID. A slug locates a web page and cannot establish identity.
 
 ### Package layout inside a module
@@ -456,11 +456,11 @@ The 15-minute interval is a freshness check on demand. Manual refresh skips fres
 ## 14 · Watchlist
 
 1. [WatchlistController](../features/watchlist/src/main/kotlin/vault/medialibrary/watchlist/WatchlistController.kt) exposes the local read, status refresh and movie detail operations. Each gets the user from the authenticated principal.
-2. [WatchlistReader](../features/watchlist/src/main/kotlin/vault/medialibrary/watchlist/query/WatchlistReader.kt) reads account state, planned movies and library membership from one repeatable-read snapshot. Disconnected and reconnect-required responses contain no items. Pending means no full reconciliation has completed. A ready list can be empty.
+2. [WatchlistReader](../features/watchlist/src/main/kotlin/vault/medialibrary/watchlist/query/WatchlistReader.kt) reads account state and planned movies from one repeatable-read snapshot. Disconnected and reconnect-required responses contain no items. Pending means no full reconciliation has completed. A ready list can be empty.
 3. [WatchlistQueries](../features/watchlist/src/main/kotlin/vault/medialibrary/watchlist/query/WatchlistQueries.kt) pages by sort key and canonical UUID. Cursors are scoped to account, sort and trimmed search. The first page fixes the release ordering date for the rest of the traversal. A fresh query starts with today’s date. Released movies come first, newest first. Upcoming movies follow in ascending date order. Movies without an exact release date come last, ordered by year. Recently added uses the provider addition time with missing values last.
 4. [SimklRefreshCoordinator](../features/watchlist/src/main/kotlin/vault/medialibrary/watchlist/sync/SimklRefreshCoordinator.kt) publishes the last check time and the V17 watch status revision. A freshness skip, unchanged activity or unrelated activity preserves the revision. The client compares cached pages with the returned revision so a login import can be picked up even if the subsequent check skips work.
 5. [SimklMovieEnrichment](../features/watchlist/src/main/kotlin/vault/medialibrary/watchlist/enrichment/SimklMovieEnrichment.kt) accepts up to 36 canonical IDs. PostgreSQL resolves Simkl IDs only for the caller's active planned list. Detail requests share in-flight work by Simkl movie ID on the application executor. Missing details cool down for a day and failures for five minutes per process. A schema change makes details eligible immediately at the next read. The `app.watchlist.metadata` settings control the five time intervals. By default refresh after seven days for future releases or releases within 30 days, 90 days for older movies, and 30 days for unknown dates.
-6. [WatchlistView](../../web/src/features/vault/watchlist/WatchlistView.tsx) keeps planned movies on the shelf when a copy appears. Playback uses the same movie UUID as Library. Playing a movie never edits Simkl status. Completed and dropped remain synchronized outside this view.
+6. [WatchlistView](../../web/src/features/vault/watchlist/WatchlistView.tsx) keeps planned movies on the shelf when a copy appears. The expanded trailer stage uses the movie detail response to choose the icon based on whether the user owns any copies. There is no inventory lookup for every Watchlist page. A movie saved using its TMDB or IMDb ID can appear before its Simkl ID is imported. Simkl enrichment waits for that ID. Playback uses the same movie UUID as Library. Playing a movie never edits Simkl status. Completed and dropped remain synchronized outside this view.
 
 For example, saving Arrival in Simkl creates a planned status for Alice. Importing an identified copy makes playback available in the movie details. If Simkl is temporarily unavailable, the card remains. If the grant is revoked, the screen requests reconnection and the saved status remains in PostgreSQL.
 

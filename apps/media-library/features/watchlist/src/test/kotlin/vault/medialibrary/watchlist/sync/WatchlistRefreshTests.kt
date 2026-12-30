@@ -8,7 +8,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.core.task.support.TaskExecutorAdapter
 import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.library.LibraryAvailability
 import vault.medialibrary.simkl.SimklRateLimitException
 import vault.medialibrary.simkl.SimklUnauthorizedException
 import vault.medialibrary.simkl.SimklUpstreamException
@@ -53,10 +52,6 @@ internal class WatchlistRefreshTests {
         every { lockForPublication(any(), any(), any()) } returns true
     }
     private val movieCatalog = mockk<MovieCatalog>()
-    private val libraryLookup =
-        mockk<LibraryAvailability>().apply {
-            every { availableMovieIds(any(), any()) } returns emptySet()
-        }
     private val sync = SimklWatchRefresh(
         WatchlistProperties(),
         client,
@@ -67,7 +62,7 @@ internal class WatchlistRefreshTests {
     )
     private val enrichment =
         SimklMovieEnrichment(WatchlistProperties(), catalog, movieCatalog, queries, TaskExecutorAdapter { it.run() })
-    private val service = WatchlistReader(queries, repository, libraryLookup)
+    private val service = WatchlistReader(queries, repository)
 
     private val active =
         ActiveSimklConnection(
@@ -79,9 +74,6 @@ internal class WatchlistRefreshTests {
 
     private fun canonicalRow(
         mediaId: UUID = UUID.randomUUID(),
-        simklId: Long = 1L,
-        slug: String? = "movie",
-        imdbId: String? = null,
         title: String = "Movie",
         year: Int? = 2025,
         backdropUrl: String? = null,
@@ -93,9 +85,6 @@ internal class WatchlistRefreshTests {
         needsDetails: Boolean = false,
     ) = WatchlistRow(
         mediaId = mediaId,
-        simklId = simklId,
-        simklSlug = slug,
-        imdbId = imdbId,
         title = title,
         year = year,
         backdropUrl = backdropUrl,
@@ -175,9 +164,6 @@ internal class WatchlistRefreshTests {
                 listOf(
                     canonicalRow(
                         mediaId = mediaId,
-                        simklId = 42L,
-                        slug = "bad slug with spaces",
-                        imdbId = "tt0000042",
                         title = "Test Movie",
                         backdropUrl = "https://simkl.in/fanart/bad fanart path_mobile.webp",
                         logoUrl = "https://simkl.in/logos/bad logo path_w.avif",
@@ -193,12 +179,6 @@ internal class WatchlistRefreshTests {
         assertThat(page.items).hasSize(1)
         assertThat(page.items.first().backdropUrl).isNull()
         assertThat(page.items.first().logoUrl).isNull()
-        assertThat(
-            page.items
-                .first()
-                .providerUrl
-                .toString(),
-        ).isEqualTo("https://simkl.com/movies/42/")
     }
 
     @Test
@@ -272,7 +252,7 @@ internal class WatchlistRefreshTests {
     }
 
     @Test
-    fun `list marks library membership by canonical movie ID even before enrichment`() {
+    fun `planned movies keep their canonical IDs before enrichment`() {
         val mergedLibraryMediaId = UUID.randomUUID()
         val ownedMediaId = UUID.randomUUID()
         val unownedMediaId = UUID.randomUUID()
@@ -280,22 +260,17 @@ internal class WatchlistRefreshTests {
             CursorPage(
                 items =
                 listOf(
-                    canonicalRow(mediaId = mergedLibraryMediaId, simklId = 10L, needsDetails = true),
-                    canonicalRow(mediaId = ownedMediaId, simklId = 20L, imdbId = "tt0000020", needsDetails = false),
-                    canonicalRow(mediaId = unownedMediaId, simklId = 30L, needsDetails = false),
+                    canonicalRow(mediaId = mergedLibraryMediaId, needsDetails = true),
+                    canonicalRow(mediaId = ownedMediaId, needsDetails = false),
+                    canonicalRow(mediaId = unownedMediaId, needsDetails = false),
                 ),
                 nextCursor = null,
             )
-        every {
-            libraryLookup.availableMovieIds(userId, setOf(mergedLibraryMediaId, ownedMediaId, unownedMediaId))
-        } returns setOf(mergedLibraryMediaId, ownedMediaId)
-
         val page = service.list(userId, WatchlistSort.RELEASED, "", null, 18)
 
         verify(exactly = 0) { catalog.fetchMovieDetail(any()) }
         assertThat(page.items.first().needsDetails).isTrue()
         assertThat(page.items).hasSize(3)
-        assertThat(page.items.map { it.inLibrary }).containsExactly(true, true, false)
         assertThat(page.items[0].id).isEqualTo(mergedLibraryMediaId)
         assertThat(page.items[1].id).isEqualTo(ownedMediaId)
         assertThat(page.items[2].id).isEqualTo(unownedMediaId)

@@ -2,7 +2,6 @@ package vault.medialibrary.library
 
 import java.net.URI
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.util.UUID
 
 data class MediaExternalIds(
@@ -30,7 +29,6 @@ data class MediaDetail(
     val youtubeTrailerKey: String? = null,
     val watchStatus: WatchStatus = WatchStatus.NONE,
     val watched: Boolean = false,
-    val watchedAt: OffsetDateTime? = null,
     val externalIds: MediaExternalIds = MediaExternalIds(),
     val entries: List<LibraryCopy> = emptyList(),
 )

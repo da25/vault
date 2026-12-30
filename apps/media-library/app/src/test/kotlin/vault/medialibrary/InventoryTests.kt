@@ -20,6 +20,7 @@ import vault.medialibrary.inventory.UnstableInventoryException
 import vault.medialibrary.inventory.persistence.InventoryCleanup
 import vault.medialibrary.inventory.persistence.InventoryScanRepository
 import vault.medialibrary.inventory.scan.InventoryScanner
+import vault.medialibrary.library.LibraryFilter
 import vault.medialibrary.library.query.LibraryQueries
 import vault.medialibrary.playback.query.PlaybackQueries
 import vault.medialibrary.realdebrid.client.RealDebridException
@@ -65,7 +66,9 @@ internal class InventoryTests : ApplicationIntegrationTest() {
             movie
         }
         fun assertVisible(index: Int) {
-            assertThat(library.availableMovieIds(owner, movies.toSet())).containsExactly(movies[index])
+            assertThat(
+                library.list(owner, LibraryFilter(), null, 20).items.map { it.id },
+            ).containsExactly(movies[index])
             assertThat(playback.findOwnedCopy(owner, ids[index])).isNotNull()
             assertThat(playback.findOwnedCopy(owner, ids[1 - index])).isNull()
         }
@@ -98,7 +101,8 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         val restored = begin(scope())
         inventory.stagePage(restored, listOf(source("A"), source("B")))
         assertThat(inventory.publish(restored, expectedDownloads = 2)).isZero()
-        assertThat(library.availableMovieIds(owner, movies.toSet())).containsExactlyInAnyOrderElementsOf(movies)
+        assertThat(library.list(owner, LibraryFilter(), null, 20).items.map { it.id })
+            .containsExactlyInAnyOrderElementsOf(movies)
         assertThat(rows().map { it["id"] }).isEqualTo(ids)
         assertThat(staged()).isEmpty()
     }
@@ -192,7 +196,7 @@ internal class InventoryTests : ApplicationIntegrationTest() {
         assertThat(cleanup.purgeStaleEntries()).isZero()
         assertThat(rows()).hasSize(3)
         assertThat(rows().count { it["id"] in entries }).isEqualTo(1)
-        assertThat(library.availableMovieIds(localUserId(), setOf(movie))).containsExactly(movie)
+        assertThat(library.list(localUserId(), LibraryFilter(), null, 20).items.map { it.id }).containsExactly(movie)
     }
 
     @Test

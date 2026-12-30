@@ -29,9 +29,6 @@ import java.util.UUID
 
 data class WatchlistRow(
     val mediaId: UUID,
-    val simklId: Long,
-    val simklSlug: String?,
-    val imdbId: String?,
     val title: String,
     val year: Int?,
     val backdropUrl: String?,
@@ -189,16 +186,13 @@ class WatchlistQueries(
         } else {
             listOf(rank.asc(), sortKey.asc(), MEDIA.ID.asc())
         }
-        val details = DSL.field(needsDetails()).`as`("needs_details")
         val simklExt = MEDIA_EXTERNAL_ID.`as`("simkl_ext")
-        val imdbExt = MEDIA_EXTERNAL_ID.`as`("imdb_ext")
+        // A confirmed watchlist write can precede the import of the Simkl ID needed for enrichment.
+        val details = DSL.field(simklExt.EXTERNAL_ID.isNotNull.and(needsDetails())).`as`("needs_details")
         val fetched =
             dsl
                 .select(
                     MEDIA.ID,
-                    simklExt.EXTERNAL_ID,
-                    simklExt.SLUG,
-                    imdbExt.EXTERNAL_ID,
                     rank,
                     sortKey,
                     details,
@@ -213,10 +207,8 @@ class WatchlistQueries(
                 ).from(WATCH_STATUS)
                 .join(MEDIA)
                 .on(MEDIA.ID.eq(WATCH_STATUS.MEDIA_ID))
-                .join(simklExt)
+                .leftJoin(simklExt)
                 .on(simklExt.MEDIA_ID.eq(MEDIA.ID).and(simklExt.SOURCE.eq(MovieIdNamespace.SIMKL.code)))
-                .leftJoin(imdbExt)
-                .on(imdbExt.MEDIA_ID.eq(MEDIA.ID).and(imdbExt.SOURCE.eq(MovieIdNamespace.IMDB.code)))
                 .leftJoin(MEDIA_METADATA_SYNC)
                 .on(
                     MEDIA_METADATA_SYNC.MEDIA_ID
@@ -242,12 +234,8 @@ class WatchlistQueries(
         }
         val rows =
             slice.map { record ->
-                val simklId = requireNotNull(record[simklExt.EXTERNAL_ID]).toLong()
                 WatchlistRow(
                     mediaId = requireNotNull(record[MEDIA.ID]),
-                    simklId = simklId,
-                    simklSlug = record[simklExt.SLUG],
-                    imdbId = record[imdbExt.EXTERNAL_ID],
                     title = requireNotNull(record[MEDIA.TITLE]),
                     year = record[MEDIA.YEAR],
                     backdropUrl = record[MEDIA.BACKDROP_URL],

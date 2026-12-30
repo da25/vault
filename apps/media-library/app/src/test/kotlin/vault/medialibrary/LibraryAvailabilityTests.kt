@@ -3,6 +3,7 @@ package vault.medialibrary
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import vault.medialibrary.library.LibraryFilter
 import vault.medialibrary.library.query.LibraryQueries
 import java.util.UUID
 
@@ -95,15 +96,13 @@ internal class LibraryAvailabilityTests : ApplicationIntegrationTest() {
             mediaOtherUser,
         )
 
-        val allMediaIds = setOf(mediaOwned, mediaOwnedSecond, mediaStale, mediaOtherUser)
-        assertThat(library.availableMovieIds(userA, emptySet())).isEmpty()
-        assertThat(library.availableMovieIds(userA, allMediaIds))
+        assertThat(library.list(userA, LibraryFilter(), null, 20).items.map { it.id })
             .containsExactly(mediaOwned)
 
         jdbc.update("UPDATE inventory_sync SET completed_epoch = 6 WHERE account_id = ?", connA)
-        assertThat(library.availableMovieIds(userA, allMediaIds))
+        assertThat(library.list(userA, LibraryFilter(), null, 20).items.map { it.id })
             .containsExactly(mediaOwnedSecond)
-        assertThat(library.availableMovieIds(userB, allMediaIds))
+        assertThat(library.list(userB, LibraryFilter(), null, 20).items.map { it.id })
             .containsExactly(mediaOtherUser)
     }
 }

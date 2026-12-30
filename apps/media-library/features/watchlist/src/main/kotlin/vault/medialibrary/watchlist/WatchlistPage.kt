@@ -14,11 +14,8 @@ data class WatchlistMovie(
     val backdropUrl: URI?,
     val logoUrl: URI?,
     val youtubeTrailerKey: String?,
-    val providerUrl: URI,
-    val imdbId: String?,
     val runtimeMinutes: Int?,
     val genres: List<String>,
-    val inLibrary: Boolean,
 )
 
 enum class WatchlistState { DISCONNECTED, RECONNECT_REQUIRED, PENDING, READY }

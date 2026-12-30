@@ -358,8 +358,6 @@ export interface MediaDetail {
   watchStatus: MediaDetailWatchStatus;
   watched: boolean;
   /** @nullable */
-  watchedAt?: string | null;
-  /** @nullable */
   year?: number | null;
   /** @nullable */
   youtubeTrailerKey?: string | null;
@@ -445,12 +443,8 @@ export interface WatchlistMovie {
   genres: string[];
   id: string;
   /** @nullable */
-  imdbId?: string | null;
-  inLibrary: boolean;
-  /** @nullable */
   logoUrl?: string | null;
   needsDetails: boolean;
-  providerUrl: string;
   /** @nullable */
   runtimeMinutes?: number | null;
   title: string;

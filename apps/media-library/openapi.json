@@ -440,10 +440,6 @@
           "watched" : {
             "type" : "boolean"
           },
-          "watchedAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          },
           "year" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]
@@ -754,22 +750,12 @@
             "format" : "uuid",
             "type" : "string"
           },
-          "imdbId" : {
-            "type" : [ "string", "null" ]
-          },
-          "inLibrary" : {
-            "type" : "boolean"
-          },
           "logoUrl" : {
             "format" : "uri",
             "type" : [ "string", "null" ]
           },
           "needsDetails" : {
             "type" : "boolean"
-          },
-          "providerUrl" : {
-            "format" : "uri",
-            "type" : "string"
           },
           "runtimeMinutes" : {
             "format" : "int32",
@@ -786,7 +772,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "genres", "id", "inLibrary", "needsDetails", "providerUrl", "title" ],
+        "required" : [ "genres", "id", "needsDetails", "title" ],
         "type" : "object"
       },
       "WatchlistPage" : {

@@ -188,7 +188,7 @@ internal class SimklPublicationTests : ApplicationIntegrationTest() {
         sync.refresh(otherUser, true)
         val otherBefore = repository.getSyncState(otherAccount)
         val otherPage = page(other)
-        assertThat(otherPage).contains("simkl.com/movies/7/")
+        assertThat(otherPage).contains("0194b8a0-0000-7000-8000-000000000101")
         val before = repository.getSyncState(account)
         val saved = page()
         assertThat(saved).contains("0194b8a0-0000-7000-8000-000000000101")
@@ -348,9 +348,20 @@ internal class SimklPublicationTests : ApplicationIntegrationTest() {
         val now = OffsetDateTime.now()
         repository.saveSyncState(account, SimklActivities(null, null), now)
         fun list(sort: WatchlistSort, cursor: String? = null) = reader.list(owner, sort, "", cursor, 2)
+        // Simkl can acknowledge a planned movie by TMDB ID before returning its own ID.
+        jdbc.update(
+            """DELETE FROM media_external_id WHERE source = 'simkl'
+                AND media_id = '0194b8a0-0000-7000-8000-000000000101'""",
+        )
         val first = list(WatchlistSort.RELEASED)
+        assertThat(first.items.first().needsDetails).isFalse()
         assertThat(first.items.map { it.title }).containsExactly("Charlie", "Alpha")
-        assertThat(first.items.first().inLibrary).isTrue()
+        assertThat(
+            first.items
+                .first()
+                .id
+                .toString(),
+        ).isEqualTo("0194b8a0-0000-7000-8000-000000000101")
         repository.touchCheckedAt(account, now.plusMinutes(1))
         repository.saveSyncState(
             account,
@@ -387,7 +398,12 @@ internal class SimklPublicationTests : ApplicationIntegrationTest() {
         val remaining = list(WatchlistSort.TITLE, byTitle.nextCursor)
         assertThat(remaining.items.map { it.title }).containsExactly("Charlie", "Later")
         val ids = first.items.mapTo(mutableSetOf()) { it.id }
-        assertThat(queries.missingMovieDetails(owner, ids)).hasSize(2)
+        assertThat(queries.missingMovieDetails(owner, ids)).containsExactly(2L)
+        jdbc.update(
+            "INSERT INTO media_external_id (media_id, source, external_id) VALUES (?, 'simkl', '1')",
+            first.items.first().id,
+        )
+        assertThat(queries.missingMovieDetails(owner, ids)).containsExactlyInAnyOrder(1L, 2L)
         assertThat(queries.missingMovieDetails(UUID.randomUUID(), ids)).isEmpty()
         jdbc.update(
             "INSERT INTO media_metadata_sync (media_id,source,schema_version,synced_at) SELECT id,'simkl',1,current_timestamp - interval '8 days' FROM media",
