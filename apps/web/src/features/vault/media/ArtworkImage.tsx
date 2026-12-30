@@ -3,15 +3,20 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { resolveArtworkSources, type ArtworkOptions } from "../lib/artwork";
 
-export const CARD_BACKDROP_ARTWORK: ArtworkOptions = { width: 960, widths: [480, 720, 960] };
+export const CARD_BACKDROP_ARTWORK: ArtworkOptions = {
+  width: 1280,
+  widths: [640, 960, 1280],
+  quality: 88,
+};
 export const CARD_BACKDROP_SIZES =
   "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (min-width: 1680px) 540px, 33vw";
 export const CARD_LOGO_ARTWORK: ArtworkOptions = { width: 480, widths: [240, 360, 480], trim: 10 };
 export const CARD_LOGO_SIZES = "(max-width: 640px) 72vw, (max-width: 1024px) 36vw, 24vw";
 export const DECORATIVE_GLOW_ARTWORK: ArtworkOptions = { width: 96, quality: 50 };
 export const HERO_BACKDROP_ARTWORK: ArtworkOptions = {
-  width: 1600,
-  widths: [640, 960, 1280, 1600],
+  width: 1920,
+  widths: [1280, 1920],
+  quality: 90,
 };
 export const HERO_BACKDROP_SIZES = "100vw";
 export const HERO_LOGO_ARTWORK: ArtworkOptions = { width: 640, widths: [320, 480, 640], trim: 10 };
