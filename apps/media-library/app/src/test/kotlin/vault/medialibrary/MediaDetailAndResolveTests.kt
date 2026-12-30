@@ -12,7 +12,9 @@ import vault.medialibrary.catalog.MovieCatalog
 import vault.medialibrary.catalog.MovieContribution
 import vault.medialibrary.catalog.identity.ExternalMovieId
 import vault.medialibrary.catalog.metadata.MovieMetadata
+import vault.medialibrary.jooq.enums.ServiceProvider
 import java.time.LocalDate
+import java.util.UUID
 
 internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
     @Autowired
@@ -95,6 +97,44 @@ internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
                     .content("""{"provider":"imdb","type":"movie","externalId":"not-an-imdb-id"}"""),
             ),
         ).hasStatus(400)
+    }
+
+    @Test
+    @Sql("/sql/library.sql")
+    fun `movie detail includes all owned copies across accounts without a page limit`() {
+        val browser = Browser()
+        val owner = browser.signIn("google-42").id
+        val other = Browser().signIn("other").id
+        val movie = "0194b8a0-0000-7000-8000-000000000101"
+        fun addCopies(user: UUID, count: Int): UUID {
+            val account = connections.linkInventoryAccount(ServiceProvider.real_debrid, user, "99", byteArrayOf(1))
+            jdbc.update(
+                """
+                WITH copies AS (
+                    INSERT INTO inventory_entry (account_id, source_id, name, hash, size_bytes, status, added_at)
+                    SELECT ?, n::text, 'Copy ' || n, lpad(n::text, 40, '0'), 9000, 'downloaded', now()
+                    FROM generate_series(1, ?) n RETURNING id
+                )
+                INSERT INTO entry_identification
+                    (entry_id, media_id, scan_epoch, model, prompt_version, evidence_summary, video_resolution)
+                SELECT id, '$movie', 1, 'test', 'v1', 'fixture', '2160p' FROM copies
+                """.trimIndent(),
+                account,
+                count,
+            )
+            return account
+        }
+        val second = addCopies(owner, 105)
+        addCopies(other, 1)
+        jdbc.update("UPDATE linked_account SET reauthorization_required = true WHERE id = ?", second)
+        val response = browser.request(get("/api/media/$movie"))
+        assertThat(response).hasStatusOk()
+        val entries = json.readTree(response.response.contentAsString)["entries"].toList()
+        assertThat(entries).hasSize(108)
+        assertThat(entries.take(3).map { it["name"].asString() })
+            .containsExactly("Charlie Remux", "Charlie 4K", "Charlie 1080p")
+        assertThat(entries.drop(3).map { it["connectionId"].asString() }).containsOnly(second.toString())
+        assertThat(entries.drop(3).map { it["id"].asString() }).isSorted.doesNotHaveDuplicates()
     }
 
     @Test

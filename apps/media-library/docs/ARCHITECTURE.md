@@ -411,6 +411,8 @@ The workflow command, pass preparation and scan child result changed during loca
 
 The React shelf shares presentation fields with watchlist items. Only library movies have a watched flag. With no watchlist account, saved watch filters are ignored. The playback footer fetches every copy page and offers reconnection after the user chooses a blocked copy. Playback remains responsible for authorization at request time. There is no separate unresolved-items screen in this slice.
 
+The connection filter on `/library` narrows the movie list. Opening `/media/{movie UUID}` always shows every published copy of that movie belonging to the signed-in user. The movie detail endpoint reads the complete ordered set in one query inside its snapshot transaction. The paginated library copies API remains available for clients that need account filtering or bounded pages. Both use the same ordering and projection. A catalog movie can have zero owned copies even though it no longer appears in the Library.
+
 Recent pagination applies its cursor after grouping copies. With no search or watch filter, PostgreSQL can select the page of IDs and dates before reading movie details. This depends on the movie-only constraint and the identification foreign key. If another media type is added, apply type eligibility before the limit. Keep the final ordering explicit.
 
 ## 12 · Playback

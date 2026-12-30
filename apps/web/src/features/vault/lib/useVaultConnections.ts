@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/vault";
 import { linkedAccounts } from "./linkedAccounts";
 import { recordSyncs } from "./syncCompletion";
-import { movieDetails, libraryCopiesKey, type Sync } from "./queries";
+import { movieDetails, type Sync } from "./queries";
 
 const CONNECTIONS_STALE_TIME_MS = 60_000;
 const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
@@ -44,7 +44,6 @@ export function useVaultConnections(enabled = true) {
   const refreshConnections = useCallback(
     (startedSyncs?: Sync[]) => {
       client.removeQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() });
-      client.removeQueries({ queryKey: libraryCopiesKey });
       client.removeQueries(movieDetails);
       client.removeQueries({ queryKey: ["watchlist-details"] });
       void client.resetQueries({ queryKey: ["watchlist"] });

@@ -8,7 +8,7 @@ import {
   getGetSyncQueryKey,
   getListSyncsQueryKey,
 } from "../src/lib/api/vault.ts";
-import { libraryCopiesKey, LATEST_SYNCS_PARAMS } from "../src/features/vault/lib/queries.ts";
+import { LATEST_SYNCS_PARAMS } from "../src/features/vault/lib/queries.ts";
 import {
   offersLibraryUpdate,
   reconcileSync,
@@ -42,11 +42,10 @@ for (const { label, sync, size, wait } of [
   test(`sync completion reconciles ${label}`, async () => {
     const client = new QueryClient();
     const key = getListLibraryMoviesInfiniteQueryKey({ search: "Arrival" });
-    const copies = [...libraryCopiesKey, "movie"];
     const watch = watchlistQueryKey({ search: "Arrival" });
     const detail = getGetMediaQueryKey("movie");
     const enrichment = getGetMediaEnrichmentQueryKey("movie");
-    for (const k of [key, copies, watch, detail, enrichment]) client.setQueryData(k, "before");
+    for (const k of [key, watch, detail, enrichment]) client.setQueryData(k, "before");
     const observer = new QueryObserver(client, {
       queryKey: key,
       staleTime: Infinity,
@@ -59,7 +58,6 @@ for (const { label, sync, size, wait } of [
       await reconcileSync(client, defer);
       assert.equal(client.getQueryState(detail).isInvalidated, true);
       assert.equal(client.getQueryState(enrichment).isInvalidated, false);
-      assert.equal(client.getQueryState(copies).isInvalidated, true);
       assert.equal(client.getQueryState(watch).isInvalidated, true);
       assert.equal(client.getQueryData(key), wait ? "before" : "after");
       assert.equal(client.getQueryState(key).isInvalidated, wait);

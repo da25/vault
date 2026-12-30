@@ -1,6 +1,7 @@
 package vault.medialibrary.library.query
 
 import org.jooq.DSLContext
+import org.jooq.Record
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Isolation
@@ -170,55 +171,59 @@ class LibraryQueries(private val dsl: DSLContext) : LibraryAvailability {
         connectionIds: Set<UUID> = emptySet(),
     ): CursorPage<LibraryCopy> {
         val after = CursorCodec.decode<LibraryCursor.Copy>(cursor)
-        val reconnect = LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED
-        val size = INVENTORY_ENTRY.SIZE_BYTES
-        val id = INVENTORY_ENTRY.ID
-        val resolution = ENTRY_IDENTIFICATION.VIDEO_RESOLUTION
-        val rank = DSL
-            .choose(resolution)
-            .`when`("4320p", 8)
-            .`when`("2160p", 7)
-            .`when`("1440p", 6)
-            .`when`("1080p", 5)
-            .`when`("720p", 4)
-            .`when`("576p", 3)
-            .`when`("480p", 2)
-            .`when`("SD", 1)
-            .otherwise(0)
-        val ordered = dsl
-            .select(
-                id,
-                INVENTORY_ENTRY.ACCOUNT_ID,
-                INVENTORY_ENTRY.NAME,
-                size,
-                resolution,
-                reconnect,
-                rank,
-            ).from(dsl.visibleCopies(userId, connectionIds))
-            .where(ENTRY_IDENTIFICATION.MEDIA_ID.eq(movieId))
-            .orderBy(reconnect.asc(), rank.desc(), size.desc(), id.asc())
+        val ordered = orderedCopies(userId, movieId, connectionIds)
         val page = if (after != null) {
             ordered.seek(after.reconnect, after.resolution, after.bytes, after.id).limit(limit + 1)
         } else {
             ordered.limit(limit + 1)
         }
-        return keysetPage(page.fetch(), limit, transform = { row ->
-            LibraryCopy(
-                id = requireNotNull(row[id]),
-                connectionId = requireNotNull(row[INVENTORY_ENTRY.ACCOUNT_ID]),
-                name = requireNotNull(row[INVENTORY_ENTRY.NAME]),
-                sizeBytes = requireNotNull(row[size]),
-                videoResolution = row[resolution],
-            )
-        }, cursorOf = { row ->
+        return keysetPage(page.fetch(), limit, transform = ::copyOf, cursorOf = { row ->
             LibraryCursor.Copy(
-                requireNotNull(row[reconnect]),
-                row[rank],
-                requireNotNull(row[size]),
-                requireNotNull(row[id]),
+                requireNotNull(row[LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED]),
+                row[copyRank],
+                requireNotNull(row[INVENTORY_ENTRY.SIZE_BYTES]),
+                requireNotNull(row[INVENTORY_ENTRY.ID]),
             )
         })
     }
+
+    private val copyRank = DSL
+        .choose(ENTRY_IDENTIFICATION.VIDEO_RESOLUTION)
+        .`when`("4320p", 8)
+        .`when`("2160p", 7)
+        .`when`("1440p", 6)
+        .`when`("1080p", 5)
+        .`when`("720p", 4)
+        .`when`("576p", 3)
+        .`when`("480p", 2)
+        .`when`("SD", 1)
+        .otherwise(0)
+
+    private fun orderedCopies(userId: UUID, movieId: UUID, connectionIds: Set<UUID>) = dsl
+        .select(
+            INVENTORY_ENTRY.ID,
+            INVENTORY_ENTRY.ACCOUNT_ID,
+            INVENTORY_ENTRY.NAME,
+            INVENTORY_ENTRY.SIZE_BYTES,
+            ENTRY_IDENTIFICATION.VIDEO_RESOLUTION,
+            LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED,
+            copyRank,
+        ).from(dsl.visibleCopies(userId, connectionIds))
+        .where(ENTRY_IDENTIFICATION.MEDIA_ID.eq(movieId))
+        .orderBy(
+            LINKED_ACCOUNT.REAUTHORIZATION_REQUIRED.asc(),
+            copyRank.desc(),
+            INVENTORY_ENTRY.SIZE_BYTES.desc(),
+            INVENTORY_ENTRY.ID.asc(),
+        )
+
+    private fun copyOf(row: Record) = LibraryCopy(
+        id = requireNotNull(row[INVENTORY_ENTRY.ID]),
+        connectionId = requireNotNull(row[INVENTORY_ENTRY.ACCOUNT_ID]),
+        name = requireNotNull(row[INVENTORY_ENTRY.NAME]),
+        sizeBytes = requireNotNull(row[INVENTORY_ENTRY.SIZE_BYTES]),
+        videoResolution = row[ENTRY_IDENTIFICATION.VIDEO_RESOLUTION],
+    )
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun detail(userId: UUID, mediaId: UUID): MediaDetail {
@@ -245,14 +250,8 @@ class LibraryQueries(private val dsl: DSLContext) : LibraryAvailability {
 
         val externalIds = loadExternalIds(mediaId)
         val (watchStatus, watchedAt) = loadWatchStatus(userId, mediaId)
-        val entries = buildList {
-            var cursor: String? = null
-            do {
-                val page = listCopies(userId, mediaId, cursor, 100)
-                addAll(page.items)
-                cursor = page.nextCursor
-            } while (cursor != null)
-        }
+        // The Library page filter does not restrict a movie's own detail page.
+        val entries = orderedCopies(userId, mediaId, emptySet()).fetch(::copyOf)
 
         return MediaDetail(
             id = requireNotNull(row[MEDIA.ID]),

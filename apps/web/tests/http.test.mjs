@@ -16,54 +16,8 @@ import {
   isTerminalPollError,
   pollAuthorization,
 } from "../src/features/vault/accounts/pollAuthorization.ts";
-import {
-  isSyncActive,
-  effectiveWatchFilter,
-  fetchLibraryCopies,
-} from "../src/features/vault/lib/queries.ts";
+import { isSyncActive, effectiveWatchFilter } from "../src/features/vault/lib/queries.ts";
 import { proxy } from "../src/proxy.ts";
-
-test("available copies follow every cursor in server order and forward the cancellation signal", async (t) => {
-  const signal = new AbortController().signal;
-  const copies = Array.from({ length: 205 }, (_, i) => ({
-    id: String(i),
-    name: `Copy ${i}`,
-    sizeBytes: 205 - i,
-    videoResolution: null,
-  }));
-  const cursors = [undefined, "second-page", "third-page"];
-  let requests = 0;
-  t.mock.method(globalThis, "fetch", async (input, init) => {
-    const url = new URL(String(input), "http://localhost");
-    assert.equal(url.pathname, "/api/library/movies/movie-id/copies");
-    assert.equal(url.searchParams.get("limit"), "100");
-    assert.equal(url.searchParams.get("cursor") ?? undefined, cursors[requests]);
-    assert.equal(init?.signal, signal);
-    assert.equal(init?.credentials, "same-origin");
-    const items = copies.slice(requests * 100, (requests + 1) * 100);
-    requests += 1;
-    return Response.json({ items, nextCursor: cursors[requests] ?? null });
-  });
-
-  assert.deepEqual(await fetchLibraryCopies("movie-id", signal), copies);
-  assert.equal(requests, 3);
-});
-
-test("a failed later copy page rejects instead of returning a truncated success", async (t) => {
-  let requests = 0;
-  t.mock.method(globalThis, "fetch", async () => {
-    if (requests++ === 0) {
-      return Response.json({ items: [{ id: "first-copy" }], nextCursor: "more" });
-    }
-    return Response.json({ detail: "Try again" }, { status: 503 });
-  });
-
-  await assert.rejects(
-    fetchLibraryCopies("movie-id"),
-    (error) => error instanceof VaultError && error.status === 503,
-  );
-  assert.equal(requests, 2);
-});
 
 test("API failures preserve validated support metadata", () => {
   const response = new Response(null, {
