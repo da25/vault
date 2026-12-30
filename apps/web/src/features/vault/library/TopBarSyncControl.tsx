@@ -89,6 +89,7 @@ export function TopBarSyncControl({
   return (
     <PopoverSheet
       open={popoverOpen}
+      align="start"
       onOpenChange={(next) => {
         feedback(sound, next ? "open" : "close");
         if (next) {
