@@ -186,4 +186,94 @@ internal class CanonicalMediaRepositoryTests : ApplicationIntegrationTest() {
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media")).isEqualTo(1)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media_external_id")).isEqualTo(2)
     }
+
+    @Test
+    fun `batch upsertMovies handles new, existing, and duplicate-merge rows in one transaction`() {
+        val existingTmdbId =
+            canonicalMedia.upsertMovie(
+                CanonicalMovieUpsert(
+                    source = MediaMetadataSources.TMDB,
+                    externalIds = listOf(ExternalIdRef(MediaMetadataSources.TMDB, "1001")),
+                    title = "Authoritative TMDB Title",
+                    year = 2024,
+                    authoritativeCoreFields = true,
+                ),
+            )
+        val mergePrimaryId =
+            canonicalMedia.upsertMovie(
+                CanonicalMovieUpsert(
+                    source = MediaMetadataSources.TMDB,
+                    externalIds = listOf(ExternalIdRef(MediaMetadataSources.TMDB, "2001")),
+                    title = "Merge Primary",
+                    year = 2023,
+                    authoritativeCoreFields = true,
+                ),
+            )
+        canonicalMedia.upsertMovie(
+            CanonicalMovieUpsert(
+                source = MediaMetadataSources.SIMKL,
+                externalIds = listOf(ExternalIdRef(MediaMetadataSources.SIMKL, "2002", "merge-dup")),
+                title = "Merge Duplicate",
+                year = 2023,
+                posterUrl = "https://simkl.in/posters/2002_w.webp",
+                authoritativeCoreFields = false,
+            ),
+        )
+
+        val resolved =
+            canonicalMedia.upsertMovies(
+                listOf(
+                    CanonicalMovieUpsert(
+                        source = MediaMetadataSources.SIMKL,
+                        externalIds =
+                        listOf(
+                            ExternalIdRef(MediaMetadataSources.SIMKL, "1002", "existing-simkl"),
+                            ExternalIdRef(MediaMetadataSources.TMDB, "1001"),
+                        ),
+                        title = "Simkl Fallback Title",
+                        year = 2020,
+                        posterUrl = "https://simkl.in/posters/1002_w.webp",
+                        authoritativeCoreFields = false,
+                    ),
+                    CanonicalMovieUpsert(
+                        source = MediaMetadataSources.SIMKL,
+                        externalIds =
+                        listOf(
+                            ExternalIdRef(MediaMetadataSources.SIMKL, "3001", "brand-new"),
+                            ExternalIdRef(MediaMetadataSources.IMDB, "tt3001"),
+                        ),
+                        title = "Brand New Movie",
+                        year = 2026,
+                        posterUrl = "https://simkl.in/posters/3001_w.webp",
+                        authoritativeCoreFields = false,
+                    ),
+                    CanonicalMovieUpsert(
+                        source = MediaMetadataSources.SIMKL,
+                        externalIds =
+                        listOf(
+                            ExternalIdRef(MediaMetadataSources.SIMKL, "2002", "merge-dup"),
+                            ExternalIdRef(MediaMetadataSources.TMDB, "2001"),
+                        ),
+                        title = "Merge Trigger",
+                        year = 2023,
+                        authoritativeCoreFields = false,
+                    ),
+                ),
+            )
+
+        assertThat(resolved).hasSize(3)
+        assertThat(resolved[0]).isEqualTo(existingTmdbId)
+        assertThat(resolved[2]).isEqualTo(mergePrimaryId)
+        assertThat(resolved[1]).isNotIn(existingTmdbId, mergePrimaryId)
+        assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media")).isEqualTo(3)
+
+        val existingRow = jdbc.queryForMap("SELECT title, year, poster_url FROM media WHERE id = ?", existingTmdbId)
+        assertThat(existingRow["title"]).isEqualTo("Authoritative TMDB Title")
+        assertThat(existingRow["year"]).isEqualTo(2024)
+        assertThat(existingRow["poster_url"]).isEqualTo("https://simkl.in/posters/1002_w.webp")
+
+        val brandNewRow = jdbc.queryForMap("SELECT title, year FROM media WHERE id = ?", resolved[1])
+        assertThat(brandNewRow["title"]).isEqualTo("Brand New Movie")
+        assertThat(brandNewRow["year"]).isEqualTo(2026)
+    }
 }

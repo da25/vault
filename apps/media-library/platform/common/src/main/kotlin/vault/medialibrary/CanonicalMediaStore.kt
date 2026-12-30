@@ -52,6 +52,8 @@ interface CanonicalMediaStore {
 
     fun upsertMovie(upsert: CanonicalMovieUpsert): UUID
 
+    fun upsertMovies(upserts: List<CanonicalMovieUpsert>): List<UUID> = upserts.map(::upsertMovie)
+
     fun findOutdatedExternalIds(source: String, schemaVersion: Int, limit: Int): List<String>
 
     fun refreshFromTmdb(media: MovieMetadata, schemaVersion: Int): Int
