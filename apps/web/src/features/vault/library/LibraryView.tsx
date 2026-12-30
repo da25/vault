@@ -207,6 +207,18 @@ export function LibraryView() {
                 onChange={(nextIds) => void setSelectedIds(nextIds.length > 0 ? nextIds : null)}
               />
             )}
+            {hasDebrid && (
+              <TopBarSyncControl
+                syncPhase={syncState.phase}
+                sound={sound}
+                accounts={debridAccounts}
+                runningConnectionIds={[...syncState.runningConnectionIds]}
+                onSyncTrigger={syncState.startSync}
+                onSyncStop={syncState.stopSync}
+                onPullNew={syncState.acknowledgeUpdates}
+                onReconnectAccount={() => router.push("/accounts")}
+              />
+            )}
           </>
         }
         right={
@@ -219,18 +231,6 @@ export function LibraryView() {
                 sound={sound}
                 onExpandedChange={setSearchOpen}
                 onChange={(next) => void setSearch(next)}
-              />
-            )}
-            {hasDebrid && (
-              <TopBarSyncControl
-                syncPhase={syncState.phase}
-                sound={sound}
-                accounts={debridAccounts}
-                runningConnectionIds={[...syncState.runningConnectionIds]}
-                onSyncTrigger={syncState.startSync}
-                onSyncStop={syncState.stopSync}
-                onPullNew={syncState.acknowledgeUpdates}
-                onReconnectAccount={() => router.push("/accounts")}
               />
             )}
             <DockRightControls />
