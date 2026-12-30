@@ -44,7 +44,9 @@ export function CinemaArtwork({
     : undefined;
   const failed = rawSrc != null && failedSrc === rawSrc;
 
-  const resolvedLogo = logoUrl ? resolveArtworkSources(logoUrl, LOGO_PROXY_WIDTH) : null;
+  const resolvedLogo = logoUrl
+    ? resolveArtworkSources(logoUrl, { width: LOGO_PROXY_WIDTH, trim: 10 })
+    : null;
   const usingLogoFallback = Boolean(
     resolvedLogo?.fallback && logoUrl && logoPrimaryFailedFor === logoUrl,
   );

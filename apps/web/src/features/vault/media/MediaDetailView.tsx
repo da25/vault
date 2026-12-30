@@ -266,13 +266,76 @@ function MediaDetailColdSkeleton() {
   );
 }
 
+const HERO_BACKDROP_PROXY_WIDTH = 1600;
 const HERO_LOGO_PROXY_WIDTH = 640;
+const CAST_AVATAR_WIDTH = 240;
+const CAST_AVATAR_HEIGHT = 320;
+const CAST_AVATAR_QUALITY = 82;
+
+function HeroBackdropImage({ backdropUrl, title }: { backdropUrl: string; title: string }) {
+  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
+  const resolved = resolveArtworkSources(backdropUrl, { width: HERO_BACKDROP_PROXY_WIDTH });
+  const usingFallback = Boolean(resolved.fallback && primaryFailedFor === backdropUrl);
+  const src = usingFallback ? (resolved.fallback ?? backdropUrl) : resolved.primary;
+
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt={title}
+      width={1920}
+      height={1080}
+      fetchPriority="high"
+      decoding="async"
+      className="h-full w-full object-cover object-center"
+      onError={() => {
+        if (!usingFallback && resolved.fallback) {
+          setPrimaryFailedFor(backdropUrl);
+        }
+      }}
+    />
+  );
+}
+
+function CastPortraitImage({ profileUrl, name }: { profileUrl: string; name: string }) {
+  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
+  const resolved = resolveArtworkSources(profileUrl, {
+    width: CAST_AVATAR_WIDTH,
+    height: CAST_AVATAR_HEIGHT,
+    fit: "cover",
+    align: "attention",
+    quality: CAST_AVATAR_QUALITY,
+  });
+  const usingFallback = Boolean(resolved.fallback && primaryFailedFor === profileUrl);
+  const src = usingFallback ? (resolved.fallback ?? profileUrl) : resolved.primary;
+
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt={name}
+      width={200}
+      height={267}
+      loading="lazy"
+      fetchPriority="low"
+      decoding="async"
+      className="h-full w-full object-cover object-top"
+      onError={() => {
+        if (!usingFallback && resolved.fallback) {
+          setPrimaryFailedFor(profileUrl);
+        }
+      }}
+    />
+  );
+}
 
 function HeroTitleLogo({ logoUrl, title }: { logoUrl?: string | null; title: string }) {
   const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
   const [failedFor, setFailedFor] = useState<string | null>(null);
 
-  const resolved = logoUrl ? resolveArtworkSources(logoUrl, HERO_LOGO_PROXY_WIDTH) : null;
+  const resolved = logoUrl
+    ? resolveArtworkSources(logoUrl, { width: HERO_LOGO_PROXY_WIDTH, trim: 10 })
+    : null;
   const usingFallback = Boolean(resolved?.fallback && logoUrl && primaryFailedFor === logoUrl);
   const src = resolved
     ? usingFallback
@@ -792,16 +855,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   }
                 >
                   {movie.backdropUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={movie.backdropUrl}
-                      alt={movie.title}
-                      width={1920}
-                      height={1080}
-                      fetchPriority="high"
-                      decoding="async"
-                      className="h-full w-full object-cover object-center"
-                    />
+                    <HeroBackdropImage backdropUrl={movie.backdropUrl} title={movie.title} />
                   ) : (
                     <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
                   )}
@@ -1206,16 +1260,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                           <div key={person.id} className="w-[118px] shrink-0 snap-start">
                             <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#141417]">
                               {person.profileUrl ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={person.profileUrl}
-                                  alt={person.name}
-                                  width={200}
-                                  height={267}
-                                  loading="lazy"
-                                  fetchPriority="low"
-                                  decoding="async"
-                                  className="h-full w-full object-cover object-top"
+                                <CastPortraitImage
+                                  profileUrl={person.profileUrl}
+                                  name={person.name}
                                 />
                               ) : (
                                 <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
