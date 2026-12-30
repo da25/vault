@@ -4,9 +4,9 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useSt
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { m } from "motion/react";
-import { Maximize2, Minimize2, Play, X } from "lucide-react";
+import { Maximize2, Minimize2, TvMinimal, X } from "lucide-react";
 import { getGetMediaEnrichmentQueryOptions, getGetMediaQueryOptions } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
@@ -54,12 +54,23 @@ function sameBox(a: StageBox | null, b: StageBox): boolean {
   );
 }
 
+/** SF-Symbols-style filled 16:9 widescreen cinema display + stand for playable titles. */
+function CinemaScreenSolidIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="2" y="3.5" width="20" height="14" rx="2.8" />
+      <rect x="7" y="19.5" width="10" height="2" rx="1" />
+    </svg>
+  );
+}
+
 /** Domain-agnostic, shelf-anchored 16:9 trailer stage with auto-hide chrome, fullscreen, and a `footer` slot. */
 export function TrailerStage({
   media,
   anchorId,
   detailHref,
   canPrefetch = true,
+  defaultHasPlayableEntries = false,
   footer,
   sound,
   shelfRef,
@@ -71,6 +82,7 @@ export function TrailerStage({
   anchorId?: string;
   detailHref?: string;
   canPrefetch?: boolean;
+  defaultHasPlayableEntries?: boolean;
   footer?: React.ReactNode;
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
@@ -122,11 +134,16 @@ export function TrailerStage({
     shellRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const mediaDetailQuery = useQuery({
+    ...getGetMediaQueryOptions(media.id, { query: { staleTime: 60_000 } }),
+    enabled: canPrefetch,
+  });
+  const hasPlayableEntries = mediaDetailQuery.data
+    ? mediaDetailQuery.data.entries.length > 0
+    : defaultHasPlayableEntries;
+
   useEffect(() => {
     if (!canPrefetch) return;
-    void queryClient.prefetchQuery(
-      getGetMediaQueryOptions(media.id, { query: { staleTime: 60_000 } }),
-    );
     void queryClient.prefetchQuery(
       getGetMediaEnrichmentQueryOptions(media.id, { query: { staleTime: 5 * 60_000 } }),
     );
@@ -392,14 +409,17 @@ export function TrailerStage({
                   feedback(sound, "open");
                   captureTrailerHandoff();
                 }}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-zinc-950 no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-transform duration-150 ease-out hover:scale-[1.06] active:scale-[0.95]"
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-[background-color,border-color,color,transform] duration-200 ease-out hover:scale-[1.06] active:scale-[0.95] ${
+                  hasPlayableEntries
+                    ? "border border-transparent bg-white text-zinc-950"
+                    : "border border-white/[0.16] bg-black/60 text-white backdrop-blur-md hover:bg-black/75"
+                }`}
               >
-                <Play
-                  size={16}
-                  fill="currentColor"
-                  className="translate-x-[1px]"
-                  aria-hidden="true"
-                />
+                {hasPlayableEntries ? (
+                  <CinemaScreenSolidIcon size={20} />
+                ) : (
+                  <TvMinimal size={20} strokeWidth={2} aria-hidden="true" />
+                )}
               </Link>
               {footer && <div className="flex items-center gap-2">{footer}</div>}
             </div>
