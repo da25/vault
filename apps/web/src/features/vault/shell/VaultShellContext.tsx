@@ -28,7 +28,7 @@ import {
 } from "../lib/queries";
 import { useVaultConnections, type ConnectedAccount } from "../lib/useVaultConnections";
 import { watchlistInfiniteQueryOptions, type WatchlistSort } from "../lib/watchlist";
-import { LetterboxChrome, usePrefersReducedMotion, VaultGateStage } from "./VaultGateStage";
+import { usePrefersReducedMotion, VaultGateStage } from "./VaultGateStage";
 
 const LOGIN_QUERY_PARAM = "login";
 const LOGIN_FAILED_VALUE = "failed";
@@ -207,7 +207,6 @@ function VaultAuthenticatedShell({
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-hidden bg-[#08080a]"
           >
-            <LetterboxChrome />
             <m.div
               initial={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
               animate={{
