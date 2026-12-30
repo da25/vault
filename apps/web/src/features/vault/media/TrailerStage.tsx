@@ -338,7 +338,11 @@ export function TrailerStage({
             className="cinema-stage-shell outline-none"
             data-quiet={isQuiet || undefined}
             onPointerMove={wakeChrome}
-            onPointerEnter={wakeChrome}
+            onPointerLeave={() => {
+              if (quietTimer.current !== null) window.clearTimeout(quietTimer.current);
+              setHoveringControls(false);
+              setQuiet(true);
+            }}
             onDoubleClick={(e) => {
               if (e.target instanceof HTMLElement && e.target.closest(INTERACTIVE_CONTROL_SELECTOR))
                 return;
@@ -392,11 +396,7 @@ export function TrailerStage({
               </MediaControlButton>
             </div>
 
-            <div
-              className="cinema-bottom-bar cinema-stage-chrome justify-between"
-              onPointerEnter={() => setHoveringControls(true)}
-              onPointerLeave={() => setHoveringControls(false)}
-            >
+            <div className="cinema-bottom-bar justify-between">
               <Link
                 href={targetHref}
                 transitionTypes={["nav-forward"]}

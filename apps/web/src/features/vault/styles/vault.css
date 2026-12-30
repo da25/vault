@@ -750,10 +750,8 @@
 }
 
 .cinema-stage-chrome {
-  transition:
-    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
 }
 
 .cinema-stage-shell[data-quiet="true"] .cinema-stage-chrome {
@@ -761,18 +759,9 @@
   pointer-events: none;
 }
 
-.cinema-stage-shell[data-quiet="true"] .cinema-top-actions {
-  transform: translateY(-8px);
-}
-
-.cinema-stage-shell[data-quiet="true"] .cinema-bottom-bar {
-  transform: translateY(20px);
-}
-
-.cinema-stage-shell[data-quiet="true"]:focus-within .cinema-stage-chrome {
+.cinema-stage-shell[data-quiet="true"]:has(:focus-visible) .cinema-stage-chrome {
   opacity: 1;
   pointer-events: auto;
-  transform: none;
 }
 
 .cinema-stage-frame {
