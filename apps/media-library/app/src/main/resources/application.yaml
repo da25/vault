@@ -192,7 +192,7 @@ app:
     api-key: ${TMDB_API_KEY:}
   simkl:
     client-id: ${SIMKL_CLIENT_ID:}
-    scope: ${SIMKL_SCOPE:media:read}
+    scope: ${SIMKL_SCOPE:media:read media:write}
     app-name: ${SIMKL_APP_NAME:vault}
     app-version: ${SIMKL_APP_VERSION:1.0}
     detail-concurrency: ${SIMKL_DETAIL_CONCURRENCY:4}
