@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, m } from "motion/react";
 import {
@@ -26,8 +27,11 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { GateStatus } from "../ui/GateStatus";
 import { VaultPageTransition } from "../ui/VaultViewTransition";
 import { WarmTooltip } from "../ui/WarmTooltip";
-import { PairingDialog } from "./PairingDialog";
 import { useProviderAuthorization } from "./useProviderAuthorization";
+
+const PairingDialog = dynamic(() => import("./PairingDialog").then((mod) => mod.PairingDialog), {
+  ssr: false,
+});
 
 const REAUTH_REQUIRED_STATUS = "REAUTHORIZATION_REQUIRED";
 const ROW_MOTION_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -277,7 +281,11 @@ export function AccountsPage() {
   const primaryLibraryProvider = libraryProviders[0];
   const nextWatchlistProvider = unconnectedWatchlistProviders[0];
 
+  const [pairingMounted, setPairingMounted] = useState(false);
   const pairingOpen = Boolean(auth.device || auth.isStarting || (auth.target && auth.error));
+  if (pairingOpen && !pairingMounted) {
+    setPairingMounted(true);
+  }
   const pageError =
     (disconnect.error instanceof Error ? disconnect.error.message : undefined) ??
     signOutError ??
@@ -515,15 +523,17 @@ export function AccountsPage() {
         </main>
       </VaultPageTransition>
 
-      <PairingDialog
-        open={pairingOpen}
-        sound={sound}
-        device={auth.device}
-        target={auth.target}
-        starting={auth.isStarting}
-        error={auth.error}
-        onClose={auth.cancelAuth}
-      />
+      {pairingMounted && (
+        <PairingDialog
+          open={pairingOpen}
+          sound={sound}
+          device={auth.device}
+          target={auth.target}
+          starting={auth.isStarting}
+          error={auth.error}
+          onClose={auth.cancelAuth}
+        />
+      )}
 
       <ConfirmDialog
         open={pendingDisconnect !== null}

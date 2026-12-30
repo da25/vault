@@ -1,12 +1,23 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { RefreshCw } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
-import { TrailerStage } from "./TrailerStage";
+
+const TrailerStage = dynamic(() => import("./TrailerStage").then((mod) => mod.TrailerStage), {
+  ssr: false,
+});
+
+let trailerStagePreloaded = false;
+function preloadTrailerStage(): void {
+  if (trailerStagePreloaded || typeof window === "undefined") return;
+  trailerStagePreloaded = true;
+  void import("./TrailerStage");
+}
 
 const EAGER_CARD_COUNT = 9;
 const HIGH_PRIORITY_CARD_COUNT = 3;
@@ -140,7 +151,7 @@ export function MediaGrid({
 
   useEffect(() => {
     if (!openMediaId) return;
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, { passive: true });
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [openMediaId]);
 
@@ -182,6 +193,7 @@ export function MediaGrid({
                     logoUrl: media.logoUrl,
                   }}
                   isOpen={openMediaId === media.id}
+                  onIntent={preloadTrailerStage}
                   eager={index < EAGER_CARD_COUNT}
                   priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
                   registerRef={registerCardRef}

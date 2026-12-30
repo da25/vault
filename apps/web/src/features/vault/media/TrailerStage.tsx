@@ -298,7 +298,7 @@ export function TrailerStage({
     const observer = new ResizeObserver(measure);
     observer.observe(shelfEl);
     observer.observe(cardEl);
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", measure, { passive: true });
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);

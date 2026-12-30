@@ -1,33 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { ArrowRight } from "lucide-react";
+import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { GoogleLogo } from "../ui/BrandLogos";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
-function subscribeReducedMotion(onChange: () => void) {
-  const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mql.addEventListener("change", onChange);
-  return () => mql.removeEventListener("change", onChange);
-}
-
-function getReducedMotionSnapshot() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function getReducedMotionServerSnapshot() {
-  return false;
-}
-
-export function usePrefersReducedMotion() {
-  return useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    getReducedMotionServerSnapshot,
-  );
-}
 
 /**
  * Unified darkroom gate shared by cold-start loading (`mode="loading"`)

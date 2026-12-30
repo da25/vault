@@ -28,7 +28,8 @@ import {
 } from "../lib/queries";
 import { useVaultConnections, type ConnectedAccount } from "../lib/useVaultConnections";
 import { watchlistInfiniteQueryOptions, type WatchlistSort } from "../lib/watchlist";
-import { usePrefersReducedMotion, VaultGateStage } from "./VaultGateStage";
+import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
+import { VaultGateStage } from "./VaultGateStage";
 
 const LOGIN_QUERY_PARAM = "login";
 const LOGIN_FAILED_VALUE = "failed";
