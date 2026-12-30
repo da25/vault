@@ -119,7 +119,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [trailerPlaying, setTrailerPlaying] = useState(false);
   const [dwellElapsed, setDwellElapsed] = useState(() => Boolean(handoff));
   const [manualTrailerEnabled, setManualTrailerEnabled] = useState(false);
-  const [trailerActivated, setTrailerActivated] = useState(() => Boolean(handoff));
   const [launchNotice, setLaunchNotice] = useState<{
     playerLabel: string;
     streamUrl: string;
@@ -174,15 +173,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
     );
   const trailerAllowed = (!reducedMotion && !saveData) || manualTrailerEnabled;
-  if (
-    !trailerActivated &&
-    trailerAllowed &&
-    Boolean(youtubeTrailerKey) &&
-    (dwellElapsed || manualTrailerEnabled) &&
-    !scrolledPastHero
-  ) {
-    setTrailerActivated(true);
-  }
   const trailerVisible =
     Boolean(youtubeTrailerKey) &&
     trailerAllowed &&
@@ -612,7 +602,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     <div className="h-full w-full bg-[#0e0e11]" aria-hidden="true" />
                   )}
 
-                  {trailerActivated && trailerAllowed && ambientTrailerSrc && (
+                  {trailerAllowed && ambientTrailerSrc && (
                     <div
                       className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ease-out ${
                         trailerVisible ? "opacity-100" : "opacity-0"

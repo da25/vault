@@ -7,6 +7,7 @@ import { AnimatePresence, m } from "motion/react";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
+import { measureStageBox, type StageBox } from "./stageBox";
 
 const TrailerStage = dynamic(() => import("./TrailerStage").then((mod) => mod.TrailerStage), {
   ssr: false,
@@ -61,18 +62,24 @@ export function MediaGrid({
   defaultHasPlayableEntries?: boolean;
   renderStageFooter?: (media: Media) => React.ReactNode;
 }) {
-  const [openState, setOpenState] = useState<{ id: string; filterKey: string } | null>(null);
+  const [openState, setOpenState] = useState<{
+    id: string;
+    filterKey: string;
+    initialBox: StageBox | null;
+  } | null>(null);
   const shelfRef = useRef<HTMLElement>(null);
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const trailerPositions = useRef(new Map<string, number>());
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
 
   const openMediaId = openState?.filterKey === filterKey ? openState.id : null;
+  const openInitialBox = openState?.filterKey === filterKey ? openState.initialBox : null;
   const activeMedia = openMediaId ? (items.find((m) => m.id === openMediaId) ?? null) : null;
 
   function openMedia(nextId: string) {
+    const initialBox = measureStageBox(cardRefs.current.get(nextId), shelfRef.current);
     feedback(sound, "open");
-    setOpenState({ id: nextId, filterKey });
+    setOpenState({ id: nextId, filterKey, initialBox });
   }
 
   function closePreview() {
@@ -227,6 +234,7 @@ export function MediaGrid({
                 shelfRef={shelfRef}
                 cardRefs={cardRefs}
                 trailerPositions={trailerPositions}
+                initialBox={openInitialBox}
                 onClose={closePreview}
               />
             )}

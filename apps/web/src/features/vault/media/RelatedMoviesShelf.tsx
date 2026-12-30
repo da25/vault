@@ -10,6 +10,7 @@ import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
 import { WatchStatusToggles } from "./WatchStatusToggles";
+import { measureStageBox, type StageBox } from "./stageBox";
 
 const TrailerStage = dynamic(() => import("./TrailerStage").then((mod) => mod.TrailerStage), {
   ssr: false,
@@ -53,6 +54,10 @@ export function RelatedMoviesShelf({
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const trailerPositions = useRef(new Map<string, number>());
   const [localOpenKey, setLocalOpenKey] = useState<string | null>(null);
+  const [initialBoxState, setInitialBoxState] = useState<{
+    cardId: string;
+    box: StageBox | null;
+  } | null>(null);
 
   const currentOpenKey = openCardKey !== undefined ? openCardKey : localOpenKey;
   const setOpenKey = onOpenCardKeyChange ?? setLocalOpenKey;
@@ -174,6 +179,10 @@ export function RelatedMoviesShelf({
                   closePreview();
                 } else {
                   feedback(sound, "open");
+                  setInitialBoxState({
+                    cardId,
+                    box: measureStageBox(cardRefs.current.get(cardId), shelfRef.current),
+                  });
                   setOpenKey(`${shelfPrefix}${item.simklId}`);
                 }
               }}
@@ -198,6 +207,11 @@ export function RelatedMoviesShelf({
                 shelfRef={shelfRef}
                 cardRefs={cardRefs}
                 trailerPositions={trailerPositions}
+                initialBox={
+                  initialBoxState?.cardId === `simkl-${activeItem.simklId}`
+                    ? initialBoxState.box
+                    : null
+                }
                 onClose={closePreview}
                 footer={
                   resolvedDetail ? (
