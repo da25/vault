@@ -232,7 +232,7 @@ export function WatchlistView() {
         actionLabel={needsSimklAccounts ? "Accounts" : undefined}
         onRetry={
           needsSimklAccounts
-            ? () => router.push("/accounts")
+            ? () => router.push("/account")
             : watchlistQuery.error
               ? () => {
                   feedback(sound, "open");

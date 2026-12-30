@@ -1440,7 +1440,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
         actionLabel={needsAccounts ? "Accounts" : undefined}
         onRetry={
           needsAccounts
-            ? () => router.push("/accounts")
+            ? () => router.push("/account")
             : !watchError && playback.error && lastPlaybackAttempt
               ? () => {
                   if (lastPlaybackAttempt.mode === "play") {
