@@ -338,7 +338,8 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     },
     onSuccess: () => {
       clearEntryCeremonyShown();
-      setSigningOut(false);
+      // Keep `signingOut` true so the viewport stays pure obsidian `#08080a`
+      // until `router.replace("/login")` unmounts `(vault)/layout.tsx` (zero Vault flash).
       client.setQueryData(getGetCurrentUserQueryKey(), null);
       void client.cancelQueries({ queryKey: getListConnectionsQueryKey() });
       client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
@@ -360,6 +361,10 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
       playCrtShutdownSound(soundEnabled);
     }
     signOut.mutate();
+  }
+
+  if (signingOut && !me.data) {
+    return <div className="vault-app min-h-dvh bg-[#08080a]" aria-hidden="true" />;
   }
 
   if (me.error) {

@@ -53,7 +53,10 @@ export function VaultGateStage({
 
   return (
     <div className="vault-app">
-      <main
+      <m.main
+        initial={isSignIn && !reducedMotion ? { opacity: 0 } : false}
+        animate={{ opacity: 1 }}
+        transition={{ duration: reducedMotion ? 0 : 0.32, ease: EASE_OUT_EXPO }}
         className="vault-gate relative overflow-hidden"
         role={isLoading ? "status" : undefined}
         aria-label={isLoading ? label : undefined}
@@ -142,7 +145,7 @@ export function VaultGateStage({
             </AnimatePresence>
           </m.div>
         )}
-      </main>
+      </m.main>
     </div>
   );
 }
