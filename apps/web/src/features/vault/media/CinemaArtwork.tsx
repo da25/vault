@@ -6,6 +6,8 @@ import {
   CARD_BACKDROP_ARTWORK,
   CARD_BACKDROP_SIZES,
   CARD_LOGO_ARTWORK,
+  CARD_LOGO_SIZES,
+  DECORATIVE_GLOW_ARTWORK,
 } from "./ArtworkImage";
 
 const ARTWORK_WIDTH = 1280;
@@ -35,8 +37,8 @@ export function CinemaArtwork({
   return (
     <ArtworkImage
       src={media.backdropUrl}
-      artwork={CARD_BACKDROP_ARTWORK}
-      sizes={CARD_BACKDROP_SIZES}
+      artwork={decorative ? DECORATIVE_GLOW_ARTWORK : CARD_BACKDROP_ARTWORK}
+      sizes={decorative ? undefined : CARD_BACKDROP_SIZES}
       alt={decorative ? "" : media.title}
       width={ARTWORK_WIDTH}
       height={ARTWORK_HEIGHT}
@@ -56,6 +58,7 @@ export function CinemaArtwork({
             <ArtworkImage
               src={logoUrl}
               artwork={CARD_LOGO_ARTWORK}
+              sizes={CARD_LOGO_SIZES}
               alt=""
               width={LOGO_WIDTH}
               height={LOGO_HEIGHT}

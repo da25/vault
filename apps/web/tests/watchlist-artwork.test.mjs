@@ -50,6 +50,23 @@ test("resolveArtworkSources emits responsive wsrv.nl srcSet when widths are prov
     ].join(", "),
   );
   assert.equal(resolved.fallback, tmdb);
+
+  const cast = "https://image.tmdb.org/t/p/w300/face.jpg";
+  const castResolved = resolveArtworkSources(cast, {
+    width: 240,
+    widths: [120, 240],
+    height: 320,
+    fit: "cover",
+    align: "attention",
+    quality: 82,
+  });
+  assert.equal(
+    castResolved.srcSet,
+    [
+      `https://wsrv.nl/?url=${encodeURIComponent(cast)}&w=120&h=160&fit=cover&a=attention&we&output=webp&q=82&maxage=31d 120w`,
+      `https://wsrv.nl/?url=${encodeURIComponent(cast)}&w=240&h=320&fit=cover&a=attention&we&output=webp&q=82&maxage=31d 240w`,
+    ].join(", "),
+  );
 });
 
 test("resolveArtworkSources unwraps pre-proxied HTTPS wsrv.nl URLs (Simkl) for origin fallback", () => {
