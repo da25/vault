@@ -334,7 +334,7 @@ export function AccountsPage() {
 
           {/* Library */}
           <section className="flex flex-col gap-3.5" aria-labelledby="accounts-library-heading">
-            <div className="flex items-center justify-between gap-3 pr-[17px]">
+            <div className="flex min-h-[30px] items-center justify-between gap-3 pr-[17px]">
               <div className="flex items-center gap-2">
                 <FilmFilledIcon size={15} className="text-white/80" />
                 <h2
@@ -392,7 +392,7 @@ export function AccountsPage() {
 
           {/* Watchlist */}
           <section className="flex flex-col gap-3.5" aria-labelledby="accounts-watchlist-heading">
-            <div className="flex items-center justify-between gap-3 pr-[17px]">
+            <div className="flex min-h-[30px] items-center justify-between gap-3 pr-[17px]">
               <div className="flex items-center gap-2">
                 <Bookmark
                   size={15}
