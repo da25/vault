@@ -45,7 +45,7 @@ export interface ManagedAccount {
 }
 
 /** Isolated device-code step: auto-copy and clipboard timers mount ONLY while a device code is active. */
-function DeviceAuthStep({ device, sound }: { device: DevicePrompt; sound: boolean }) {
+export function DeviceAuthStep({ device, sound }: { device: DevicePrompt; sound: boolean }) {
   const codeCopy = useCopyFeedback();
   const linkCopy = useCopyFeedback();
 
