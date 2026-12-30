@@ -28,7 +28,6 @@
     "nuqs": "^2.10.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "usehooks-ts": "^3.1.1",
     "xstate": "^5.33.5",
     "youtube-video-element": "^1.9.1"
   },
@@ -45,6 +44,12 @@
     "tsrs": "^7.1.0-rc.2",
     "typescript": "^7.0.2"
   },
+  "browserslist": [
+    "chrome >= 120",
+    "edge >= 120",
+    "safari >= 17.4",
+    "firefox >= 121"
+  ],
   "engines": {
     "node": "26.x"
   }

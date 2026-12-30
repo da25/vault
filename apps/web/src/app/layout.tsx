@@ -1,9 +1,8 @@
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { getFrontendBuildSha } from "@/lib/http";
 import "./globals.css";
+import { DeferredTelemetry } from "./DeferredTelemetry";
 import { Providers } from "./providers";
 
 export const viewport: Viewport = {
@@ -27,8 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <Providers>{children}</Providers>
-        <Analytics />
-        <SpeedInsights />
+        <DeferredTelemetry />
       </body>
     </html>
   );

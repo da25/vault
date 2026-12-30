@@ -25,6 +25,7 @@ export function TitleCard({
   priority,
   isOpen = false,
   registerRef,
+  onIntent,
   onClick,
 }: {
   item: TitleCardItem;
@@ -33,6 +34,7 @@ export function TitleCard({
   priority?: "high";
   isOpen?: boolean;
   registerRef?: (id: string, el: HTMLButtonElement | null) => void;
+  onIntent?: () => void;
   onClick?: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -83,7 +85,11 @@ export function TitleCard({
           href={href}
           className="cinema-card no-underline"
           aria-label={item.title}
-          onPointerEnter={() => setHovered(true)}
+          onPointerEnter={() => {
+            setHovered(true);
+            onIntent?.();
+          }}
+          onFocus={onIntent}
           onPointerLeave={() => setHovered(false)}
           onClick={onClick}
         >
@@ -96,7 +102,11 @@ export function TitleCard({
           className="cinema-card"
           aria-label={item.title}
           aria-expanded={isOpen}
-          onPointerEnter={() => setHovered(true)}
+          onPointerEnter={() => {
+            setHovered(true);
+            onIntent?.();
+          }}
+          onFocus={onIntent}
           onPointerLeave={() => setHovered(false)}
           onClick={onClick}
         >

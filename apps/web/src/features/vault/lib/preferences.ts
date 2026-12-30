@@ -1,4 +1,4 @@
-import { useLocalStorage } from "usehooks-ts";
+import { useLocalStorage } from "./useLocalStorage";
 
 export type PlayerId = "iina" | "infuse" | "vlc" | "vidhub";
 
@@ -28,19 +28,17 @@ export function isPlayerId(value: string): value is PlayerId {
   return VALID_PLAYER_IDS.has(value);
 }
 
-/** SSR-safe persisted player preference backed by usehooks-ts. */
+/** SSR-safe persisted player preference backed by `useSyncExternalStore`. */
 export function usePlayerPreference() {
   return useLocalStorage<PlayerId>(PLAYER_STORAGE_KEY, DEFAULT_PLAYER_ID, {
-    initializeWithValue: false,
     serializer: (value) => value,
     deserializer: (raw) => (isPlayerId(raw) ? raw : DEFAULT_PLAYER_ID),
   });
 }
 
-/** SSR-safe persisted sound preference backed by usehooks-ts. */
+/** SSR-safe persisted sound preference backed by `useSyncExternalStore`. */
 export function useSoundPreference() {
   return useLocalStorage<boolean>(SOUND_STORAGE_KEY, true, {
-    initializeWithValue: false,
     serializer: (value) => String(value),
     deserializer: (raw) => raw !== "false",
   });

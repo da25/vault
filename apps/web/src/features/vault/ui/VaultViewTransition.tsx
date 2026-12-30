@@ -1,28 +1,10 @@
 "use client";
 
-import * as React from "react";
-
-type ViewTransitionClass = string | Record<string, string>;
-
-interface NativeViewTransitionProps {
-  name?: string;
-  default?: ViewTransitionClass;
-  enter?: ViewTransitionClass;
-  exit?: ViewTransitionClass;
-  share?: ViewTransitionClass;
-  update?: ViewTransitionClass;
-  children?: React.ReactNode;
-}
-
-const NativeViewTransition = (
-  React as unknown as {
-    ViewTransition?: React.ComponentType<NativeViewTransitionProps>;
-  }
-).ViewTransition;
+import { ViewTransition, type ViewTransitionProps } from "react";
 
 /**
- * Progressive-enhancement wrapper around React 19's native `<ViewTransition>`.
- * Keeps `<NativeViewTransition>` mounted even when `name` is omitted so toggling `name`
+ * Wrapper around React 19.3's native `<ViewTransition>`.
+ * Keeps `<ViewTransition>` mounted even when `name` is omitted so toggling `name`
  * never unmounts/remounts the wrapped subtree (e.g. hero trailer or scroll sentinels).
  */
 export function VaultViewTransition({
@@ -33,12 +15,9 @@ export function VaultViewTransition({
   share = "vault-hero-morph",
   update,
   children,
-}: NativeViewTransitionProps) {
-  if (!NativeViewTransition) {
-    return <>{children}</>;
-  }
+}: ViewTransitionProps) {
   return (
-    <NativeViewTransition
+    <ViewTransition
       name={name}
       default={defaultClass}
       enter={enter}
@@ -47,7 +26,7 @@ export function VaultViewTransition({
       update={update}
     >
       {children}
-    </NativeViewTransition>
+    </ViewTransition>
   );
 }
 
@@ -57,11 +36,8 @@ export function VaultViewTransition({
  * while route navigations crossfade (or directionally slide on `/library` ↔ `/watchlist`).
  */
 export function VaultPageTransition({ children }: { children: React.ReactNode }) {
-  if (!NativeViewTransition) {
-    return <>{children}</>;
-  }
   return (
-    <NativeViewTransition
+    <ViewTransition
       name="vault-page"
       default="none"
       enter="vault-page-transition"
@@ -69,6 +45,6 @@ export function VaultPageTransition({ children }: { children: React.ReactNode })
       share="vault-page-transition"
     >
       {children}
-    </NativeViewTransition>
+    </ViewTransition>
   );
 }

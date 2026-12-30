@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, m } from "motion/react";
 import {
-  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -20,12 +19,11 @@ import {
 import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import {
   getListConnectionsQueryKey,
-  getListMediaInfiniteQueryKey,
   useCreatePlayback,
   useGetMedia,
   useGetMediaEnrichment,
 } from "@/lib/api/vault";
-import type { Media, MediaDetail, MediaEntry, WatchlistMedia } from "@/lib/api/vault.schemas";
+import type { MediaEntry } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
 import {
   PLAYER_OPTIONS,
@@ -37,18 +35,26 @@ import {
 import { clearTrailerHandoff, peekTrailerHandoff } from "../lib/trailerHandoff";
 import { useCopyFeedback } from "../lib/useCopyFeedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
+import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { DockRightControls } from "../shell/DockRightControls";
-import { DockBackButton, SearchPill, VaultDock, VaultTabs } from "../shell/ShelfControls";
+import { DockBackButton, SearchPill, VaultDock } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
-import { ProviderLogo } from "../ui/BrandLogos";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
 import { VaultPageTransition, VaultViewTransition } from "../ui/VaultViewTransition";
 import { DetailDockMorph } from "./DetailDockMorph";
 import { MediaControlButton } from "./MediaControlButton";
-import { computeSpecColumns, ReleaseSpecGlyphs } from "./MediaSpecGlyphs";
+import { MediaCopiesSection } from "./MediaCopiesSection";
+import {
+  DetailCopiesSynopsisSkeleton,
+  DetailEnrichmentSkeleton,
+  MediaDetailColdSkeleton,
+} from "./MediaDetailSkeletons";
+import { MediaExternalLinks } from "./MediaExternalLinks";
+import { computeSpecColumns } from "./MediaSpecGlyphs";
 import { RelatedMoviesShelf } from "./RelatedMoviesShelf";
 import { WatchStatusToggles } from "./WatchStatusToggles";
+import { findCachedMediaSeed, formatRuntime } from "./mediaDetailHelpers";
 
 const TRAILER_INTRO_SKIP_SECONDS = 5;
 const HERO_FANART_DWELL_MS = 1_500;
@@ -56,214 +62,6 @@ const DETAIL_STALE_TIME_MS = 60_000;
 const ENRICHMENT_STALE_TIME_MS = 30 * 60_000;
 const LAUNCH_TOAST_DURATION_MS = 5_000;
 const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(onStoreChange: () => void): () => void {
-  const mq = window.matchMedia(REDUCED_MOTION_QUERY);
-  mq.addEventListener("change", onStoreChange);
-  return () => mq.removeEventListener("change", onStoreChange);
-}
-
-function getReducedMotionSnapshot(): boolean {
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
-function getReducedMotionServerSnapshot(): boolean {
-  return false;
-}
-
-function formatRuntime(minutes: number): string {
-  const hrs = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hrs === 0) return `${mins}m`;
-  if (mins === 0) return `${hrs}h`;
-  return `${hrs}h ${mins}m`;
-}
-
-function ImdbBadge() {
-  return (
-    <svg width="28" height="14" viewBox="0 0 36 18" fill="none" aria-hidden="true">
-      <rect width="36" height="18" rx="3" fill="#F5C518" />
-      <text
-        x="18"
-        y="13"
-        textAnchor="middle"
-        fill="#000000"
-        fontSize="10.5"
-        fontWeight="900"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        letterSpacing="-0.4"
-      >
-        IMDb
-      </text>
-    </svg>
-  );
-}
-
-function TmdbBadge() {
-  return (
-    <svg width="32" height="14" viewBox="0 0 42 18" fill="none" aria-hidden="true">
-      <rect width="42" height="18" rx="3" fill="#0D253F" />
-      <text
-        x="21"
-        y="12.5"
-        textAnchor="middle"
-        fill="#01B4E4"
-        fontSize="9.5"
-        fontWeight="800"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        letterSpacing="0.4"
-      >
-        TMDB
-      </text>
-    </svg>
-  );
-}
-
-function findCachedMediaSeed(client: QueryClient, mediaId: string): MediaDetail | undefined {
-  const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: Media[] }> }>({
-    queryKey: getListMediaInfiniteQueryKey(),
-  });
-  for (const [, data] of libraryQueries) {
-    for (const page of data?.pages ?? []) {
-      const hit = page.items?.find((item) => item.id === mediaId);
-      if (hit) {
-        return {
-          id: hit.id,
-          type: hit.type,
-          title: hit.title,
-          backdropUrl: hit.backdropUrl,
-          logoUrl: hit.logoUrl,
-          youtubeTrailerKey: hit.youtubeTrailerKey,
-          watchStatus: hit.watchStatus,
-          watched: hit.watched,
-          releasedDate: hit.releasedDate,
-          runtimeMinutes: hit.runtimeMinutes,
-          genres: hit.genres,
-          entries: [],
-          externalIds: {},
-        };
-      }
-    }
-  }
-
-  const watchlistQueries = client.getQueriesData<{ pages?: Array<{ items?: WatchlistMedia[] }> }>({
-    queryKey: ["watchlist"],
-  });
-  for (const [, data] of watchlistQueries) {
-    for (const page of data?.pages ?? []) {
-      const hit = page.items?.find((item) => item.mediaId === mediaId);
-      if (hit) {
-        return {
-          id: hit.mediaId,
-          type: "movie",
-          title: hit.title,
-          backdropUrl: hit.backdropUrl,
-          logoUrl: hit.logoUrl,
-          youtubeTrailerKey: hit.youtubeTrailerKey,
-          watchStatus: "PLAN_TO_WATCH",
-          watched: false,
-          releasedDate: hit.releasedDate,
-          runtimeMinutes: hit.runtimeMinutes,
-          genres: hit.genres,
-          entries: [],
-          externalIds: {},
-        };
-      }
-    }
-  }
-
-  return undefined;
-}
-
-function DetailCopiesSynopsisSkeleton() {
-  return (
-    <div
-      aria-hidden="true"
-      className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
-    >
-      <div className="flex flex-col gap-2.5">
-        <div className="h-[50px] w-full rounded-xl border border-white/[0.04] bg-[#141417]/75" />
-        <div className="h-[50px] w-full rounded-xl border border-white/[0.04] bg-[#141417]/55" />
-      </div>
-      <div className="flex flex-col gap-2.5 lg:pt-1">
-        <div className="h-3.5 w-full rounded-full bg-white/[0.06]" />
-        <div className="h-3.5 w-[92%] rounded-full bg-white/[0.05]" />
-        <div className="h-3.5 w-[74%] rounded-full bg-white/[0.04]" />
-        <div className="mt-2 h-3 w-40 rounded-full bg-white/[0.05]" />
-      </div>
-    </div>
-  );
-}
-
-function DetailEnrichmentSkeleton() {
-  return (
-    <div aria-hidden="true" className="flex flex-col gap-12">
-      <div>
-        <div className="mb-4 h-4 w-12 rounded-full bg-white/[0.07]" />
-        <div className="flex gap-4 overflow-hidden pb-2">
-          {Array.from({ length: 8 }, (_, idx) => (
-            <div key={idx} className="w-[118px] shrink-0">
-              <div className="aspect-[3/4] w-full rounded-lg border border-white/[0.05] bg-[#141417]" />
-              <div className="mt-2 h-3 w-20 rounded-full bg-white/[0.06]" />
-              <div className="mt-1.5 h-2.5 w-14 rounded-full bg-white/[0.04]" />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <div className="mb-4 h-4 w-28 rounded-full bg-white/[0.07]" />
-        <div className="grid grid-cols-1 gap-[var(--shelf-space)] sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }, (_, idx) => (
-            <div
-              key={idx}
-              className="aspect-video w-full rounded-lg border border-white/[0.05] bg-[#141417]"
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function MediaDetailColdSkeleton() {
-  return (
-    <div
-      className="vault-app relative min-h-dvh bg-[#08080a] text-white/90"
-      aria-busy="true"
-      aria-label="Loading title"
-    >
-      <VaultDock left={<DockBackButton />} center={<VaultTabs />} right={<DockRightControls />} />
-      <VaultPageTransition>
-        <main className="flex-1 pb-12">
-          <section className="relative w-full overflow-hidden">
-            <div className="relative h-[56vh] min-h-[400px] max-h-[580px] w-full overflow-hidden bg-[#0b0b0d]">
-              <div className="absolute inset-x-0 bottom-0 z-10">
-                <div className="vault-container flex items-end justify-between gap-6 pb-8">
-                  <div className="flex flex-col gap-3">
-                    <div className="h-12 w-64 rounded-lg bg-white/[0.07] sm:h-14 sm:w-80" />
-                    <div className="h-3.5 w-52 rounded-full bg-white/[0.05]" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="h-9 w-9 rounded-full border border-white/[0.08] bg-white/[0.05]" />
-                    <div className="h-9 w-9 rounded-full border border-white/[0.08] bg-white/[0.05]" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <div className="vault-container flex flex-col gap-12 pt-4">
-            <DetailCopiesSynopsisSkeleton />
-            <DetailEnrichmentSkeleton />
-          </div>
-        </main>
-      </VaultPageTransition>
-    </div>
-  );
-}
 
 export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const router = useRouter();
@@ -310,11 +108,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     streamUrl: string;
     copied: boolean;
   } | null>(null);
-  const reducedMotion = useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    getReducedMotionServerSnapshot,
-  );
+  const reducedMotion = usePrefersReducedMotion();
   const [pendingAction, setPendingAction] = useState<{
     entryId: string;
     mode: "play" | "copy";
@@ -658,7 +452,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const recommendations = enrichmentQuery.data?.recommendations ?? [];
   const similar = enrichmentQuery.data?.similar ?? [];
   const { simklUrl, imdbId, tmdbId } = movie.externalIds;
-  const hasExternalLinks = Boolean(simklUrl || imdbId || tmdbId);
   const debridAccountById = new Map(debridAccounts.map((a) => [a.id, a]));
   const entriesWithBadges = movie.entries.map((entry) => ({
     entry,
@@ -969,166 +762,20 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   }
                 >
                   {/* 2. PLAYABLE COPIES + ZERO-WORD DMM PILL */}
-                  {(movie.entries.length > 0 || imdbId) && (
-                    <section
-                      aria-label="Copies"
-                      className={`flex flex-col gap-2.5 ${
-                        movie.entries.length > 0 && (movie.overview || movie.director)
-                          ? "min-w-0"
-                          : "max-w-[660px]"
-                      }`}
-                    >
-                      {entriesWithBadges.map(({ entry, badges, sizeLabel }) => {
-                        const account = debridAccountById.get(entry.connectionId);
-                        const isOpening =
-                          playback.isPending &&
-                          pendingAction?.entryId === entry.id &&
-                          pendingAction.mode === "play";
-                        const isCopying =
-                          playback.isPending &&
-                          pendingAction?.entryId === entry.id &&
-                          pendingAction.mode === "copy";
-                        const playCopied = copiedKey === `play:${entry.id}`;
-                        const copied = copiedKey === `copy:${entry.id}`;
-                        const tooltip = account
-                          ? `${entry.name} · ${account.accountName}`
-                          : entry.name;
-
-                        return (
-                          <div
-                            key={entry.id}
-                            className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-transparent px-2.5 py-2 transition-[background-color,border-color] duration-150 hover:border-white/[0.15] hover:bg-white/[0.045]"
-                          >
-                            <button
-                              type="button"
-                              disabled={playback.isPending}
-                              onClick={() => handlePlayCopy(entry)}
-                              title={tooltip}
-                              aria-label={`Play ${tooltip}`}
-                              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:opacity-60"
-                            >
-                              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.09] text-white/85 transition-[transform,background-color,color] duration-150 group-hover:scale-[1.04] group-hover:bg-white group-hover:text-zinc-950">
-                                {isOpening ? (
-                                  <LoaderCircle
-                                    size={13}
-                                    className="animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : playCopied ? (
-                                  <Check size={13} aria-hidden="true" />
-                                ) : (
-                                  <Play
-                                    size={12}
-                                    fill="currentColor"
-                                    className="translate-x-[1px]"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                              </span>
-
-                              <div className="flex min-w-0 flex-1 items-center gap-3">
-                                <ReleaseSpecGlyphs
-                                  resolution={entry.videoResolution}
-                                  badges={badges}
-                                  columns={specColumns}
-                                />
-                                {longestSizeLabel && (
-                                  <span className="inline-grid shrink-0 text-[12px] tabular-nums text-white/60">
-                                    <span
-                                      aria-hidden="true"
-                                      className="invisible col-start-1 row-start-1 select-none whitespace-nowrap"
-                                    >
-                                      {longestSizeLabel}
-                                    </span>
-                                    <span className="col-start-1 row-start-1 whitespace-nowrap text-right">
-                                      {sizeLabel}
-                                    </span>
-                                  </span>
-                                )}
-                                <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/50 transition-colors group-hover:text-white/75">
-                                  {entry.name}
-                                </span>
-                              </div>
-
-                              {account && (
-                                <span
-                                  title={`${account.providerLabel} · ${account.accountName}`}
-                                  className="inline-flex shrink-0 opacity-70 transition-opacity group-hover:opacity-95"
-                                >
-                                  <ProviderLogo
-                                    logoUrl={account.logoUrl}
-                                    label={account.providerLabel}
-                                    size={14}
-                                  />
-                                </span>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={playback.isPending}
-                              aria-label="Copy stream URL"
-                              title={copied ? "Copied stream URL" : "Copy stream URL"}
-                              onClick={() => handleCopyLink(entry)}
-                              className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94] disabled:opacity-50"
-                            >
-                              {isCopying ? (
-                                <LoaderCircle
-                                  size={13}
-                                  className="animate-spin"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <span className="inline-grid place-items-center">
-                                  <Copy
-                                    size={13}
-                                    aria-hidden="true"
-                                    className={`col-start-1 row-start-1 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                      copied ? "scale-75 opacity-0" : "scale-100 opacity-100"
-                                    }`}
-                                  />
-                                  <Check
-                                    size={13}
-                                    aria-hidden="true"
-                                    className={`col-start-1 row-start-1 text-emerald-300 transition-[opacity,transform] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                      copied ? "scale-100 opacity-100" : "scale-75 opacity-0"
-                                    }`}
-                                  />
-                                </span>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-
-                      {imdbId && (
-                        <div className={movie.entries.length > 0 ? "pt-2" : ""}>
-                          <a
-                            href={`https://debridmediamanager.com/movie/${imdbId}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Open ${movie.title} on Debrid Media Manager`}
-                            title="Open in Debrid Media Manager"
-                            className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.03] px-3.5 no-underline transition-[background-color,border-color] duration-150 hover:border-white/[0.24] hover:bg-white/[0.08]"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src="/logos/dmm.svg"
-                              alt="DMM"
-                              width={15}
-                              height={15}
-                              className="opacity-80 transition-opacity duration-150 group-hover:opacity-100"
-                            />
-                            <ArrowUpRight
-                              size={13}
-                              aria-hidden="true"
-                              className="text-white/55 transition-[transform,color] duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/90"
-                            />
-                          </a>
-                        </div>
-                      )}
-                    </section>
-                  )}
+                  <MediaCopiesSection
+                    title={movie.title}
+                    entriesWithBadges={entriesWithBadges}
+                    hasOverviewOrDirector={Boolean(movie.overview || movie.director)}
+                    debridAccountById={debridAccountById}
+                    specColumns={specColumns}
+                    longestSizeLabel={longestSizeLabel}
+                    imdbId={imdbId}
+                    isPlaybackPending={playback.isPending}
+                    pendingAction={pendingAction}
+                    copiedKey={copiedKey}
+                    onPlayCopy={handlePlayCopy}
+                    onCopyLink={handleCopyLink}
+                  />
 
                   {/* 3. SYNOPSIS + DIRECTOR */}
                   {(movie.overview || movie.director) && (
@@ -1290,50 +937,12 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             )}
 
             {/* 6. QUIET EXTERNAL LOGO PILLS (Simkl, IMDb, TMDB) */}
-            {hasExternalLinks && (
-              <footer className="flex items-center gap-2 pt-2">
-                {simklUrl && (
-                  <a
-                    href={simklUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`View ${movie.title} on Simkl`}
-                    title="View on Simkl"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-3 opacity-70 no-underline transition-[background-color,border-color,opacity] duration-150 hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/api/providers/simkl/logo" alt="Simkl" width={14} height={14} />
-                    <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
-                  </a>
-                )}
-                {imdbId && (
-                  <a
-                    href={`https://www.imdb.com/title/${imdbId}/`}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`View ${movie.title} on IMDb`}
-                    title="View on IMDb"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 opacity-70 no-underline transition-[background-color,border-color,opacity] duration-150 hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
-                  >
-                    <ImdbBadge />
-                    <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
-                  </a>
-                )}
-                {tmdbId && (
-                  <a
-                    href={`https://www.themoviedb.org/movie/${tmdbId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`View ${movie.title} on TMDB`}
-                    title="View on TMDB"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 opacity-70 no-underline transition-[background-color,border-color,opacity] duration-150 hover:border-white/20 hover:bg-white/[0.1] hover:opacity-100"
-                  >
-                    <TmdbBadge />
-                    <ArrowUpRight size={12} className="text-white/55" aria-hidden="true" />
-                  </a>
-                )}
-              </footer>
-            )}
+            <MediaExternalLinks
+              title={movie.title}
+              simklUrl={simklUrl}
+              imdbId={imdbId}
+              tmdbId={tmdbId}
+            />
           </div>
         </main>
       </VaultPageTransition>

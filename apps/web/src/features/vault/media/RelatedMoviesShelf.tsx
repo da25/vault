@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "motion/react";
 import { getGetMediaQueryOptions, resolveMedia } from "@/lib/api/vault";
@@ -8,8 +9,18 @@ import type { RecommendedMovie } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
-import { TrailerStage } from "./TrailerStage";
 import { WatchStatusToggles } from "./WatchStatusToggles";
+
+const TrailerStage = dynamic(() => import("./TrailerStage").then((mod) => mod.TrailerStage), {
+  ssr: false,
+});
+
+let trailerStagePreloaded = false;
+function preloadTrailerStage(): void {
+  if (trailerStagePreloaded || typeof window === "undefined") return;
+  trailerStagePreloaded = true;
+  void import("./TrailerStage");
+}
 
 const INTERACTIVE_OUTSIDE_SELECTOR =
   ".cinema-stage-wrap, .cinema-card, .vault-select-popup, .vault-dock, .vault-sheet-popup, .vault-toast";
@@ -105,7 +116,7 @@ export function RelatedMoviesShelf({
       closePreview();
     }
     window.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown, { passive: true });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
@@ -156,6 +167,7 @@ export function RelatedMoviesShelf({
                 logoUrl: item.logoUrl,
               }}
               isOpen={isOpen}
+              onIntent={preloadTrailerStage}
               registerRef={registerCardRef}
               onClick={() => {
                 if (isOpen) {
