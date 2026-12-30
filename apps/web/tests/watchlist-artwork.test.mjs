@@ -38,6 +38,20 @@ test("resolveArtworkSources wraps TMDB and Simkl HTTPS URLs through wsrv.nl with
   );
 });
 
+test("resolveArtworkSources emits responsive wsrv.nl srcSet when widths are provided", () => {
+  const tmdb = "https://image.tmdb.org/t/p/w1280/abc.jpg";
+  const resolved = resolveArtworkSources(tmdb, { width: 960, widths: [480, 720, 960] });
+  assert.equal(
+    resolved.srcSet,
+    [
+      `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=480&we&output=webp&q=85&maxage=31d 480w`,
+      `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=720&we&output=webp&q=85&maxage=31d 720w`,
+      `https://wsrv.nl/?url=${encodeURIComponent(tmdb)}&w=960&we&output=webp&q=85&maxage=31d 960w`,
+    ].join(", "),
+  );
+  assert.equal(resolved.fallback, tmdb);
+});
+
 test("resolveArtworkSources unwraps pre-proxied HTTPS wsrv.nl URLs (Simkl) for origin fallback", () => {
   const simklOrigin = "https://simkl.in/fanart/abc_mobile.webp";
   const proxied = `https://wsrv.nl/?url=${simklOrigin}&q=90`;

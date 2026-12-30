@@ -1,7 +1,12 @@
 "use client";
 
 import type { Media } from "../lib/queries";
-import { ArtworkImage, CARD_LOGO_ARTWORK } from "./ArtworkImage";
+import {
+  ArtworkImage,
+  CARD_BACKDROP_ARTWORK,
+  CARD_BACKDROP_SIZES,
+  CARD_LOGO_ARTWORK,
+} from "./ArtworkImage";
 
 const ARTWORK_WIDTH = 1280;
 const ARTWORK_HEIGHT = 720;
@@ -30,6 +35,8 @@ export function CinemaArtwork({
   return (
     <ArtworkImage
       src={media.backdropUrl}
+      artwork={CARD_BACKDROP_ARTWORK}
+      sizes={CARD_BACKDROP_SIZES}
       alt={decorative ? "" : media.title}
       width={ARTWORK_WIDTH}
       height={ARTWORK_HEIGHT}
