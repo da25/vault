@@ -29,24 +29,8 @@ export function usePrefersReducedMotion() {
   );
 }
 
-/** Faint 2.39:1 horizontal hairlines framing Vault's cold-start, sign-in, and entry stages. */
-export function LetterboxChrome() {
-  return (
-    <>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-12 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-12 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent"
-      />
-    </>
-  );
-}
-
 /**
- * Unified Letterbox darkroom gate shared by cold-start loading (`mode="loading"`)
+ * Unified darkroom gate shared by cold-start loading (`mode="loading"`)
  * and signed-out authentication (`mode="signin"`), so resolving from cold-start to Sign-In
  * smoothly glides `Vault` up -24px inside the exact same centered halo with zero jump.
  */
@@ -74,7 +58,6 @@ export function VaultGateStage({
         role={isLoading ? "status" : undefined}
         aria-label={isLoading ? label : undefined}
       >
-        <LetterboxChrome />
         <m.div
           aria-hidden="true"
           initial={false}
