@@ -1340,13 +1340,63 @@
   padding: 24px;
   overflow: hidden;
 }
+/* Sub-perceptual 1-bit SVG dither tile (invisible grain that erases 8-bit sRGB gradient banding on dark OLED/Retina displays) */
+:root {
+  --vault-halo-dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='1' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 .vault-gate-glow {
   position: absolute;
-  width: 420px;
-  height: 240px;
+  width: 600px;
+  height: 420px;
   border-radius: 999px;
-  background: radial-gradient(circle, rgb(255 255 255 / 0.06) 0%, transparent 70%);
-  filter: blur(40px);
+  background: radial-gradient(
+    ellipse at center,
+    rgb(255 255 255 / 0.055) 0%,
+    rgb(255 255 255 / 0.044) 16%,
+    rgb(255 255 255 / 0.031) 30%,
+    rgb(255 255 255 / 0.018) 45%,
+    rgb(255 255 255 / 0.008) 58%,
+    rgb(255 255 255 / 0.002) 68%,
+    transparent 76%
+  );
+  pointer-events: none;
+}
+.vault-gate-glow::after,
+.vault-gate-halo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--vault-halo-dither);
+  background-size: 128px 128px;
+  opacity: 0.015;
+  mix-blend-mode: overlay;
+  mask-image: radial-gradient(ellipse at center, #000 0%, rgb(0 0 0 / 0.5) 45%, transparent 72%);
+  -webkit-mask-image: radial-gradient(
+    ellipse at center,
+    #000 0%,
+    rgb(0 0 0 / 0.5) 45%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+.vault-gate-halo {
+  position: absolute;
+  width: 620px;
+  height: 520px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(255 255 255 / 0.095) 0%,
+    rgb(255 255 255 / 0.08) 14%,
+    rgb(255 255 255 / 0.058) 28%,
+    rgb(255 255 255 / 0.036) 42%,
+    rgb(255 255 255 / 0.019) 55%,
+    rgb(255 255 255 / 0.008) 66%,
+    rgb(255 255 255 / 0.002) 74%,
+    transparent 82%
+  );
   pointer-events: none;
 }
 @keyframes vault-gate-halo-breathe {
@@ -1440,17 +1490,44 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 440px;
-  height: 320px;
+  width: 580px;
+  height: 460px;
   border-radius: 999px;
   background: radial-gradient(
     ellipse at center,
-    rgb(255 255 255 / 0.44) 0%,
-    rgb(255 255 255 / 0.18) 45%,
-    transparent 74%
+    rgb(255 255 255 / 0.36) 0%,
+    rgb(255 255 255 / 0.28) 16%,
+    rgb(255 255 255 / 0.19) 30%,
+    rgb(255 255 255 / 0.11) 44%,
+    rgb(255 255 255 / 0.05) 58%,
+    rgb(255 255 255 / 0.018) 68%,
+    rgb(255 255 255 / 0.004) 76%,
+    transparent 84%
   );
-  filter: blur(36px);
   animation: vault-glow-breathe 8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.vault-connect-aura::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 580px;
+  height: 460px;
+  border-radius: 999px;
+  background-image: var(--vault-halo-dither);
+  background-size: 128px 128px;
+  opacity: 0.016;
+  mix-blend-mode: overlay;
+  transform: translate(-50%, -50%);
+  mask-image: radial-gradient(ellipse at center, #000 0%, rgb(0 0 0 / 0.5) 48%, transparent 76%);
+  -webkit-mask-image: radial-gradient(
+    ellipse at center,
+    #000 0%,
+    rgb(0 0 0 / 0.5) 48%,
+    transparent 76%
+  );
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

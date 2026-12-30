@@ -38,13 +38,9 @@ export function VaultGateStage({
       >
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute h-[300px] w-[380px] rounded-full blur-[54px] ${
+          className={`vault-gate-halo ${
             mode !== "error" ? "vault-gate-halo-breathing" : "opacity-[0.78]"
           }`}
-          style={{
-            background:
-              "radial-gradient(circle, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.025) 55%, transparent 75%)",
-          }}
         />
 
         {mode === "error" ? (
