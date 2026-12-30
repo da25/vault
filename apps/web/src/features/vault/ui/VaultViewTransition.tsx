@@ -20,7 +20,11 @@ const NativeViewTransition = (
   }
 ).ViewTransition;
 
-/** Progressive-enhancement wrapper around React 19's native `<ViewTransition>`. */
+/**
+ * Progressive-enhancement wrapper around React 19's native `<ViewTransition>`.
+ * Keeps `<NativeViewTransition>` mounted even when `name` is omitted so toggling `name`
+ * never unmounts/remounts the wrapped subtree (e.g. hero trailer or scroll sentinels).
+ */
 export function VaultViewTransition({
   name,
   default: defaultClass = "none",
@@ -30,7 +34,7 @@ export function VaultViewTransition({
   update,
   children,
 }: NativeViewTransitionProps) {
-  if (!NativeViewTransition || !name) {
+  if (!NativeViewTransition) {
     return <>{children}</>;
   }
   return (
@@ -39,7 +43,7 @@ export function VaultViewTransition({
       default={defaultClass}
       enter={enter}
       exit={exit}
-      share={share}
+      share={name ? share : "none"}
       update={update}
     >
       {children}

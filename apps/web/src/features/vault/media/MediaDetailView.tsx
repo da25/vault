@@ -873,10 +873,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   </div>
                 )}
 
-                <div
-                  ref={heroBottomRef}
-                  className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}
-                >
+                <div className={`absolute inset-x-0 bottom-0 z-10 ${isFullscreen ? "hidden" : ""}`}>
                   <div className="vault-container flex items-end justify-between gap-6 pb-8">
                     <div className="flex min-w-0 flex-col gap-3">
                       <div className="flex min-h-14 items-end">
@@ -951,6 +948,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 </div>
               </div>
             </VaultViewTransition>
+            <div
+              ref={heroBottomRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-28"
+            />
           </section>
 
           {/* BELOW THE FOLD — Copies (+ DMM) & Synopsis/Director (side-by-side on lg+, stacked below) → Cast → Recommended & Similar → External Logos */}
