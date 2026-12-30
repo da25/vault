@@ -10,7 +10,7 @@ function isReducedMotion(): boolean {
   );
 }
 
-/** Warm cinema sub-bass bloom + subtle fifth shimmer for Zoom-Through entry. */
+/** Golden Hour cinema room swell: C2->F2 warm sine lift into an airy Fmaj9 bloom. */
 export function playZoomEntrySound(enabled: boolean): void {
   if (!enabled || typeof AudioContext === "undefined" || isReducedMotion()) return;
   try {
@@ -20,36 +20,47 @@ export function playZoomEntrySound(enabled: boolean): void {
       return;
     }
     const now = ctx.currentTime;
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
+    const master = ctx.createGain();
+    master.gain.value = 0.85;
+    master.connect(ctx.destination);
+
+    // Warm rising room cushion (C2 -> F2)
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(65.41, now);
+    sub.frequency.exponentialRampToValueAtTime(87.31, now + 0.48);
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.exponentialRampToValueAtTime(0.22, now + 0.32);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.7);
+    sub.connect(subGain);
+    subGain.connect(master);
+    sub.start(now);
+    sub.stop(now + 1.75);
+
+    // Airy Fmaj9 cinema bloom (F4, A4, C5, E5, G5)
     const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-
-    osc1.type = "sine";
-    osc2.type = "triangle";
-    osc1.frequency.setValueAtTime(55, now);
-    osc1.frequency.exponentialRampToValueAtTime(82.4, now + 0.55);
-    osc2.frequency.setValueAtTime(164.8, now);
-    osc2.frequency.exponentialRampToValueAtTime(220, now + 0.55);
-
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(260, now);
-    filter.frequency.exponentialRampToValueAtTime(900, now + 0.45);
+    filter.frequency.setValueAtTime(1600, now + 0.08);
+    filter.connect(master);
 
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.16);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+    const chordVoices = [349.23, 440.0, 523.25, 659.25, 783.99] as const;
+    for (const [idx, freq] of chordVoices.entries()) {
+      const osc = ctx.createOscillator();
+      const voiceGain = ctx.createGain();
+      osc.type = idx < 2 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, now + 0.08);
+      osc.detune.setValueAtTime((idx - 2) * 4, now + 0.08);
+      voiceGain.gain.setValueAtTime(0.0001, now + 0.08);
+      voiceGain.gain.exponentialRampToValueAtTime(idx < 2 ? 0.032 : 0.044, now + 0.52);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+      osc.connect(voiceGain);
+      voiceGain.connect(filter);
+      osc.start(now + 0.08);
+      osc.stop(now + 1.85);
+    }
 
-    osc1.connect(filter);
-    osc2.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 0.9);
-    osc2.stop(now + 0.9);
-    window.setTimeout(() => void ctx.close(), 1200);
+    window.setTimeout(() => void ctx.close(), 2200);
   } catch {
     // Optional audio cue; ignore restricted contexts.
   }
