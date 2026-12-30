@@ -67,9 +67,16 @@ export function DockBackButton({ fallbackHref = "/library" }: { fallbackHref?: s
 }
 
 /** SF Symbols-style filled filmstrip with transparent sprocket and frame-divider cutouts. */
-function FilmFilledIcon({ size = 13 }: { size?: number }) {
+export function FilmFilledIcon({ size = 13, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
       <path
         fillRule="evenodd"
         clipRule="evenodd"

@@ -9,7 +9,8 @@ import type { ActiveDevicePrompt, PendingAuthTarget } from "./useProviderAuthori
 
 /**
  * Focused frosted pairing modal for `/accounts`.
- * Uses native `<dialog>` for top-layer focus trapping, Escape dismissal, and `@starting-style` motion.
+ * Uses native `<dialog>` for top-layer focus trapping, Escape dismissal, and `@starting-style` motion,
+ * while preserving `.vault-connect-aura` breathing glow while waiting for external approval.
  */
 export function PairingDialog({
   open,
@@ -45,13 +46,14 @@ export function PairingDialog({
   const logoUrl = device?.logoUrl ?? target?.logoUrl;
   const targetAccountName = device?.targetAccountName ?? target?.accountName;
   const title = targetAccountName ? `Reconnect ${providerLabel}` : `Connect ${providerLabel}`;
+  const waiting = Boolean(device || starting);
 
   return (
-    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- native <dialog> handles Escape via onClose
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- native <dialog> handles Escape via onCancel
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="vault-dialog !w-[min(92vw,380px)] !gap-5 !p-5"
+      className="vault-dialog !w-auto !overflow-visible !border-0 !bg-transparent !p-0 !shadow-none"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           feedback(sound, "close");
@@ -64,58 +66,61 @@ export function PairingDialog({
         onClose();
       }}
     >
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-            <ProviderLogo logoUrl={logoUrl} label={providerLabel} size={16} />
-          </span>
-          <div className="flex min-w-0 items-center gap-2">
-            <h2
-              id={titleId}
-              className="truncate text-[15px] font-semibold tracking-[-0.015em] text-white"
+      <div className="vault-connect-frame">
+        {waiting && <div className="vault-connect-aura" aria-hidden="true" />}
+        <div className="vault-connect-surface flex !w-[min(92vw,380px)] flex-col gap-5 p-5">
+          <header className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <ProviderLogo logoUrl={logoUrl} label={providerLabel} size={20} />
+              <div className="flex min-w-0 items-center gap-2">
+                <h2
+                  id={titleId}
+                  className="truncate text-[15px] font-semibold tracking-[-0.015em] text-white"
+                >
+                  {title}
+                </h2>
+                {targetAccountName && (
+                  <span className="shrink-0 font-mono text-[11.5px] text-white/45">
+                    #{targetAccountName}
+                  </span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="dock-icon-btn shrink-0"
+              aria-label="Cancel pairing"
+              onClick={() => {
+                feedback(sound, "close");
+                onClose();
+              }}
             >
-              {title}
-            </h2>
-            {targetAccountName && (
-              <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-white/55">
-                #{targetAccountName}
-              </span>
-            )}
+              <X size={14} aria-hidden="true" />
+            </button>
+          </header>
+
+          <div className="flex min-h-[132px] flex-col justify-center">
+            {device ? (
+              <DeviceAuthStep device={device} sound={sound} />
+            ) : starting ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 py-6 text-[13px] text-white/55">
+                <LoaderCircle
+                  size={18}
+                  className="text-white/70 motion-safe:animate-spin"
+                  aria-hidden="true"
+                />
+                <span>Requesting authorization code…</span>
+              </div>
+            ) : null}
           </div>
+
+          {error && (
+            <p className="vault-gate-error !m-0" role="alert">
+              {error}
+            </p>
+          )}
         </div>
-        <button
-          type="button"
-          className="dock-icon-btn shrink-0"
-          aria-label="Cancel pairing"
-          onClick={() => {
-            feedback(sound, "close");
-            onClose();
-          }}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      </header>
-
-      <div className="flex min-h-[132px] flex-col justify-center">
-        {device ? (
-          <DeviceAuthStep device={device} sound={sound} />
-        ) : starting ? (
-          <div className="flex flex-col items-center justify-center gap-2.5 py-6 text-[13px] text-white/55">
-            <LoaderCircle
-              size={18}
-              className="motion-safe:animate-spin text-white/70"
-              aria-hidden="true"
-            />
-            <span>Requesting authorization code…</span>
-          </div>
-        ) : null}
       </div>
-
-      {error && (
-        <p className="vault-gate-error !m-0" role="alert">
-          {error}
-        </p>
-      )}
     </dialog>
   );
 }

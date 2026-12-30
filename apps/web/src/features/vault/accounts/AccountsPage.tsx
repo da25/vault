@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bookmark,
-  Film,
   LoaderCircle,
   LogOut,
   Plus,
@@ -18,7 +17,7 @@ import { feedback } from "../lib/feedback";
 import type { Provider } from "../lib/queries";
 import type { ConnectedAccount } from "../lib/useVaultConnections";
 import { DockRightControls } from "../shell/DockRightControls";
-import { DockBackButton, VaultDock } from "../shell/ShelfControls";
+import { DockBackButton, FilmFilledIcon, VaultDock } from "../shell/ShelfControls";
 import { useVaultShell } from "../shell/VaultShellContext";
 import { ProviderLogo } from "../ui/BrandLogos";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -68,15 +67,15 @@ function AccountRow({
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors ${
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 transition-colors ${
         expired
           ? "border-red-400/25 bg-red-500/[0.04]"
           : "border-white/[0.07] bg-white/[0.025] hover:border-white/[0.13]"
       } ${isDisconnecting ? "opacity-55" : ""}`}
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-          <ProviderLogo logoUrl={account.logoUrl} label={account.providerLabel} size={16} />
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="shrink-0">
+          <ProviderLogo logoUrl={account.logoUrl} label={account.providerLabel} size={20} />
         </div>
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-2">
@@ -91,18 +90,18 @@ function AccountRow({
                   rel="noreferrer"
                   aria-label={`Open ${account.providerLabel} #${account.accountName}`}
                   onClick={() => feedback(sound, "open")}
-                  className="group inline-flex shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-white/55 no-underline transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/50"
+                  className="group inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11.5px] text-white/45 no-underline transition-colors hover:bg-white/[0.07] hover:text-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/50"
                 >
                   <span>#{account.accountName}</span>
                   <ArrowUpRight
-                    size={10}
+                    size={10.5}
                     aria-hidden="true"
-                    className="text-white/40 transition-transform duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/85"
+                    className="text-white/35 transition-transform duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/85"
                   />
                 </a>
               </WarmTooltip>
             ) : (
-              <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-white/50">
+              <span className="shrink-0 font-mono text-[11.5px] text-white/45">
                 #{account.accountName}
               </span>
             )}
@@ -183,9 +182,9 @@ function EmptyProviderRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-white/[0.025] px-4 py-3.5">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-          <ProviderLogo logoUrl={provider.logoUrl} label={provider.displayName} size={16} />
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="shrink-0">
+          <ProviderLogo logoUrl={provider.logoUrl} label={provider.displayName} size={20} />
         </div>
         <span className="truncate text-[13.5px] font-medium tracking-[-0.01em] text-white/85">
           {provider.displayName}
@@ -336,13 +335,8 @@ export function AccountsPage() {
           {/* Library */}
           <section className="flex flex-col gap-3.5" aria-labelledby="accounts-library-heading">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.09] bg-white/[0.04] text-white/85"
-                  aria-hidden="true"
-                >
-                  <Film size={14} />
-                </span>
+              <div className="flex items-center gap-2">
+                <FilmFilledIcon size={15} className="text-white/80" />
                 <h2
                   id="accounts-library-heading"
                   className="m-0 text-[15.5px] font-semibold tracking-[-0.015em] text-white"
@@ -399,13 +393,14 @@ export function AccountsPage() {
           {/* Watchlist */}
           <section className="flex flex-col gap-3.5" aria-labelledby="accounts-watchlist-heading">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.09] bg-white/[0.04] text-white/85"
+              <div className="flex items-center gap-2">
+                <Bookmark
+                  size={15}
+                  fill="currentColor"
+                  strokeWidth={1.6}
+                  className="text-white/80"
                   aria-hidden="true"
-                >
-                  <Bookmark size={14} />
-                </span>
+                />
                 <h2
                   id="accounts-watchlist-heading"
                   className="m-0 text-[15.5px] font-semibold tracking-[-0.015em] text-white"
