@@ -1,16 +1,28 @@
 package vault.medialibrary
 
+import io.mockk.every
+import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
+import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.CannotAcquireLockException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClientException
 import vault.medialibrary.connection.ConnectionNotFoundException
 import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
+import vault.medialibrary.connection.LinkedAccount
+import vault.medialibrary.connection.authorization.ProviderAuthorizationHandler
+import vault.medialibrary.identification.evidence.ProviderSourceDetailsReader
+import vault.medialibrary.integrations.InstalledServices
 import vault.medialibrary.inventory.InventoryItem
+import vault.medialibrary.inventory.InventoryPage
+import vault.medialibrary.inventory.ProviderInventorySource
+import vault.medialibrary.inventory.RoutingInventorySource
 import vault.medialibrary.inventory.ScanAttempt
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanScope
@@ -20,10 +32,12 @@ import vault.medialibrary.inventory.UnstableInventoryException
 import vault.medialibrary.inventory.persistence.InventoryCleanup
 import vault.medialibrary.inventory.persistence.InventoryScanRepository
 import vault.medialibrary.inventory.scan.InventoryScanner
+import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.library.LibraryFilter
 import vault.medialibrary.library.query.LibraryQueries
 import vault.medialibrary.playback.query.PlaybackQueries
 import vault.medialibrary.realdebrid.client.RealDebridException
+import vault.medialibrary.simkl.SimklProperties
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -44,6 +58,71 @@ internal class InventoryTests : ApplicationIntegrationTest() {
     @Autowired lateinit var library: LibraryQueries
 
     @Autowired lateinit var playback: PlaybackQueries
+
+    @Test
+    fun `inventory without playback publishes a browsable copy but cannot issue a ticket`(
+        @Autowired
+        dsl: DSLContext,
+    ) {
+        val browser = Browser()
+        val owner = browser.signIn().id
+        browser.csrf()
+        // Borrow the second provider ID only in this fixture. No Simkl endpoint is involved.
+        val service = ServiceProvider.simkl
+        val account = connections.linkInventoryAccount(service, owner, "test", byteArrayOf(1))
+        val adapter = object : ProviderInventorySource {
+            override val provider = service
+
+            override fun listPage(connection: LinkedAccount, page: Int, limit: Int): InventoryPage {
+                assertThat(connection.id).isEqualTo(account)
+                return InventoryPage(listOf(source("example")), 1L)
+            }
+        }
+        val evidence = mockk<ProviderSourceDetailsReader>()
+        every { evidence.provider } returns service
+        val authorization = mockk<ProviderAuthorizationHandler>()
+        every { authorization.provider } returns service
+        val sources = listOf(adapter)
+        val services =
+            InstalledServices(sources, listOf(evidence), emptyList(), SimklProperties(), listOf(authorization))
+        val scans = InventoryScanRepository(dsl, services)
+        val routed = InventoryScanner(scans, RoutingInventorySource(connections, sources))
+        val movie = UUID.randomUUID()
+        val copy = transactions.execute {
+            val scope = ScanScope(scans.currentRequest(owner, account, policy()), scans.allocateEpoch())
+            scans.initialize(scope)
+            routed.scan(scope, 1, Instant.now().plusSeconds(30)) {}
+            val entry = rows(account).single()["id"] as UUID
+            jdbc.update("INSERT INTO media (id, type, title) VALUES (?, 'movie', 'Example')", movie)
+            jdbc.update(
+                """INSERT INTO entry_identification (entry_id, media_id, scan_epoch, model, prompt_version, evidence_summary)
+                   VALUES (?, ?, ?, 'test', 'v1', 'synthetic')""",
+                entry,
+                movie,
+                scope.epoch,
+            )
+            entry
+        }
+        assertThat(
+            library
+                .list(owner, LibraryFilter(), null, 20)
+                .items
+                .single()
+                .id,
+        ).isEqualTo(movie)
+        assertThat(
+            library
+                .detail(owner, movie)
+                .entries
+                .single()
+                .id,
+        ).isEqualTo(copy)
+        val response = browser.request(
+            post("/api/playbacks").contentType(MediaType.APPLICATION_JSON).content("""{"copyId":"$copy"}"""),
+        )
+        assertThat(response).hasStatus(409)
+        assertThat(response.response.contentAsString).contains("playback-unavailable")
+    }
 
     @Test
     fun `returning and disappearing copies switch together only at publication`() {
