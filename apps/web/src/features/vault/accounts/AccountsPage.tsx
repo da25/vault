@@ -83,9 +83,29 @@ function AccountRow({
             <span className="truncate text-[13.5px] font-medium tracking-[-0.01em] text-white/92">
               {account.providerLabel}
             </span>
-            <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-white/50">
-              #{account.accountName}
-            </span>
+            {account.accountUrl && !isDisconnecting ? (
+              <WarmTooltip label={`Open ${account.providerLabel}`}>
+                <a
+                  href={account.accountUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Open ${account.providerLabel} #${account.accountName}`}
+                  onClick={() => feedback(sound, "open")}
+                  className="group inline-flex shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-white/55 no-underline transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/50"
+                >
+                  <span>#{account.accountName}</span>
+                  <ArrowUpRight
+                    size={10}
+                    aria-hidden="true"
+                    className="text-white/40 transition-transform duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-white/85"
+                  />
+                </a>
+              </WarmTooltip>
+            ) : (
+              <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-white/50">
+                #{account.accountName}
+              </span>
+            )}
           </div>
           <span className="inline-flex items-center gap-1.5 text-[12px]">
             <span
@@ -122,20 +142,6 @@ function AccountRow({
             <RefreshCw size={12} aria-hidden="true" />
             <span>Reconnect</span>
           </button>
-        )}
-        {account.accountUrl && !isDisconnecting && (
-          <WarmTooltip label={`Open ${account.providerLabel}`}>
-            <a
-              href={account.accountUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Open ${account.providerLabel} account`}
-              onClick={() => feedback(sound, "open")}
-              className="dock-icon-btn no-underline"
-            >
-              <ArrowUpRight size={13} aria-hidden="true" />
-            </a>
-          </WarmTooltip>
         )}
         <WarmTooltip label={isDisconnecting ? "Disconnecting…" : "Disconnect"}>
           <button
