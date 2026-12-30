@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { feedback } from "../lib/feedback";
 import type { Media } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
@@ -158,32 +158,43 @@ export function MediaGrid({
         data-has-open={activeMedia ? "true" : undefined}
         aria-label="Titles"
       >
-        {isPending && items.length === 0
-          ? Array.from({ length: SKELETON_COUNT }, (_, i) => (
-              <div key={i} className="vault-skeleton-card" aria-hidden="true" />
-            ))
-          : items.map((media, index) => (
-              <TitleCard
+        {isPending && items.length === 0 ? (
+          Array.from({ length: SKELETON_COUNT }, (_, i) => (
+            <div key={i} className="vault-skeleton-card" aria-hidden="true" />
+          ))
+        ) : (
+          <AnimatePresence initial={false}>
+            {items.map((media, index) => (
+              <m.div
                 key={media.id}
-                item={{
-                  id: media.id,
-                  title: media.title,
-                  backdropUrl: media.backdropUrl,
-                  logoUrl: media.logoUrl,
-                }}
-                isOpen={openMediaId === media.id}
-                eager={index < EAGER_CARD_COUNT}
-                priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
-                registerRef={registerCardRef}
-                onClick={() => {
-                  if (openMediaId === media.id) {
-                    closePreview();
-                  } else {
-                    openMedia(media.id);
-                  }
-                }}
-              />
+                initial={false}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="min-w-0"
+              >
+                <TitleCard
+                  item={{
+                    id: media.id,
+                    title: media.title,
+                    backdropUrl: media.backdropUrl,
+                    logoUrl: media.logoUrl,
+                  }}
+                  isOpen={openMediaId === media.id}
+                  eager={index < EAGER_CARD_COUNT}
+                  priority={index < HIGH_PRIORITY_CARD_COUNT ? "high" : undefined}
+                  registerRef={registerCardRef}
+                  onClick={() => {
+                    if (openMediaId === media.id) {
+                      closePreview();
+                    } else {
+                      openMedia(media.id);
+                    }
+                  }}
+                />
+              </m.div>
             ))}
+          </AnimatePresence>
+        )}
 
         {isFetchingNextPage &&
           Array.from({ length: NEXT_PAGE_SKELETON_COUNT }, (_, i) => (

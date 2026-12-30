@@ -280,7 +280,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quietTimer = useRef<number | null>(null);
   const launchToastTimer = useRef<number | null>(null);
+  const launchDragStartY = useRef<number | null>(null);
   const wasFullscreenRef = useRef(false);
+  const [launchDragY, setLaunchDragY] = useState(0);
+  const [launchDragging, setLaunchDragging] = useState(false);
+  const [launchPaused, setLaunchPaused] = useState(false);
   const [lastPlaybackAttempt, setLastPlaybackAttempt] = useState<{
     entry: MediaEntry;
     mode: "play" | "copy";
@@ -555,6 +559,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   }
 
   function scheduleLaunchDismiss() {
+    setLaunchPaused(false);
     if (launchToastTimer.current !== null) window.clearTimeout(launchToastTimer.current);
     launchToastTimer.current = window.setTimeout(
       () => setLaunchNotice(null),
@@ -563,6 +568,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   }
 
   function pauseLaunchDismiss() {
+    setLaunchPaused(true);
     if (launchToastTimer.current !== null) {
       window.clearTimeout(launchToastTimer.current);
       launchToastTimer.current = null;
@@ -1002,7 +1008,11 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                           >
                             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.09] text-white/85 transition-[transform,background-color,color] duration-150 group-hover:scale-[1.04] group-hover:bg-white group-hover:text-zinc-950">
                               {isOpening ? (
-                                <span className="text-[11px] font-medium">…</span>
+                                <LoaderCircle
+                                  size={13}
+                                  className="animate-spin"
+                                  aria-hidden="true"
+                                />
                               ) : playCopied ? (
                                 <Check size={13} aria-hidden="true" />
                               ) : (
@@ -1062,7 +1072,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                             className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.94] disabled:opacity-50"
                           >
                             {isCopying ? (
-                              <span className="text-[11px]">…</span>
+                              <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
                             ) : (
                               <span className="inline-grid place-items-center">
                                 <Copy
@@ -1323,19 +1333,51 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
         <AnimatePresence>
           {launchNotice && !visibleMessage && (
             <m.div
-              key="launch-notice"
+              key={`launch-${launchNotice.streamUrl}`}
               role="status"
               aria-live="polite"
               initial={{ opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.96 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+              animate={{
+                opacity: Math.max(0.25, 1 - launchDragY / 72),
+                y: launchDragY,
+                scale: 1,
+              }}
+              exit={{ opacity: 0, y: 14, scale: 0.96 }}
+              transition={{ duration: launchDragging ? 0 : 0.18, ease: "easeOut" }}
               onPointerEnter={pauseLaunchDismiss}
               onPointerLeave={scheduleLaunchDismiss}
               onFocus={pauseLaunchDismiss}
               onBlur={scheduleLaunchDismiss}
-              className="pointer-events-auto inline-flex items-center gap-2.5 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-zinc-950 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
+              onPointerDown={(e) => {
+                if ((e.target as HTMLElement).closest("button")) return;
+                launchDragStartY.current = e.clientY;
+                setLaunchDragging(true);
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (launchDragStartY.current === null) return;
+                setLaunchDragY(Math.max(0, e.clientY - launchDragStartY.current));
+              }}
+              onPointerUp={() => {
+                if (launchDragStartY.current === null) return;
+                const shouldDismiss = launchDragY > 26;
+                launchDragStartY.current = null;
+                setLaunchDragging(false);
+                setLaunchDragY(0);
+                if (shouldDismiss) setLaunchNotice(null);
+              }}
+              onPointerCancel={() => {
+                launchDragStartY.current = null;
+                setLaunchDragging(false);
+                setLaunchDragY(0);
+              }}
+              className="pointer-events-auto relative inline-flex touch-none select-none items-center gap-2.5 overflow-hidden rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-zinc-950 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
             >
+              <span
+                aria-hidden="true"
+                className="vault-toast-countdown pointer-events-none absolute inset-x-3 bottom-0 h-[1.5px] rounded-full bg-zinc-950/25"
+                style={{ animationPlayState: launchPaused ? "paused" : "running" }}
+              />
               <span>Opening in {launchNotice.playerLabel}</span>
               <span className="h-3 w-px bg-zinc-950/15" aria-hidden="true" />
               <button
