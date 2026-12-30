@@ -133,8 +133,7 @@ class LibraryQueries(private val dsl: DSLContext) {
                 backdropUrl = row[MEDIA.BACKDROP_URL]?.let(URI::create),
                 youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
                 logoUrl = row[MEDIA.LOGO_URL]?.let(URI::create),
-                watchStatus = WatchStatus.entries.single { it.stored == row[status] },
-                watched = row[status] == WatchStatus.WATCHED.stored,
+                watchStatus = WatchStatus.fromStored(requireNotNull(row[status])),
                 releasedDate = row[MEDIA.RELEASED_DATE],
                 runtimeMinutes = row[MEDIA.RUNTIME_MINUTES],
                 genres = row[MEDIA.GENRES]?.filterNotNull() ?: emptyList(),
@@ -255,7 +254,6 @@ class LibraryQueries(private val dsl: DSLContext) {
             logoUrl = row[MEDIA.LOGO_URL]?.let(URI::create),
             youtubeTrailerKey = row[MEDIA.YOUTUBE_TRAILER_KEY],
             watchStatus = watchStatus,
-            watched = watchStatus == WatchStatus.WATCHED,
             externalIds = externalIds,
             entries = entries,
         )
@@ -334,6 +332,6 @@ class LibraryQueries(private val dsl: DSLContext) {
             .where(LINKED_ACCOUNT.USER_ID.eq(userId))
             .and(WATCH_STATUS.MEDIA_ID.eq(mediaId))
             .fetchOne() ?: return WatchStatus.NONE
-        return WatchStatus.entries.single { it.stored == row[WATCH_STATUS.STATUS] }
+        return WatchStatus.fromStored(requireNotNull(row[WATCH_STATUS.STATUS]))
     }
 }

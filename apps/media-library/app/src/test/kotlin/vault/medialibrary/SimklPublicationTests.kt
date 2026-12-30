@@ -229,22 +229,24 @@ internal class SimklPublicationTests : ApplicationIntegrationTest() {
         val second = connect(bob, "google-bob", "124")
         alice.csrf()
         bob.csrf()
-        fun markWatched(browser: Browser) = browser.request(
+        fun setStatus(browser: Browser, status: String = "WATCHED") = browser.request(
             put("/api/media/0194b8a0-0000-7000-8000-000000000101/watch-status")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"status":"WATCHED"}"""),
+                .content("""{"status":"$status"}"""),
         )
+        assertThat(setStatus(alice, "DROPPED")).hasStatus(400)
+        assertThat(server.allServeEvents).isEmpty()
         val path = urlPathEqualTo("/sync/history")
         server.stubFor(post(path).willReturn(okJson("""{"error":"RATE_LIMIT"}""").withStatus(400)))
-        assertThat(markWatched(alice)).hasStatus(429)
-        assertThat(markWatched(alice)).hasStatus(429)
+        assertThat(setStatus(alice)).hasStatus(429)
+        assertThat(setStatus(alice)).hasStatus(429)
         server.verify(1, postRequestedFor(path))
         server.stubFor(post(path).willReturn(okJson("""{"added":{"movies":0},"not_found":{"movies":[{}]}}""")))
-        assertThat(markWatched(bob)).hasStatus(502)
+        assertThat(setStatus(bob)).hasStatus(502)
         assertThat(repository.getSyncState(first)).isNull()
         assertThat(repository.getSyncState(second)).isNull()
         server.stubFor(post(path).willReturn(okJson("""{"added":{"movies":1},"not_found":{"movies":[]}}""")))
-        assertThat(markWatched(bob)).hasStatus(204)
+        assertThat(setStatus(bob)).hasStatus(204)
         assertThat(repository.getSyncState(second)?.revision).isNotNull()
         assertThat(repository.getSyncState(first)).isNull()
     }

@@ -19,11 +19,12 @@ data class LibraryMovie(
     val youtubeTrailerKey: String?,
     val logoUrl: URI? = null,
     val watchStatus: WatchStatus = WatchStatus.NONE,
-    val watched: Boolean,
     val releasedDate: LocalDate?,
     val runtimeMinutes: Int?,
     val genres: List<String>,
-)
+) {
+    val watched: Boolean get() = watchStatus == WatchStatus.WATCHED
+}
 
 data class LibraryCopy(
     val id: UUID,

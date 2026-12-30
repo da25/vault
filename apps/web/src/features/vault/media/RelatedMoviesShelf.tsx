@@ -138,7 +138,6 @@ export function RelatedMoviesShelf({
         youtubeTrailerKey: resolvedDetail?.youtubeTrailerKey ?? undefined,
 
         watchStatus: resolvedDetail?.watchStatus ?? "NONE",
-        watched: resolvedDetail?.watched ?? false,
         releasedDate: resolvedDetail?.releasedDate ?? undefined,
         runtimeMinutes: resolvedDetail?.runtimeMinutes ?? undefined,
         genres: resolvedDetail?.genres ?? [],

@@ -419,10 +419,9 @@ export type UpdateWatchStatusRequestStatus =
   (typeof UpdateWatchStatusRequestStatus)[keyof typeof UpdateWatchStatusRequestStatus];
 
 export const UpdateWatchStatusRequestStatus = {
-  NONE: "NONE",
   PLAN_TO_WATCH: "PLAN_TO_WATCH",
   WATCHED: "WATCHED",
-  DROPPED: "DROPPED",
+  NONE: "NONE",
 } as const;
 
 export interface UpdateWatchStatusRequest {

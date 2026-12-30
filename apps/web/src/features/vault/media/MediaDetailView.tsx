@@ -132,7 +132,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     query: {
       staleTime: DETAIL_STALE_TIME_MS,
       refetchOnWindowFocus: false,
-      placeholderData: () => findCachedMediaSeed(client, mediaId),
     },
   });
 
@@ -164,7 +163,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     (watchError?.count ?? 0) + playback.failureCount,
   );
 
-  const movie = mediaQuery.data;
+  const detail = mediaQuery.data;
+  const movie = detail ?? (mediaQuery.isPending ? findCachedMediaSeed(client, mediaId) : undefined);
   const youtubeTrailerKey = movie?.youtubeTrailerKey ?? null;
   const trailerAllowed = !reducedMotion || manualTrailerEnabled;
   const trailerVisible =
@@ -493,9 +493,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const cast = enrichmentQuery.data?.cast ?? [];
   const recommendations = enrichmentQuery.data?.recommendations ?? [];
   const similar = enrichmentQuery.data?.similar ?? [];
-  const { simklUrl, imdbId, tmdbId } = movie.externalIds;
+  const { simklUrl, imdbId, tmdbId } = detail?.externalIds ?? {};
   const accountById = new Map(allAccounts.map((a) => [a.id, a]));
-  const entriesWithBadges = movie.entries.map((entry) => ({
+  const entriesWithBadges = (detail?.entries ?? []).map((entry) => ({
     entry,
     badges: extractReleaseBadges(entry.name),
     sizeLabel: entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : "",
@@ -788,13 +788,13 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
           {/* BELOW THE FOLD — Copies (+ DMM) & Synopsis/Director (side-by-side on lg+, stacked below) → Cast → Recommended & Similar → External Logos */}
           <div className="vault-container flex flex-col gap-12 pt-4">
-            {mediaQuery.isPlaceholderData ? (
+            {!detail ? (
               <DetailCopiesSynopsisSkeleton />
             ) : (
-              (movie.entries.length > 0 || imdbId || movie.overview || movie.director) && (
+              (entriesWithBadges.length > 0 || imdbId || movie.overview || movie.director) && (
                 <div
                   className={
-                    movie.entries.length > 0 && (movie.overview || movie.director)
+                    entriesWithBadges.length > 0 && (movie.overview || movie.director)
                       ? "grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
                       : "flex flex-col gap-5"
                   }
@@ -817,7 +817,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
                   {/* 3. SYNOPSIS + DIRECTOR */}
                   {(movie.overview || movie.director) && (
-                    <section className={movie.entries.length > 0 ? "min-w-0 lg:pt-1" : "min-w-0"}>
+                    <section className={entriesWithBadges.length > 0 ? "min-w-0 lg:pt-1" : "min-w-0"}>
                       {movie.overview && (
                         <p className="text-pretty text-[15px] leading-[1.7] text-white/72">
                           {movie.overview}

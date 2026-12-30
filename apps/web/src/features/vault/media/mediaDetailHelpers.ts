@@ -10,11 +10,13 @@ export function formatRuntime(minutes: number): string {
   return `${hrs}h ${mins}m`;
 }
 
+type MovieHero = Omit<MediaDetail, "entries" | "externalIds" | "type" | "watched">;
+
 /**
  * Seeds `/media/[id]` immediately from already-cached library or watchlist infinite queries
  * so the hero renders on frame 1 without waiting for `GET /api/media/{id}`.
  */
-export function findCachedMediaSeed(client: QueryClient, mediaId: string): MediaDetail | undefined {
+export function findCachedMediaSeed(client: QueryClient, mediaId: string): MovieHero | undefined {
   const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: LibraryMovie[] }> }>({
     queryKey: getListLibraryMoviesInfiniteQueryKey(),
   });
@@ -22,21 +24,7 @@ export function findCachedMediaSeed(client: QueryClient, mediaId: string): Media
     for (const page of data?.pages ?? []) {
       const hit = page.items?.find((item) => item.id === mediaId);
       if (hit) {
-        return {
-          id: hit.id,
-          type: hit.type,
-          title: hit.title,
-          backdropUrl: hit.backdropUrl,
-          logoUrl: hit.logoUrl,
-          youtubeTrailerKey: hit.youtubeTrailerKey,
-          watchStatus: hit.watchStatus,
-          watched: hit.watched,
-          releasedDate: hit.releasedDate,
-          runtimeMinutes: hit.runtimeMinutes,
-          genres: hit.genres,
-          entries: [],
-          externalIds: {},
-        };
+        return hit;
       }
     }
   }
@@ -48,21 +36,7 @@ export function findCachedMediaSeed(client: QueryClient, mediaId: string): Media
     for (const page of data?.pages ?? []) {
       const hit = page.items?.find((item) => item.id === mediaId);
       if (hit) {
-        return {
-          id: hit.id,
-          type: "movie",
-          title: hit.title,
-          backdropUrl: hit.backdropUrl,
-          logoUrl: hit.logoUrl,
-          youtubeTrailerKey: hit.youtubeTrailerKey,
-          watchStatus: "PLAN_TO_WATCH",
-          watched: false,
-
-          runtimeMinutes: hit.runtimeMinutes,
-          genres: hit.genres,
-          entries: [],
-          externalIds: {},
-        };
+        return { ...hit, watchStatus: "PLAN_TO_WATCH" };
       }
     }
   }

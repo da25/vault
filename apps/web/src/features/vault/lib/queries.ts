@@ -29,7 +29,8 @@ export type MoviePresentation = Pick<
   | "releasedDate"
   | "runtimeMinutes"
   | "genres"
-> & { watched?: boolean; watchStatus: LibraryMovie["watchStatus"] };
+  | "watchStatus"
+>;
 
 export const PAGE_SIZE = 48;
 export const LATEST_SYNCS_PARAMS = { limit: 20 } as const;

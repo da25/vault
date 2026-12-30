@@ -10,15 +10,14 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import org.springframework.web.server.ResponseStatusException
 import vault.medialibrary.identity.AppPrincipal
 import vault.medialibrary.library.MediaDetail
-import vault.medialibrary.library.WatchStatus
 import vault.medialibrary.library.query.LibraryQueries
+import vault.medialibrary.watchlist.simkl.WatchStatusUpdate
 import vault.medialibrary.watchlist.simkl.WatchStatusWriter
 import java.util.UUID
 
-data class UpdateWatchStatusRequest(val status: WatchStatus)
+data class UpdateWatchStatusRequest(val status: WatchStatusUpdate)
 
 @RestController
 @RequestMapping("/api/media")
@@ -60,9 +59,6 @@ class MediaController(
         @RequestBody
         request: UpdateWatchStatusRequest,
     ) {
-        if (request.status == WatchStatus.DROPPED) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported watch status: DROPPED")
-        }
         watchStatusWriter.updateMovieStatus(principal.userId, id, request.status)
     }
 }

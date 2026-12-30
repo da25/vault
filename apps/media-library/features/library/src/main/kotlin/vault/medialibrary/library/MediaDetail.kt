@@ -28,7 +28,8 @@ data class MediaDetail(
     val logoUrl: URI? = null,
     val youtubeTrailerKey: String? = null,
     val watchStatus: WatchStatus = WatchStatus.NONE,
-    val watched: Boolean = false,
     val externalIds: MediaExternalIds = MediaExternalIds(),
     val entries: List<LibraryCopy> = emptyList(),
-)
+) {
+    val watched: Boolean get() = watchStatus == WatchStatus.WATCHED
+}

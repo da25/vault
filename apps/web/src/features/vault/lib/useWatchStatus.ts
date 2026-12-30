@@ -5,7 +5,7 @@ import {
   getListLibraryMoviesInfiniteQueryKey,
   useUpdateWatchStatus,
 } from "@/lib/api/vault";
-import type { MediaDetailWatchStatus } from "@/lib/api/vault.schemas";
+import type { MediaDetailWatchStatus, UpdateWatchStatusRequest } from "@/lib/api/vault.schemas";
 import { feedback } from "./feedback";
 import { reloadWatchlist } from "./watchlist";
 import { requiresReconnect } from "./useWatchlistRefresh";
@@ -44,7 +44,7 @@ export function useWatchStatus(
     select: ({ state }) => (state.variables as Parameters<typeof mutation.mutate>[0]).data.status,
   }).at(-1);
   const current = pending ?? status;
-  function toggle(next: MediaDetailWatchStatus) {
+  function toggle(next: UpdateWatchStatusRequest["status"]) {
     feedback(sound, next === "NONE" ? "close" : "open");
     mutation.mutate({ id: mediaId, data: { status: next } });
   }

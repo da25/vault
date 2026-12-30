@@ -711,7 +711,7 @@
       "UpdateWatchStatusRequest" : {
         "properties" : {
           "status" : {
-            "enum" : [ "NONE", "PLAN_TO_WATCH", "WATCHED", "DROPPED" ],
+            "enum" : [ "PLAN_TO_WATCH", "WATCHED", "NONE" ],
             "type" : "string"
           }
         },

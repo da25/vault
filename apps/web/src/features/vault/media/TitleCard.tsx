@@ -39,22 +39,9 @@ export function TitleCard({
 }) {
   const [hovered, setHovered] = useState(false);
   const showBacklight = hovered && !isOpen;
-  const artworkMedia = {
-    id: item.id,
-    type: "movie" as const,
-    title: item.title,
-    backdropUrl: item.backdropUrl ?? undefined,
-    logoUrl: item.logoUrl ?? undefined,
-    youtubeTrailerKey: undefined,
-    connectionIds: [],
-    watchStatus: "NONE" as const,
-    watched: false,
-    genres: [],
-  };
-
   const artwork = (
     <CinemaArtwork
-      media={artworkMedia}
+      media={item}
       logoUrl={item.logoUrl}
       showTitleOverlay
       eager={eager}
@@ -75,7 +62,7 @@ export function TitleCard({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24, ease: "easeOut" }}
           >
-            <CinemaArtwork media={artworkMedia} decorative />
+            <CinemaArtwork media={item} decorative />
           </m.div>
         )}
       </AnimatePresence>

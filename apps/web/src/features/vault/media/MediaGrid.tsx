@@ -49,7 +49,7 @@ export function MediaGrid({
   isFetchNextPageError,
   onLoadMore,
   sound,
-  defaultHasPlayableEntries = false,
+  defaultHasCopies = false,
   renderStageFooter,
 }: {
   items: MoviePresentation[];
@@ -60,7 +60,7 @@ export function MediaGrid({
   isFetchNextPageError: boolean;
   onLoadMore: () => void;
   sound: boolean;
-  defaultHasPlayableEntries?: boolean;
+  defaultHasCopies?: boolean;
   renderStageFooter?: (media: MoviePresentation) => React.ReactNode;
 }) {
   const [openState, setOpenState] = useState<{
@@ -229,7 +229,7 @@ export function MediaGrid({
               <TrailerStage
                 key={activeMedia.id}
                 media={activeMedia}
-                defaultHasPlayableEntries={defaultHasPlayableEntries}
+                defaultHasCopies={defaultHasCopies}
                 footer={renderStageFooter?.(activeMedia)}
                 sound={sound}
                 shelfRef={shelfRef}

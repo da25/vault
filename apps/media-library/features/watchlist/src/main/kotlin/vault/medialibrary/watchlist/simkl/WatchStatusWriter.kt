@@ -24,6 +24,13 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.concurrent.withLock
 
+/** Simkl also reports DROPPED on import. Vault never writes that state. */
+enum class WatchStatusUpdate(val status: WatchStatus) {
+    PLAN_TO_WATCH(WatchStatus.PLAN_TO_WATCH),
+    WATCHED(WatchStatus.WATCHED),
+    NONE(WatchStatus.NONE),
+}
+
 @Service
 class WatchStatusWriter(
     private val accounts: SimklAccountAccess,
@@ -69,19 +76,19 @@ class WatchStatusWriter(
         }
     }
 
-    fun updateMovieStatus(userId: UUID, movieId: UUID, status: WatchStatus) {
+    fun updateMovieStatus(userId: UUID, movieId: UUID, update: WatchStatusUpdate) {
         val active = accounts.getValidConnection(userId) ?: throw ConnectionReauthorizationRequiredException()
         val movie = ids(movieId)
         writeFor(active) {
             val now = OffsetDateTime.now(clock)
             authorized(userId, active) { credentials ->
-                when (status) {
-                    WatchStatus.PLAN_TO_WATCH -> writes.addMovieToWatchlist(credentials, movie)
-                    WatchStatus.WATCHED -> writes.markMovieWatched(credentials, movie, now)
-                    WatchStatus.NONE -> writes.removeMovieFromLists(credentials, movie)
-                    WatchStatus.DROPPED -> error("Unsupported watch status")
+                when (update) {
+                    WatchStatusUpdate.PLAN_TO_WATCH -> writes.addMovieToWatchlist(credentials, movie)
+                    WatchStatusUpdate.WATCHED -> writes.markMovieWatched(credentials, movie, now)
+                    WatchStatusUpdate.NONE -> writes.removeMovieFromLists(credentials, movie)
                 }
             }
+            val status = update.status
             val item = WatchStatusUpsert(movieId, status, now, now.takeIf { status == WatchStatus.WATCHED })
             if (!repository.publishWrite(active, item)) {
                 throw ConnectionReauthorizationRequiredException()

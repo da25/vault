@@ -6,4 +6,9 @@ enum class WatchStatus(val stored: String) {
     PLAN_TO_WATCH("plan_to_watch"),
     WATCHED("watched"),
     DROPPED("dropped"),
+    ;
+
+    companion object {
+        fun fromStored(value: String): WatchStatus = entries.single { it.stored == value }
+    }
 }
