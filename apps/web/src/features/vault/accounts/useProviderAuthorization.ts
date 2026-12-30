@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { VaultError, vaultFetchWithResponse } from "@/lib/http";
 import {
   createSync,
@@ -10,6 +11,7 @@ import {
   useListProviders,
 } from "@/lib/api/vault";
 import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
+import { watchlistInfiniteQueryOptions } from "../lib/watchlist";
 import type { DevicePrompt, ManagedAccount } from "./ConnectGate";
 
 const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
@@ -40,6 +42,7 @@ export function useProviderAuthorization({
   capability?: Provider["capabilities"][number];
   onConnected: (startedSyncs?: Sync[]) => void;
 }) {
+  const queryClient = useQueryClient();
   const [authorization, setAuthorization] = useState<ConnectionAuthorization>();
   const [deadline, setDeadline] = useState(0);
   const [problem, setProblem] = useState<string>();
@@ -76,6 +79,8 @@ export function useProviderAuthorization({
   const supportsInventory =
     activeAuthProvider?.capabilities.includes("INVENTORY") ??
     authorization?.provider === "real_debrid";
+  const supportsWatchlist =
+    activeAuthProvider?.capabilities.includes("WATCHLIST") ?? authorization?.provider === "simkl";
 
   const notifyConnected = useEffectEvent((startedSyncs?: Sync[]) => {
     setAuthorization(undefined);
@@ -126,6 +131,14 @@ export function useProviderAuthorization({
               // Sync start is best-effort; LibraryView will still load the connection.
             }
           }
+          if (completed.status === "COMPLETED" && supportsWatchlist) {
+            // Non-blocking pre-warm: triggers initial Simkl sync on Cloud Run and populates
+            // the browser's Watchlist cache so opening /watchlist renders immediately.
+            void queryClient.prefetchInfiniteQuery({
+              ...watchlistInfiniteQueryOptions({ sort: "RELEASED", search: "" }),
+              staleTime: 0,
+            });
+          }
           if (!controller.signal.aborted) {
             notifyConnected(startedSyncs);
           }
@@ -148,7 +161,7 @@ export function useProviderAuthorization({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [authorization, deadline, supportsInventory]);
+  }, [authorization, deadline, queryClient, supportsInventory, supportsWatchlist]);
 
   const error =
     problem ??
