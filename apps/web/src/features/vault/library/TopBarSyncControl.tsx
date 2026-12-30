@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, m } from "motion/react";
-import { ArrowDownToLine, ArrowUpRight, LoaderCircle, RefreshCw, Square } from "lucide-react";
+import { m } from "motion/react";
+import { ArrowDownToLine, ArrowUpRight, RefreshCw, Square } from "lucide-react";
 import { feedback } from "../lib/feedback";
 import type { ConnectedAccount } from "../lib/useVaultConnections";
 import { ProviderLogo } from "../ui/BrandLogos";
@@ -118,35 +118,11 @@ export function TopBarSyncControl({
       }
       triggerTitle={isSyncing ? "Syncing library…" : "Sync library"}
       trigger={
-        <AnimatePresence mode="wait" initial={false}>
-          {isSyncing ? (
-            <m.span
-              key="spin"
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.85 }}
-              transition={{ duration: 0.12, ease: "easeOut" }}
-              className="grid place-items-center"
-            >
-              <LoaderCircle
-                size={14}
-                className="motion-safe:animate-spin [animation-duration:1.8s]"
-                aria-hidden="true"
-              />
-            </m.span>
-          ) : (
-            <m.span
-              key="idle"
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.85 }}
-              transition={{ duration: 0.12, ease: "easeOut" }}
-              className="grid place-items-center"
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-            </m.span>
-          )}
-        </AnimatePresence>
+        <RefreshCw
+          size={13}
+          className={isSyncing ? "motion-safe:animate-spin [animation-duration:1.4s]" : undefined}
+          aria-hidden="true"
+        />
       }
     >
       {showSyncAll && (
@@ -162,7 +138,15 @@ export function TopBarSyncControl({
             }}
           >
             <span className="vault-menu-row-main">
-              <RefreshCw size={13} className="vault-menu-icon" aria-hidden="true" />
+              <RefreshCw
+                size={13}
+                className={`vault-menu-icon ${
+                  idleActiveIds.length === 0
+                    ? "motion-safe:animate-spin [animation-duration:1.4s]"
+                    : ""
+                }`}
+                aria-hidden="true"
+              />
               <span>{idleActiveIds.length === 0 ? "Syncing all…" : "Sync all"}</span>
             </span>
           </button>
@@ -212,9 +196,9 @@ export function TopBarSyncControl({
               {stale ? (
                 <ArrowUpRight size={13} className="shrink-0 text-red-300/80" aria-hidden="true" />
               ) : running ? (
-                <LoaderCircle
+                <RefreshCw
                   size={12}
-                  className="shrink-0 text-white/60 motion-safe:animate-spin [animation-duration:1.8s]"
+                  className="shrink-0 text-white/65 motion-safe:animate-spin [animation-duration:1.4s]"
                   aria-label="Syncing"
                 />
               ) : (
