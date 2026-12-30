@@ -31,10 +31,7 @@ export function VaultGateStage({
 
   return (
     <div className="vault-app">
-      <m.main
-        initial={isSignIn && !reducedMotion ? { opacity: 0 } : false}
-        animate={{ opacity: 1 }}
-        transition={{ duration: reducedMotion ? 0 : 0.32, ease: EASE_OUT_EXPO }}
+      <main
         className="vault-gate relative overflow-hidden"
         role={isLoading ? "status" : undefined}
         aria-label={isLoading ? label : undefined}
@@ -63,13 +60,13 @@ export function VaultGateStage({
           </div>
         ) : (
           <m.div
-            initial={false}
+            initial={isSignIn && !reducedMotion ? { y: 0 } : false}
             animate={{ y: isSignIn ? -24 : 0 }}
-            transition={{ duration: reducedMotion ? 0 : 0.38, ease: EASE_OUT_EXPO }}
+            transition={{ duration: reducedMotion ? 0 : 0.42, ease: EASE_OUT_EXPO }}
             className="relative z-10 flex items-center justify-center"
           >
             <h1
-              className={`m-0 text-[44px] leading-none font-semibold tracking-[-0.045em] text-white ${
+              className={`m-0 text-[44px] leading-none font-semibold tracking-[-0.045em] text-white transition-opacity duration-250 ease-out ${
                 isLoading ? "vault-gate-wordmark-breathing" : ""
               }`}
             >
@@ -80,10 +77,14 @@ export function VaultGateStage({
               {isSignIn && (
                 <m.div
                   key="signin-controls"
-                  initial={reducedMotion ? false : { opacity: 0, y: 8, filter: "blur(4px)" }}
+                  initial={reducedMotion ? false : { opacity: 0, y: 12, filter: "blur(4px)" }}
                   animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                   exit={{ opacity: 0, y: 4 }}
-                  transition={{ duration: reducedMotion ? 0 : 0.32, ease: EASE_OUT_EXPO }}
+                  transition={{
+                    duration: reducedMotion ? 0 : 0.38,
+                    delay: reducedMotion ? 0 : 0.06,
+                    ease: EASE_OUT_EXPO,
+                  }}
                   className="absolute top-[calc(100%+26px)] flex flex-col items-center gap-4"
                 >
                   <a
@@ -109,7 +110,7 @@ export function VaultGateStage({
             </AnimatePresence>
           </m.div>
         )}
-      </m.main>
+      </main>
     </div>
   );
 }
