@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, m } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -27,6 +28,7 @@ import { PairingDialog } from "./PairingDialog";
 import { useProviderAuthorization } from "./useProviderAuthorization";
 
 const REAUTH_REQUIRED_STATUS = "REAUTHORIZATION_REQUIRED";
+const ROW_MOTION_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 function formatRelativeSyncTime(iso?: string | null): string | null {
   if (!iso) return null;
@@ -310,7 +312,7 @@ export function AccountsPage() {
 
       <main className="vault-container pb-16 pt-10 sm:pt-12">
         <div className="mx-auto flex max-w-[720px] flex-col gap-9">
-          <header className="flex items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
+          <header className="flex items-center justify-between gap-4">
             <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-white">
               Accounts
             </h1>
@@ -364,16 +366,25 @@ export function AccountsPage() {
 
             {debridAccounts.length > 0 ? (
               <div className="flex flex-col gap-2">
-                {debridAccounts.map((acc) => (
-                  <AccountRow
-                    key={acc.id}
-                    account={acc}
-                    sound={sound}
-                    isDisconnecting={disconnectingId === acc.id}
-                    onReconnect={auth.startReconnect}
-                    onDisconnect={setPendingDisconnect}
-                  />
-                ))}
+                <AnimatePresence initial={false}>
+                  {debridAccounts.map((acc) => (
+                    <m.div
+                      key={acc.id}
+                      initial={{ opacity: 0, y: -4, scale: 0.99 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                      transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
+                    >
+                      <AccountRow
+                        account={acc}
+                        sound={sound}
+                        isDisconnecting={disconnectingId === acc.id}
+                        onReconnect={auth.startReconnect}
+                        onDisconnect={setPendingDisconnect}
+                      />
+                    </m.div>
+                  ))}
+                </AnimatePresence>
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -428,16 +439,25 @@ export function AccountsPage() {
 
             {watchlistAccounts.length > 0 ? (
               <div className="flex flex-col gap-2">
-                {watchlistAccounts.map((acc) => (
-                  <AccountRow
-                    key={acc.id}
-                    account={acc}
-                    sound={sound}
-                    isDisconnecting={disconnectingId === acc.id}
-                    onReconnect={auth.startReconnect}
-                    onDisconnect={setPendingDisconnect}
-                  />
-                ))}
+                <AnimatePresence initial={false}>
+                  {watchlistAccounts.map((acc) => (
+                    <m.div
+                      key={acc.id}
+                      initial={{ opacity: 0, y: -4, scale: 0.99 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                      transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
+                    >
+                      <AccountRow
+                        account={acc}
+                        sound={sound}
+                        isDisconnecting={disconnectingId === acc.id}
+                        onReconnect={auth.startReconnect}
+                        onDisconnect={setPendingDisconnect}
+                      />
+                    </m.div>
+                  ))}
+                </AnimatePresence>
               </div>
             ) : (
               <div className="flex flex-col gap-2">
