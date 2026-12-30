@@ -603,19 +603,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       {
         onSuccess: (result) => {
           const url = absoluteStreamUrl(result.streamUrl);
-          void launchInPlayer(player, result.streamUrl)
-            .then((outcome) => {
-              if (outcome === "copied") {
-                markCopied(`play:${entry.id}`);
-              } else {
-                showLaunchNotice(playerLabel, url);
-              }
-            })
-            .catch((err) => {
-              handleWatchStatusError(
-                err instanceof Error ? err : new Error("Could not copy stream URL."),
-              );
-            });
+          launchInPlayer(player, result.streamUrl);
+          showLaunchNotice(playerLabel, url);
         },
         onSettled: () => setPendingAction(null),
       },
