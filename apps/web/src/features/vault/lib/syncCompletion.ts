@@ -6,7 +6,13 @@ import {
   getListLibraryMoviesInfiniteQueryKey,
 } from "../../../lib/api/vault.ts";
 import type { CursorPageSync } from "../../../lib/api/vault.schemas.ts";
-import { isSyncActive, LATEST_SYNCS_PARAMS, libraryCopiesKey, type Sync } from "./queries.ts";
+import {
+  refreshMovieDetails,
+  isSyncActive,
+  LATEST_SYNCS_PARAMS,
+  libraryCopiesKey,
+  type Sync,
+} from "./queries.ts";
 
 // A run cannot become active again after it finishes. History can lag the direct lookup.
 export function mergeSyncs(incoming: readonly Sync[], existing: readonly Sync[] = []): Sync[] {
@@ -48,6 +54,7 @@ export async function reconcileSync(client: QueryClient, waitForPull: boolean) {
   await Promise.all([
     refresh(getListLibraryMoviesInfiniteQueryKey(), waitForPull),
     refresh(libraryCopiesKey),
+    refreshMovieDetails(client),
     refresh(["watchlist"]),
     refresh(getListConnectionsQueryKey()),
   ]);

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { refreshMovieDetails } from "./queries";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,7 +11,7 @@ import { VaultError } from "@/lib/http";
 import { reconcileWatchlist, reloadWatchlist } from "./watchlist";
 import type { ConnectedAccount } from "./useVaultConnections";
 
-function requiresReconnect(error: unknown) {
+export function requiresReconnect(error: unknown) {
   return (
     error instanceof VaultError &&
     error.problemType === "urn:media-library:connection-reauthorization-required"
@@ -21,18 +22,18 @@ export function useWatchlistRefresh(account?: ConnectedAccount) {
   const pathname = usePathname();
   const client = useQueryClient();
   const id = account?.id;
-  const lastLibraryRevision = useRef<string | null>(null);
   const reconnect = account?.status === "REAUTHORIZATION_REQUIRED";
   const { mutate, isPending, error } = useMutation({
     mutationKey: ["watchlist-refresh", id],
     mutationFn: (force: boolean) => refreshWatchlist({ force }),
     retry: false,
     onSuccess: async (snapshot) => {
-      const version = [id, snapshot.revision].join("/");
-      const changed = lastLibraryRevision.current !== version;
-      lastLibraryRevision.current = version;
+      const key = ["watchlist-revision", id];
+      const changed = client.getQueryData(key) !== snapshot.revision;
+      if (changed) client.setQueryData(key, snapshot.revision);
       await Promise.all([
         reconcileWatchlist(client, snapshot),
+        changed && refreshMovieDetails(client),
         changed && client.invalidateQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() }),
       ]);
     },

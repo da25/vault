@@ -9,10 +9,10 @@ import {
   getListLibraryMoviesInfiniteQueryKey,
   useListLibraryMoviesInfinite,
 } from "@/lib/api/vault";
-import { VaultError, formatErrorDiagnostics } from "@/lib/http";
+import { formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
-import { useWatchlistRefresh } from "../lib/useWatchlistRefresh";
+import { requiresReconnect, useWatchlistRefresh } from "../lib/useWatchlistRefresh";
 import { effectiveWatchFilter, PAGE_SIZE, type LibraryMovie } from "../lib/queries";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { useSyncState } from "../lib/useSyncState";
@@ -55,7 +55,7 @@ export function LibraryView() {
   const searchRef = useRef<HTMLInputElement>(null);
   const {
     debridAccounts,
-    watchlistAccounts,
+    watchlistAccount,
     sound,
     signOutError,
     isConnectionsPending,
@@ -88,11 +88,8 @@ export function LibraryView() {
   const defaultSyncIds =
     activeDebridIds.length > 0 ? activeDebridIds : debridAccounts.map((a) => a.id);
 
-  useWatchlistRefresh(watchlistAccounts[0]);
-  const watched = effectiveWatchFilter(
-    requestedWatchFilter,
-    watchlistAccounts[0]?.status === "ACTIVE",
-  );
+  useWatchlistRefresh(watchlistAccount);
+  const watched = effectiveWatchFilter(requestedWatchFilter, watchlistAccount?.status === "ACTIVE");
   const mediaQuery = useListLibraryMoviesInfinite(
     {
       type: "movie",
@@ -136,9 +133,7 @@ export function LibraryView() {
     signOutError ??
     syncState.error ??
     (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
-  const needsSimklAccounts =
-    watchError?.error instanceof VaultError &&
-    (watchError.error.status === 403 || watchError.error.status === 409);
+  const needsSimklAccounts = requiresReconnect(watchError?.error);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
     mediaQuery.errorUpdatedAt + (watchError?.count ?? 0),
@@ -199,7 +194,7 @@ export function LibraryView() {
                 onChange={(next) => void setSort(next)}
               />
             )}
-            {hasBrowseableItems && watchlistAccounts[0]?.status === "ACTIVE" && (
+            {hasBrowseableItems && watchlistAccount?.status === "ACTIVE" && (
               <SortSelect
                 value={watched}
                 options={WATCHED_FILTER_OPTIONS}

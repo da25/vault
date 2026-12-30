@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 import {
   getCurrentUser,
   getGetCurrentUserQueryKey,
@@ -85,6 +85,16 @@ export function currentUserQuery() {
     staleTime: QUERY_STALE_TIME_MS,
     retry: false,
   });
+}
+
+// Movie details include the owner's copies and watch status. Enrichment is independent.
+export const movieDetails = {
+  predicate: ({ queryKey: [url] }) => typeof url === "string" && /^\/api\/media\/[^/]+$/.test(url),
+} satisfies QueryFilters;
+
+export async function refreshMovieDetails(client: QueryClient) {
+  await client.cancelQueries(movieDetails);
+  await client.invalidateQueries(movieDetails);
 }
 
 export const libraryCopiesKey = ["library-copies"] as const;

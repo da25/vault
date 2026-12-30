@@ -22,6 +22,29 @@ internal class MovieCatalogTests : ApplicationIntegrationTest() {
     @Autowired lateinit var movieCatalog: MovieCatalog
 
     @Test
+    fun `conflicting optional enrichment cannot block or redirect a TMDB identification`() {
+        val tmdb = ExternalMovieId.Tmdb(723450)
+        val simkl = ExternalMovieId.Simkl(723451)
+        val imdb = ExternalMovieId.Imdb("tt723452")
+        val other = ExternalMovieId.Imdb("tt723453")
+        val movie = MovieContribution(MetadataSource.TMDB, listOf(tmdb, imdb), MovieMetadata(title = "Primary"))
+        val conflict = MovieContribution(MetadataSource.SIMKL, listOf(simkl, tmdb, other))
+        val id = movieCatalog.contributeIdentified(movie, conflict)
+        assertThat(movieCatalog.find(imdb)).isEqualTo(id)
+        assertThat(movieCatalog.find(simkl)).isNull()
+        val existing = movieCatalog.contribute(MovieContribution(MetadataSource.SIMKL, listOf(simkl, other)))
+        val bridge = MovieContribution(MetadataSource.SIMKL, listOf(tmdb, simkl))
+        assertThat(movieCatalog.contributeIdentified(movie, bridge)).isEqualTo(id)
+        assertThat(movieCatalog.find(simkl)).isEqualTo(existing)
+        assertThat(existing).isNotEqualTo(id)
+        val valid = ExternalMovieId.Simkl(723454)
+        val supplement = MovieContribution(MetadataSource.SIMKL, listOf(tmdb, valid), MovieMetadata(logoUrl = "logo"))
+        assertThat(movieCatalog.contributeIdentified(movie, supplement)).isEqualTo(id)
+        assertThat(movieCatalog.find(valid)).isEqualTo(id)
+        assertThat(jdbc.queryForObject<String>("SELECT logo_url FROM media WHERE id = ?", id)).isEqualTo("logo")
+    }
+
+    @Test
     fun `namespace and exact ID determine identity even when titles and numeric IDs coincide`() {
         val fields = MovieMetadata(title = "Same", year = 2024)
         val first = MovieContribution(MetadataSource.TMDB, listOf(ExternalMovieId.Tmdb(7)), fields)

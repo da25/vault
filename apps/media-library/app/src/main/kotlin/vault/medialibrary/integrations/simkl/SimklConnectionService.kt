@@ -169,6 +169,7 @@ class SimklConnectionService(
     private fun toActive(row: LinkedAccount, stored: SimklStoredToken): ActiveSimklConnection = ActiveSimklConnection(
         connectionId = row.id,
         authorizationGeneration = row.authorizationGeneration,
+        canWrite = "media:write" in stored.scope.split(' '),
         credentials =
         SimklCredentials(
             accessToken = stored.accessToken,

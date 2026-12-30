@@ -223,7 +223,7 @@ export function AccountsPage() {
     providers,
     allAccounts,
     debridAccounts,
-    watchlistAccounts,
+    watchlistAccount,
     isConnectionsPending,
     connectionsError,
     refetchConnections,
@@ -274,12 +274,7 @@ export function AccountsPage() {
   const availableProviders = providers.length > 0 ? providers : auth.allProviders;
   const libraryProviders = availableProviders.filter((p) => p.capabilities.includes("INVENTORY"));
   const watchlistProviders = availableProviders.filter((p) => p.capabilities.includes("WATCHLIST"));
-  const connectedWatchlistProviderIds = new Set(watchlistAccounts.map((a) => a.provider));
-  const unconnectedWatchlistProviders = watchlistProviders.filter(
-    (p) => !connectedWatchlistProviderIds.has(p.id),
-  );
   const primaryLibraryProvider = libraryProviders[0];
-  const nextWatchlistProvider = unconnectedWatchlistProviders[0];
 
   const [pairingMounted, setPairingMounted] = useState(false);
   const pairingOpen = Boolean(auth.device || auth.isStarting || (auth.target && auth.error));
@@ -292,11 +287,7 @@ export function AccountsPage() {
     (!pairingOpen ? auth.error : undefined);
 
   const disconnectIsWatchlist =
-    pendingDisconnect !== null &&
-    (availableProviders
-      .find((p) => p.id === pendingDisconnect.provider)
-      ?.capabilities.includes("WATCHLIST") ??
-      pendingDisconnect.provider === "simkl");
+    pendingDisconnect !== null && pendingDisconnect.id === watchlistAccount?.id;
 
   return (
     <div className="vault-app">
@@ -453,44 +444,26 @@ export function AccountsPage() {
                     Watchlist
                   </h2>
                 </div>
-                {watchlistAccounts.length > 0 && nextWatchlistProvider && (
-                  <WarmTooltip label={`Add ${nextWatchlistProvider.displayName} account`}>
-                    <button
-                      type="button"
-                      disabled={auth.isPending}
-                      aria-label={`Add ${nextWatchlistProvider.displayName} account`}
-                      onClick={() => {
-                        feedback(sound, "open");
-                        handleStartConnect(nextWatchlistProvider.id);
-                      }}
-                      className="dock-icon-btn"
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                    </button>
-                  </WarmTooltip>
-                )}
               </div>
 
-              {watchlistAccounts.length > 0 ? (
+              {watchlistAccount ? (
                 <div className="flex flex-col gap-2">
                   <AnimatePresence initial={false}>
-                    {watchlistAccounts.map((acc) => (
-                      <m.div
-                        key={acc.id}
-                        initial={{ opacity: 0, y: -4, scale: 0.99 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                        transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
-                      >
-                        <AccountRow
-                          account={acc}
-                          sound={sound}
-                          isDisconnecting={disconnectingId === acc.id}
-                          onReconnect={auth.startReconnect}
-                          onDisconnect={setPendingDisconnect}
-                        />
-                      </m.div>
-                    ))}
+                    <m.div
+                      key={watchlistAccount.id}
+                      initial={{ opacity: 0, y: -4, scale: 0.99 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                      transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
+                    >
+                      <AccountRow
+                        account={watchlistAccount}
+                        sound={sound}
+                        isDisconnecting={disconnectingId === watchlistAccount.id}
+                        onReconnect={auth.startReconnect}
+                        onDisconnect={setPendingDisconnect}
+                      />
+                    </m.div>
                   </AnimatePresence>
                 </div>
               ) : (
@@ -544,8 +517,8 @@ export function AccountsPage() {
         }
         description={
           disconnectIsWatchlist
-            ? `Watchlist and watched-state sync will pause until you reconnect. Your ${pendingDisconnect?.providerLabel ?? "watchlist"} lists and history won't be modified.`
-            : `Library titles from this account will be hidden until you reconnect. Your files on ${pendingDisconnect?.providerLabel ?? "this provider"} won't be touched.`
+            ? "Vault will remove this account’s saved watchlist and watch statuses. Your lists on the provider will stay intact."
+            : "Vault will remove this account’s copies and identifications. Reconnecting requires a new sync and may incur AI charges. Your files on the provider will stay intact."
         }
         confirmLabel="Disconnect"
         onConfirm={() => {

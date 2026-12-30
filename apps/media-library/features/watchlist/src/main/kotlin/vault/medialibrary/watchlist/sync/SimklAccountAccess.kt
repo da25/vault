@@ -13,4 +13,5 @@ class ActiveSimklConnection(
     val authorizationGeneration: UUID,
     val credentials: SimklCredentials,
     val displayName: String?,
+    val canWrite: Boolean = false,
 )

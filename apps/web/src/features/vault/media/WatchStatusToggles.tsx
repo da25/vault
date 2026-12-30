@@ -1,15 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Eye } from "lucide-react";
-import {
-  getGetMediaQueryKey,
-  getListLibraryMoviesInfiniteQueryKey,
-  useUpdateWatchStatus,
-} from "@/lib/api/vault";
+import { useVaultShell } from "../shell/VaultShellContext";
+import { useWatchStatus } from "../lib/useWatchStatus";
 import type { MediaDetailWatchStatus } from "@/lib/api/vault.schemas";
-import { feedback } from "../lib/feedback";
 import { MediaControlButton } from "./MediaControlButton";
 
 export function WatchStatusToggles({
@@ -27,34 +21,15 @@ export function WatchStatusToggles({
   tabIndex?: number;
   onError?: (err: unknown) => void;
 }) {
-  const client = useQueryClient();
-  const [optimistic, setOptimistic] = useState<MediaDetailWatchStatus | null>(null);
-  const current = optimistic ?? status;
-  const inWatchlist = current === "PLAN_TO_WATCH";
-  const watched = current === "WATCHED";
+  const { watchlistAccount } = useVaultShell();
+  const { inWatchlist, watched, isPending, toggle } = useWatchStatus(
+    mediaId,
+    status,
+    sound,
+    onError,
+  );
 
-  const mutation = useUpdateWatchStatus({
-    mutation: {
-      onSuccess: async () => {
-        await Promise.all([
-          client.invalidateQueries({ queryKey: getGetMediaQueryKey(mediaId) }),
-          client.invalidateQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() }),
-          client.invalidateQueries({ queryKey: ["watchlist"] }),
-        ]);
-        setOptimistic(null);
-      },
-      onError: (err) => {
-        setOptimistic(null);
-        onError?.(err);
-      },
-    },
-  });
-
-  function toggle(next: MediaDetailWatchStatus) {
-    feedback(sound, next === "NONE" ? "close" : "open");
-    setOptimistic(next);
-    mutation.mutate({ id: mediaId, data: { status: next } });
-  }
+  if (watchlistAccount?.status !== "ACTIVE") return null;
 
   if (variant === "dock") {
     return (
@@ -62,7 +37,7 @@ export function WatchStatusToggles({
         <button
           type="button"
           tabIndex={tabIndex}
-          disabled={mutation.isPending}
+          disabled={isPending}
           aria-pressed={inWatchlist}
           aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
           title={inWatchlist ? "In Watchlist" : "Add to Watchlist"}
@@ -75,7 +50,7 @@ export function WatchStatusToggles({
         <button
           type="button"
           tabIndex={tabIndex}
-          disabled={mutation.isPending}
+          disabled={isPending}
           aria-pressed={watched}
           aria-label={watched ? "Mark as unwatched" : "Mark as watched"}
           title={watched ? "Watched" : "Mark as Watched"}
@@ -93,7 +68,7 @@ export function WatchStatusToggles({
       <MediaControlButton
         tier="glass"
         tabIndex={tabIndex}
-        disabled={mutation.isPending}
+        disabled={isPending}
         active={inWatchlist}
         aria-pressed={inWatchlist}
         aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
@@ -106,7 +81,7 @@ export function WatchStatusToggles({
       <MediaControlButton
         tier="glass"
         tabIndex={tabIndex}
-        disabled={mutation.isPending}
+        disabled={isPending}
         emerald={watched}
         aria-pressed={watched}
         aria-label={watched ? "Mark as unwatched" : "Mark as watched"}

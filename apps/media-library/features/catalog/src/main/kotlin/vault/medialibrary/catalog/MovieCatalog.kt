@@ -42,6 +42,30 @@ class MovieCatalog(
         return save(movie, matches)
     }
 
+    /** Lock the union once. Optional artwork cannot override or prevent an authoritative TMDB match. */
+    @Transactional
+    fun contributeIdentified(movie: MovieContribution, supplemental: MovieContribution?): UUID {
+        require(movie.source == MetadataSource.TMDB)
+        if (supplemental == null) {
+            return contribute(movie)
+        }
+        require(supplemental.source == MetadataSource.SIMKL)
+        require(movie.identifiers.any { it is ExternalMovieId.Tmdb && it in supplemental.identifiers })
+        val combined = (movie.identifiers + supplemental.identifiers).distinct()
+        if (combined.distinctBy { it.namespace }.size != combined.size) {
+            return contribute(movie)
+        }
+        identities.lock(combined)
+        val matches = try {
+            identities.resolve(combined)
+        } catch (_: MovieConflictException) {
+            // Recheck the primary evidence alone. A conflict in that evidence still fails closed.
+            return save(movie, identities.resolve(movie.identifiers))
+        }
+        val id = save(movie, matches)
+        return save(supplemental, listOf(id))
+    }
+
     /** Independent source rows. A null result means contradictory evidence, never a database failure. */
     @Transactional
     fun contributeBatch(movies: List<MovieContribution>): List<UUID?> {

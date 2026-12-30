@@ -94,11 +94,7 @@ class IdentificationRepository(
     ): IdentificationOutcome = requireNotNull(
         acceptWithMovie(snapshot, result) {
             require(movie.source == MetadataSource.TMDB && ExternalMovieId.Tmdb(result.tmdbId) in movie.identifiers)
-            if (supplemental != null) {
-                require(ExternalMovieId.Tmdb(result.tmdbId) in supplemental.identifiers)
-                movieCatalog.contribute(supplemental)
-            }
-            movieCatalog.contribute(movie)
+            movieCatalog.contributeIdentified(movie, supplemental)
         },
     )
 

@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.service.annotation.PostExchange
+import tools.jackson.databind.JsonNode
 
 internal interface SimklWriteApi {
     @PostExchange("/sync/add-to-list")
@@ -14,7 +15,7 @@ internal interface SimklWriteApi {
         authorization: String,
         @RequestBody
         request: SimklAddToListRequest,
-    ): String?
+    ): JsonNode?
 
     @PostExchange("/sync/history")
     fun addToHistory(
@@ -22,7 +23,7 @@ internal interface SimklWriteApi {
         authorization: String,
         @RequestBody
         request: SimklHistoryRequest,
-    ): String?
+    ): JsonNode?
 
     @PostExchange("/sync/history/remove")
     fun removeFromHistory(
@@ -30,7 +31,7 @@ internal interface SimklWriteApi {
         authorization: String,
         @RequestBody
         request: SimklHistoryRequest,
-    ): String?
+    ): JsonNode?
 
     @PostExchange("/scrobble/checkin")
     fun checkin(

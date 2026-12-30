@@ -5,6 +5,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.absent
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.okJson
+import com.github.tomakehurst.wiremock.client.WireMock.post
+import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import org.assertj.core.api.Assertions.assertThat
@@ -13,11 +15,13 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.transaction.annotation.Transactional
 import vault.medialibrary.integrations.simkl.SimklConnectionService
 import vault.medialibrary.library.WatchStatus
@@ -206,6 +210,43 @@ internal class SimklPublicationTests : ApplicationIntegrationTest() {
         assertThat(repository.getSyncState(account)?.activity?.removed).isEqualTo(next)
         assertThat(page(other)).isEqualTo(otherPage)
         assertThat(repository.getSyncState(otherAccount)).isEqualTo(otherBefore)
+    }
+
+    @Test
+    @Sql("/sql/library.sql")
+    fun `a rejected status write preserves saved data and a busy account cannot block another owner`(
+        @Autowired
+        accounts: SimklConnectionService,
+    ) {
+        val alice = Browser()
+        val bob = Browser()
+        fun connect(browser: Browser, name: String, external: String) = accounts.saveConnection(
+            browser.signIn(name).id,
+            SimklUserProfile(external, name),
+            SimklTokenResponse(name, "refresh", 604800, "media:read media:write"),
+        )
+        val first = connect(alice, "google-42", "123")
+        val second = connect(bob, "google-bob", "124")
+        alice.csrf()
+        bob.csrf()
+        fun markWatched(browser: Browser) = browser.request(
+            put("/api/media/0194b8a0-0000-7000-8000-000000000101/watch-status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"status":"WATCHED"}"""),
+        )
+        val path = urlPathEqualTo("/sync/history")
+        server.stubFor(post(path).willReturn(okJson("""{"error":"RATE_LIMIT"}""").withStatus(400)))
+        assertThat(markWatched(alice)).hasStatus(429)
+        assertThat(markWatched(alice)).hasStatus(429)
+        server.verify(1, postRequestedFor(path))
+        server.stubFor(post(path).willReturn(okJson("""{"added":{"movies":0},"not_found":{"movies":[{}]}}""")))
+        assertThat(markWatched(bob)).hasStatus(502)
+        assertThat(repository.getSyncState(first)).isNull()
+        assertThat(repository.getSyncState(second)).isNull()
+        server.stubFor(post(path).willReturn(okJson("""{"added":{"movies":1},"not_found":{"movies":[]}}""")))
+        assertThat(markWatched(bob)).hasStatus(204)
+        assertThat(repository.getSyncState(second)?.revision).isNotNull()
+        assertThat(repository.getSyncState(first)).isNull()
     }
 
     companion object {

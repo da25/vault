@@ -16,8 +16,10 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { requiresReconnect } from "../lib/useWatchlistRefresh";
 import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import {
+  getListLibraryMoviesInfiniteQueryKey,
   getListConnectionsQueryKey,
   useCreatePlayback,
   useGetMedia,
@@ -75,7 +77,7 @@ const HERO_LOGO_STYLE = {
 export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const router = useRouter();
   const client = useQueryClient();
-  const { debridAccounts, player, sound } = useVaultShell();
+  const { debridAccounts, watchlistAccount, player, sound } = useVaultShell();
   const { copiedKey, markCopied } = useCopyFeedback<string>();
 
   const heroRef = useRef<HTMLDivElement>(null);
@@ -144,7 +146,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const playback = useCreatePlayback({
     mutation: {
       onError: (err) => {
-        if (err instanceof VaultError && err.status === 409) {
+        if (requiresReconnect(err)) {
           void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
         }
       },
@@ -153,8 +155,10 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const activeError = watchError?.error ?? playback.error;
   const rawError = activeError instanceof Error ? activeError.message : null;
-  const needsAccounts =
-    activeError instanceof VaultError && (activeError.status === 403 || activeError.status === 409);
+  const needsAccounts = requiresReconnect(activeError);
+  const staleCopy =
+    activeError instanceof VaultError &&
+    activeError.problemType === "urn:media-library:playback-copy-unavailable";
   const { visibleMessage, dismiss } = useDismissibleError(
     rawError,
     (watchError?.count ?? 0) + playback.failureCount,
@@ -517,7 +521,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             mediaId={movie.id}
             title={movie.title}
             status={movie.watchStatus}
-            scrolled={scrolledPastHero}
+            scrolled={scrolledPastHero && watchlistAccount?.status === "ACTIVE"}
             sound={sound}
             onError={handleWatchStatusError}
           />
@@ -1071,19 +1075,27 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       <ErrorToast
         message={visibleMessage}
         diagnostics={visibleMessage && !needsAccounts ? formatErrorDiagnostics(activeError) : null}
-        actionLabel={needsAccounts ? "Accounts" : undefined}
+        actionLabel={needsAccounts ? "Accounts" : staleCopy ? "Refresh copies" : undefined}
         onRetry={
           needsAccounts
             ? () => router.push("/account")
-            : !watchError && playback.error && lastPlaybackAttempt
+            : staleCopy
               ? () => {
-                  if (lastPlaybackAttempt.mode === "play") {
-                    handlePlayCopy(lastPlaybackAttempt.entry);
-                  } else {
-                    handleCopyLink(lastPlaybackAttempt.entry);
-                  }
+                  dismiss();
+                  void mediaQuery.refetch();
+                  void client.invalidateQueries({
+                    queryKey: getListLibraryMoviesInfiniteQueryKey(),
+                  });
                 }
-              : undefined
+              : !watchError && playback.error && lastPlaybackAttempt
+                ? () => {
+                    if (lastPlaybackAttempt.mode === "play") {
+                      handlePlayCopy(lastPlaybackAttempt.entry);
+                    } else {
+                      handleCopyLink(lastPlaybackAttempt.entry);
+                    }
+                  }
+                : undefined
         }
         onDismiss={() => {
           setWatchError(null);

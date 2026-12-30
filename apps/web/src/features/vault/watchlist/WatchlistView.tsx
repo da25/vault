@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDownAZ, CalendarArrowDown, ClockArrowDown } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { VaultError, formatErrorDiagnostics } from "@/lib/http";
+import { formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
@@ -34,12 +34,12 @@ const WATCHLIST_SORT_OPTIONS: readonly SortOption<WatchlistSort>[] = [
 const WATCHLIST_SORT_VALUES = ["RELEASED", "RECENT", "TITLE"] as const;
 
 /** `/watchlist` route view: mounts ONLY Simkl watchlist hooks. Zero Library/Sync overhead. */
-import { useWatchlistRefresh } from "../lib/useWatchlistRefresh";
+import { requiresReconnect, useWatchlistRefresh } from "../lib/useWatchlistRefresh";
 export function WatchlistView() {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
-    watchlistAccounts,
+    watchlistAccount,
     sound,
     signOutError,
     isConnectionsPending,
@@ -63,10 +63,10 @@ export function WatchlistView() {
     enabled: true,
   });
 
-  const refresh = useWatchlistRefresh(watchlistAccounts[0]);
+  const refresh = useWatchlistRefresh(watchlistAccount);
   const state = watchlistQuery.data?.pages[0]?.state;
   useWatchlistDetails(
-    watchlistAccounts[0]?.id,
+    watchlistAccount?.id,
     watchlistQuery.data?.pages.flatMap((page) => page.items) ?? [],
     state === "READY" && !refresh.reconnect,
   );
@@ -76,9 +76,7 @@ export function WatchlistView() {
     signOutError ??
     (refresh.error ? watchlistRefreshMessage(refresh.error) : null) ??
     (watchlistQuery.error instanceof Error ? watchlistQuery.error.message : null);
-  const needsSimklAccounts =
-    watchError?.error instanceof VaultError &&
-    (watchError.error.status === 403 || watchError.error.status === 409);
+  const needsSimklAccounts = requiresReconnect(watchError?.error);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
     watchlistQuery.errorUpdatedAt + (watchError?.count ?? 0),
@@ -106,7 +104,7 @@ export function WatchlistView() {
     }
   }
   const reconnect = refresh.reconnect || state === "RECONNECT_REQUIRED";
-  const connected = !reconnect && state !== "DISCONNECTED" && Boolean(watchlistAccounts.length);
+  const connected = !reconnect && state !== "DISCONNECTED" && Boolean(watchlistAccount);
   const items = connected
     ? [...watchlistById.values()].map((item) => ({
         ...item,
@@ -181,7 +179,7 @@ export function WatchlistView() {
             <EmptyState
               message="Reconnect Simkl in Accounts to view your watchlist."
               action={
-                <Link className="sym-pill" href="/accounts">
+                <Link className="sym-pill" href="/account">
                   Accounts
                 </Link>
               }
@@ -192,7 +190,20 @@ export function WatchlistView() {
               capability="WATCHLIST"
               onConnected={() => refreshConnections()}
             />
-          ) : state === "PENDING" && refresh.isPending ? (
+          ) : state === "PENDING" && !refresh.isPending ? (
+            <EmptyState
+              message={
+                refresh.error
+                  ? watchlistRefreshMessage(refresh.error)
+                  : "Your first watchlist refresh is still pending."
+              }
+              action={
+                <button type="button" className="sym-pill" onClick={refresh.refresh}>
+                  Refresh
+                </button>
+              }
+            />
+          ) : state === "PENDING" ? (
             <GateStatus loading label="Refreshing watchlist" />
           ) : isEmpty ? (
             <EmptyState message="Your Simkl Plan to Watch list is empty." />

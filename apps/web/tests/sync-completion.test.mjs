@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
+  getGetMediaQueryKey,
+  getGetMediaEnrichmentQueryKey,
   getListLibraryMoviesInfiniteQueryKey,
   getGetSyncQueryKey,
   getListSyncsQueryKey,
@@ -42,7 +44,9 @@ for (const { label, sync, size, wait } of [
     const key = getListLibraryMoviesInfiniteQueryKey({ search: "Arrival" });
     const copies = [...libraryCopiesKey, "movie"];
     const watch = watchlistQueryKey({ search: "Arrival" });
-    for (const k of [key, copies, watch]) client.setQueryData(k, "before");
+    const detail = getGetMediaQueryKey("movie");
+    const enrichment = getGetMediaEnrichmentQueryKey("movie");
+    for (const k of [key, copies, watch, detail, enrichment]) client.setQueryData(k, "before");
     const observer = new QueryObserver(client, {
       queryKey: key,
       staleTime: Infinity,
@@ -53,6 +57,8 @@ for (const { label, sync, size, wait } of [
       const defer = offersLibraryUpdate([sync], size);
       assert.equal(defer, wait);
       await reconcileSync(client, defer);
+      assert.equal(client.getQueryState(detail).isInvalidated, true);
+      assert.equal(client.getQueryState(enrichment).isInvalidated, false);
       assert.equal(client.getQueryState(copies).isInvalidated, true);
       assert.equal(client.getQueryState(watch).isInvalidated, true);
       assert.equal(client.getQueryData(key), wait ? "before" : "after");

@@ -17,6 +17,7 @@ import { playCrtShutdownSound, playZoomEntrySound } from "../lib/ceremonyAudio";
 import { usePlayerPreference, useSoundPreference, type PlayerId } from "../lib/preferences";
 import {
   currentUserQuery,
+  effectiveWatchFilter,
   PAGE_SIZE,
   type AppUser,
   type LibrarySort,
@@ -89,7 +90,7 @@ export interface VaultShellValue {
   providersById: Map<Provider["id"], Provider>;
   allAccounts: ConnectedAccount[];
   debridAccounts: ConnectedAccount[];
-  watchlistAccounts: ConnectedAccount[];
+  watchlistAccount?: ConnectedAccount;
   isConnectionsPending: boolean;
   connectionsError: unknown;
   refetchConnections: () => void;
@@ -132,7 +133,7 @@ function VaultAuthenticatedShell({
     () => !reducedMotion && !hasShownEntryCeremony(),
   );
   // Wait until `/` (`VaultEntryRedirect`, which renders its own breathing `Vault` splash)
-  // has navigated to `/library`, `/watchlist`, or `/accounts` so two `Vault` wordmarks never overlap.
+  // has navigated to `/library`, `/watchlist`, or `/account` so two `Vault` wordmarks never overlap.
   const entering = entryPending && !conn.isPending && pathname !== "/" && !reducedMotion;
 
   // Trigger the Zoom-Through cinema entry once per tab session once initial connections settle.
@@ -190,7 +191,7 @@ function VaultAuthenticatedShell({
         providersById: conn.providersById,
         allAccounts: conn.allAccounts,
         debridAccounts: conn.debridAccounts,
-        watchlistAccounts: conn.watchlistAccount ? [conn.watchlistAccount] : [],
+        watchlistAccount: conn.watchlistAccount,
         isConnectionsPending: conn.isPending,
         connectionsError: conn.error,
         refetchConnections: conn.refetch,
@@ -267,7 +268,7 @@ function VaultAuthenticatedShell({
 }
 
 /**
- * Shared layout boundary for all Vault routes (`/`, `/library`, `/watchlist`, `/accounts`).
+ * Shared layout boundary for all Vault routes (`/`, `/library`, `/watchlist`, `/account`).
  * Owns authentication, preferences, cinema ceremonies, and connected account state once across route transitions.
  */
 export function VaultShellProvider({ children }: { children: React.ReactNode }) {
@@ -294,7 +295,10 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     const params = new URLSearchParams(window.location.search);
     if ((pathname === "/library" || pathname === "/") && !params.has("conn")) {
       const sort = pathname === "/" ? "RECENT" : parseLibrarySort(params.get("sort"));
-      const watched = pathname === "/" ? "ALL" : parseLibraryWatched(params.get("watched"));
+      const requested = pathname === "/" ? "ALL" : parseLibraryWatched(params.get("watched"));
+      // A filtered cold load must wait for the account state. LibraryView issues the right query.
+      if (requested !== "ALL" && conn.isPending) return;
+      const watched = effectiveWatchFilter(requested, conn.watchlistAccount?.status === "ACTIVE");
       const search = pathname === "/" ? "" : (params.get("q") ?? "").trim();
       void client.prefetchInfiniteQuery({
         ...getListLibraryMoviesInfiniteQueryOptions(

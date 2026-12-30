@@ -2,6 +2,7 @@ package vault.medialibrary.simkl.sync
 
 import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
+import tools.jackson.databind.JsonNode
 import vault.medialibrary.simkl.SimklProperties
 import vault.medialibrary.simkl.SimklRateLimitException
 import vault.medialibrary.simkl.SimklUpstreamException
@@ -37,15 +38,17 @@ class SimklWrites internal constructor(
     private val writeLock = ReentrantLock()
     private var nextWriteAllowedAt: Instant = Instant.EPOCH
 
-    @Volatile
-    private var writeLockedUntil: Instant = Instant.EPOCH
     fun addMovieToWatchlist(creds: SimklCredentials, ids: SimklMovieIds) {
         val dto = toWriteIds(ids)
-        callAuthorizedWrite {
+        val movies = callAuthorizedWrite {
             syncApi.addToList(
                 bearer(creds.accessToken),
                 SimklAddToListRequest(movies = listOf(SimklAddToListRequest.EntryDto(PLAN_TO_WATCH_LIST, dto))),
             )
+        }.confirmedMovies("added")
+        val item = movies.takeIf { it.isArray }?.singleOrNull()
+        if (item?.path("to")?.asString("") != PLAN_TO_WATCH_LIST) {
+            throw SimklUpstreamException("Simkl did not confirm the planned movie")
         }
     }
 
@@ -53,22 +56,28 @@ class SimklWrites internal constructor(
     fun markMovieWatched(creds: SimklCredentials, ids: SimklMovieIds, watchedAt: OffsetDateTime) {
         val dto = toWriteIds(ids)
         val formatted = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(watchedAt)
-        callAuthorizedWrite {
+        val movies = callAuthorizedWrite {
             syncApi.addToHistory(
                 bearer(creds.accessToken),
                 SimklHistoryRequest(movies = listOf(SimklHistoryRequest.EntryDto(dto, formatted))),
             )
+        }.confirmedMovies("added")
+        if (!movies.isIntegralNumber || movies.asLong() != 1L) {
+            throw SimklUpstreamException("Simkl did not confirm the watched movie")
         }
     }
 
     /** Removes a movie from Simkl watchlist and watched history (`POST /sync/history/remove`). */
     fun removeMovieFromLists(creds: SimklCredentials, ids: SimklMovieIds) {
         val dto = toWriteIds(ids)
-        callAuthorizedWrite {
+        val movies = callAuthorizedWrite {
             syncApi.removeFromHistory(
                 bearer(creds.accessToken),
                 SimklHistoryRequest(movies = listOf(SimklHistoryRequest.EntryDto(dto))),
             )
+        }.confirmedMovies("deleted")
+        if (!movies.isIntegralNumber || movies.asLong() !in 0L..1L) {
+            throw SimklUpstreamException("Simkl did not confirm movie removal")
         }
     }
 
@@ -92,17 +101,25 @@ class SimklWrites internal constructor(
         )
     }
 
-    private fun callAuthorizedWrite(block: () -> String?) {
+    // A 201 may include rejected input. Never publish a local change from an ambiguous response.
+    private fun JsonNode?.confirmedMovies(operation: String): JsonNode {
+        val rejected = this?.path("not_found")?.path("movies")
+        if (rejected == null || !rejected.isArray || !rejected.isEmpty || has("error")) {
+            throw SimklUpstreamException("Simkl did not accept the movie update")
+        }
+        return path(operation).path("movies")
+    }
+
+    private fun <T> callAuthorizedWrite(block: () -> T): T {
         awaitWriteSlot()
         try {
-            simklRequest(clock, block)
+            return simklRequest(clock, block)
         } catch (_: HttpClientErrorException.Forbidden) {
             throw SimklInsufficientScopeException()
         } catch (ex: HttpClientErrorException) {
             if (ex.statusCode.value() == 400 &&
                 ex.responseBodyAsString.contains(SIMKL_WRITE_RATE_LIMIT_MARKER, ignoreCase = true)
             ) {
-                writeLockedUntil = clock.instant().plus(settings.writeLockoutDuration)
                 throw SimklRateLimitException("Simkl write rate limit reached", settings.writeLockoutDuration.seconds)
             }
             throw SimklUpstreamException("Simkl rejected the movie update")
@@ -110,12 +127,6 @@ class SimklWrites internal constructor(
     }
 
     private fun awaitWriteSlot() {
-        val now = clock.instant()
-        val lockedUntil = writeLockedUntil
-        if (now.isBefore(lockedUntil)) {
-            val remaining = Duration.between(now, lockedUntil).seconds.coerceAtLeast(1L)
-            throw SimklRateLimitException("Simkl write rate limit active; retry in ${remaining}s", remaining)
-        }
         val waitMillis =
             writeLock.withLock {
                 val current = clock.instant()

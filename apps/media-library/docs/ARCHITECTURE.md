@@ -441,6 +441,10 @@ V16 preserves watch statuses and resets freshness for one full import. An all-nu
 
 For `400 max_items`, split once by the three movie statuses. Preserve the delta cursor or ID-only projection. Check movie activity around the split, reject duplicates and abandon the batch if a bucket fails or the snapshot changes. A single oversized bucket stops reconciliation with a message identifying the affected status. PostgreSQL membership uses one array parameter. Concurrent publication checks the grant generation, reconnect flag and previous checkpoint under the account lock.
 
+A manual watch-status change goes through `WatchStatusWriter`. It serializes writes per account in this process and publishes the local status only after Simkl acknowledges the movie. A successful HTTP status alone is insufficient. Publication checks the authorization generation and advances the revision so an older refresh cannot replace the edit. Shared pacing applies across accounts, while a write cooldown is specific to the affected linked account. Playback check-in is best effort and skips read-only grants. It does not mark the movie watched.
+
+Movie detail includes the owner's copies and watch status. Invalidate it when inventory or watch status changes and discard it on account changes. Related movies cache the resolved ID separately so they read the same detail as the movie page. Public enrichment has its own cache lifetime.
+
 The 15-minute interval is a freshness check on demand. Manual refresh skips freshness and respects per-account backoff. Shared request pacing still applies. When Simkl omits Retry-After, use a one-second delay for short rate limits and the next midnight in America/New_York for an exhausted daily allowance. Unknown limits use a one-minute delay. Backoff and in-flight work remain process-local. Use [SimklPublicationTests](../app/src/test/kotlin/vault/medialibrary/SimklPublicationTests.kt) to trace the offline HTTP and PostgreSQL integration test. See the [Simkl sync guide](https://api.simkl.org/guides/sync).
 
 ## 14 · Watchlist
