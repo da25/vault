@@ -46,6 +46,7 @@ import {
   ArtworkImage,
   CAST_AVATAR_ARTWORK,
   HERO_BACKDROP_ARTWORK,
+  HERO_BACKDROP_SIZES,
   HERO_LOGO_ARTWORK,
 } from "./ArtworkImage";
 import { DetailDockMorph } from "./DetailDockMorph";
@@ -550,6 +551,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     <ArtworkImage
                       src={movie.backdropUrl}
                       artwork={HERO_BACKDROP_ARTWORK}
+                      sizes={HERO_BACKDROP_SIZES}
                       alt={movie.title}
                       width={1920}
                       height={1080}

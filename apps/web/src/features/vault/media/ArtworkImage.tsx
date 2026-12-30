@@ -3,8 +3,11 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { resolveArtworkSources, type ArtworkOptions } from "../lib/artwork";
 
+export const CARD_BACKDROP_ARTWORK: ArtworkOptions = { width: 960, widths: [480, 720, 960] };
+export const CARD_BACKDROP_SIZES = "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw";
 export const CARD_LOGO_ARTWORK: ArtworkOptions = { width: 480, trim: 10 };
-export const HERO_BACKDROP_ARTWORK: ArtworkOptions = { width: 1600 };
+export const HERO_BACKDROP_ARTWORK: ArtworkOptions = { width: 1600, widths: [800, 1280, 1600] };
+export const HERO_BACKDROP_SIZES = "100vw";
 export const HERO_LOGO_ARTWORK: ArtworkOptions = { width: 640, trim: 10 };
 export const CAST_AVATAR_ARTWORK: ArtworkOptions = {
   width: 240,
@@ -21,6 +24,7 @@ export const CAST_AVATAR_ARTWORK: ArtworkOptions = {
 export function ArtworkImage({
   src,
   artwork,
+  sizes,
   alt,
   width,
   height,
@@ -34,6 +38,7 @@ export function ArtworkImage({
 }: {
   src?: string | null;
   artwork?: ArtworkOptions;
+  sizes?: string;
   alt: string;
   width: number;
   height: number;
@@ -55,11 +60,15 @@ export function ArtworkImage({
 
   if (!activeSrc) return <>{fallback}</>;
 
+  const activeSrcSet = step === 0 ? resolved.srcSet : undefined;
+
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={activeSrc}
+        srcSet={activeSrcSet}
+        sizes={activeSrcSet ? sizes : undefined}
         alt={alt}
         width={width}
         height={height}
