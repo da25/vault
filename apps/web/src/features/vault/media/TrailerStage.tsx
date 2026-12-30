@@ -409,10 +409,10 @@ export function TrailerStage({
                   feedback(sound, "open");
                   captureTrailerHandoff();
                 }}
-                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-[background-color,border-color,color,transform] duration-200 ease-out hover:scale-[1.06] active:scale-[0.95] ${
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-[0.94] ${
                   hasPlayableEntries
-                    ? "border border-transparent bg-white text-zinc-950"
-                    : "border border-white/[0.16] bg-black/60 text-white backdrop-blur-md hover:bg-black/75"
+                    ? "border-transparent bg-white text-zinc-950 hover:bg-white/90"
+                    : "border-white/[0.14] bg-black/45 text-white/80 backdrop-blur-md hover:border-white/30 hover:bg-white/[0.16] hover:text-white"
                 }`}
               >
                 {hasPlayableEntries ? (
