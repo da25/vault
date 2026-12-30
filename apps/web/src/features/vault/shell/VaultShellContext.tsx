@@ -109,6 +109,7 @@ export function useVaultShell(): VaultShellValue {
 function VaultAuthenticatedShell({
   user,
   conn,
+  pathname,
   signingOut,
   onSignOut,
   signOutError,
@@ -116,6 +117,7 @@ function VaultAuthenticatedShell({
 }: {
   user: AppUser;
   conn: ReturnType<typeof useVaultConnections>;
+  pathname: string;
   signingOut: boolean;
   onSignOut: (soundEnabled: boolean) => void;
   signOutError: string | null;
@@ -127,7 +129,9 @@ function VaultAuthenticatedShell({
   const [entryPending, setEntryPending] = useState(
     () => !reducedMotion && !hasShownEntryCeremony(),
   );
-  const entering = entryPending && !conn.isPending && !reducedMotion;
+  // Wait until `/` (`VaultEntryRedirect`, which renders its own breathing `Vault` splash)
+  // has navigated to `/library`, `/watchlist`, or `/accounts` so two `Vault` wordmarks never overlap.
+  const entering = entryPending && !conn.isPending && pathname !== "/" && !reducedMotion;
 
   // Trigger the Zoom-Through cinema entry once per tab session once initial connections settle.
   useEffect(() => {
@@ -388,6 +392,7 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     <VaultAuthenticatedShell
       user={me.data}
       conn={conn}
+      pathname={pathname}
       signingOut={signingOut}
       onSignOut={handleSignOut}
       signOutError={signOut.error instanceof Error ? signOut.error.message : null}
