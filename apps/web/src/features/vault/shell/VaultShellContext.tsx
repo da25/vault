@@ -158,7 +158,7 @@ function VaultAuthenticatedShell({
         times: [0, 0.14, 0.48, 0.82, 1],
         ease: EASE_OUT_EXPO,
       }}
-      className="min-h-dvh origin-center overflow-hidden"
+      className="fixed inset-0 origin-center overflow-hidden"
     >
       {children}
     </m.div>
@@ -168,7 +168,7 @@ function VaultAuthenticatedShell({
       initial={{ opacity: 0, scale: 0.95, filter: "blur(6px)" }}
       animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
       transition={{ duration: 0.72, delay: 0.12, ease: EASE_OUT_EXPO }}
-      className="min-h-dvh origin-center"
+      className="fixed inset-0 origin-center overflow-hidden"
     >
       {children}
     </m.div>
@@ -372,7 +372,7 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     );
   }
 
-  if (me.isPending || !me.data) {
+  if (me.isPending || !me.data || conn.isPending) {
     return <VaultGateStage mode="loading" label="Opening Vault" />;
   }
 
