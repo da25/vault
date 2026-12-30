@@ -135,6 +135,7 @@ export function DetailDockMorph({
         style={{ filter: `url(#${filterId})` }}
       >
         <m.div
+          initial={false}
           animate={{
             x: scrolled ? (pill1TargetX + pill2TargetX) / 2 : 0,
             width: scrolled ? 0 : 44,
@@ -144,11 +145,13 @@ export function DetailDockMorph({
           className="absolute h-[28px] rounded-full bg-[#19191d]"
         />
         <m.div
+          initial={false}
           animate={{ x: scrolled ? pill1TargetX : -18 }}
           transition={SPLIT_SPRING}
           className="absolute h-[30px] w-[30px] rounded-full bg-[#19191d]"
         />
         <m.div
+          initial={false}
           animate={{ x: scrolled ? pill2TargetX : 18 }}
           transition={{ ...SPLIT_SPRING, delay: scrolled ? 0.025 : 0 }}
           className="absolute h-[30px] w-[30px] rounded-full bg-[#19191d]"
@@ -157,20 +160,22 @@ export function DetailDockMorph({
 
       {/* LAYER 2: Crisp 1px hairline rims, native Links, and WatchStatus controls (unfiltered) */}
       <div className="relative flex h-[30px] items-center justify-center">
-        {/* Resting capsule hairline rim */}
+        {/* Resting capsule hairline rim — matches VaultTabs width (74px) for zero dock shift */}
         <m.div
           aria-hidden="true"
+          initial={false}
           animate={{
             opacity: scrolled ? 0 : 1,
             scaleX: scrolled ? 1.08 : 1,
           }}
           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="pointer-events-none absolute h-[30px] w-[68px] rounded-full border border-white/[0.11]"
+          className="pointer-events-none absolute h-[30px] w-[74px] rounded-full border border-white/[0.11]"
         />
 
         {/* Movie Title focusing in on the left (click scrolls back to top) */}
         <m.button
           type="button"
+          initial={false}
           tabIndex={scrolled ? 0 : -1}
           aria-hidden={!scrolled}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
@@ -190,7 +195,8 @@ export function DetailDockMorph({
 
         {/* Pill 1 carriage: Library Link (at top) → Watchlist Bookmark toggle (scrolled) */}
         <m.div
-          animate={{ x: scrolled ? pill1TargetX : -17 }}
+          initial={false}
+          animate={{ x: scrolled ? pill1TargetX : -18 }}
           transition={SPLIT_SPRING}
           className="absolute grid h-[30px] w-[30px] place-items-center"
         >
@@ -226,7 +232,8 @@ export function DetailDockMorph({
 
         {/* Pill 2 carriage: Watchlist Link (at top) → Watched Eye toggle (scrolled) */}
         <m.div
-          animate={{ x: scrolled ? pill2TargetX : 17 }}
+          initial={false}
+          animate={{ x: scrolled ? pill2TargetX : 18 }}
           transition={{ ...SPLIT_SPRING, delay: scrolled ? 0.025 : 0 }}
           className="absolute grid h-[30px] w-[30px] place-items-center"
         >
