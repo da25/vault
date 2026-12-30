@@ -18,6 +18,7 @@ function preloadTrailerStage(): void {
   if (trailerStagePreloaded || typeof window === "undefined") return;
   trailerStagePreloaded = true;
   void import("./TrailerStage");
+  void import("./TrailerPlayer");
 }
 
 const EAGER_CARD_COUNT = 9;

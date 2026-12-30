@@ -167,12 +167,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const movie = mediaQuery.data;
   const youtubeTrailerKey = movie?.youtubeTrailerKey ?? null;
-  const saveData =
-    typeof navigator !== "undefined" &&
-    Boolean(
-      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
-    );
-  const trailerAllowed = (!reducedMotion && !saveData) || manualTrailerEnabled;
+  const trailerAllowed = !reducedMotion || manualTrailerEnabled;
   const trailerVisible =
     Boolean(youtubeTrailerKey) &&
     trailerAllowed &&
