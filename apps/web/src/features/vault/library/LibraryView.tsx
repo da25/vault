@@ -321,6 +321,7 @@ export function LibraryView() {
               isFetchNextPageError={mediaQuery.isFetchNextPageError}
               onLoadMore={() => void mediaQuery.fetchNextPage()}
               sound={sound}
+              defaultHasPlayableEntries
               renderStageFooter={(media) => (
                 <WatchStatusToggles
                   mediaId={media.id}
