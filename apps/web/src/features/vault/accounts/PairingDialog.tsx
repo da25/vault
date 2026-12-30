@@ -53,7 +53,7 @@ export function PairingDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="vault-dialog !w-auto !overflow-visible !border-0 !bg-transparent !p-0 !shadow-none"
+      className="vault-dialog !w-[min(92vw,380px)] !overflow-visible !border-0 !bg-transparent !p-0 !shadow-none"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           feedback(sound, "close");
@@ -68,7 +68,7 @@ export function PairingDialog({
     >
       <div className="vault-connect-frame">
         {waiting && <div className="vault-connect-aura" aria-hidden="true" />}
-        <div className="vault-connect-surface flex !w-[min(92vw,380px)] flex-col gap-5 p-5">
+        <div className="vault-connect-surface flex !w-full flex-col gap-5 p-5">
           <header className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <ProviderLogo logoUrl={logoUrl} label={providerLabel} size={20} />
