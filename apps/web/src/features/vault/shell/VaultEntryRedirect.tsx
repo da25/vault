@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { GateStatus } from "../ui/GateStatus";
 import { useVaultShell } from "./VaultShellContext";
+import { VaultGateStage } from "./VaultGateStage";
 
 /**
  * Smart `/` entry redirector:
@@ -34,7 +34,8 @@ export function VaultEntryRedirect() {
 
   if (connectionsError) {
     return (
-      <GateStatus
+      <VaultGateStage
+        mode="error"
         error={
           connectionsError instanceof Error ? connectionsError.message : "Could not load accounts."
         }
@@ -43,5 +44,5 @@ export function VaultEntryRedirect() {
     );
   }
 
-  return <GateStatus loading label="Opening Vault" />;
+  return <VaultGateStage mode="loading" label="Opening Vault" />;
 }

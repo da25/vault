@@ -1,8 +1,8 @@
 "use client";
 
-import { VaultGateStage } from "../shell/VaultGateStage";
+import { LoaderCircle } from "lucide-react";
 
-/** Full-viewport centered Letterbox loading or error-retry gate used by route boundaries. */
+/** Full-viewport centered loading or error-retry gate used by in-app route boundaries. */
 export function GateStatus({
   loading,
   label = "Opening Vault",
@@ -15,8 +15,33 @@ export function GateStatus({
   onRetry?: () => void;
 }) {
   if (loading) {
-    return <VaultGateStage mode="loading" label={label} />;
+    return (
+      <div className="vault-app">
+        <main className="vault-gate" role="status" aria-label={label}>
+          <LoaderCircle
+            size={18}
+            className="text-zinc-500 motion-safe:animate-spin [animation-duration:1.8s]"
+            aria-hidden="true"
+          />
+        </main>
+      </div>
+    );
   }
 
-  return <VaultGateStage mode="error" error={error} onRetry={onRetry} />;
+  return (
+    <div className="vault-app">
+      <main className="vault-gate">
+        <div className="vault-gate-card">
+          <p className="vault-gate-error" role="alert">
+            {error ?? "Could not connect to Vault."}
+          </p>
+          {onRetry && (
+            <button type="button" className="sym-pill" onClick={onRetry}>
+              Retry
+            </button>
+          )}
+        </div>
+      </main>
+    </div>
+  );
 }
