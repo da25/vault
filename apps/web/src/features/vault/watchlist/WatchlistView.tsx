@@ -22,6 +22,7 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
+import { VaultPageTransition } from "../ui/VaultViewTransition";
 
 const WATCHLIST_SORT_OPTIONS: readonly SortOption<WatchlistSort>[] = [
   { value: "RELEASED", label: "Recently released", icon: CalendarArrowDown },
@@ -149,75 +150,79 @@ export function WatchlistView() {
         }
       />
 
-      {isDisconnected ? (
-        <ConnectFlow
-          sound={sound}
-          capability="WATCHLIST"
-          onConnected={() => refreshConnections()}
-        />
-      ) : isEmpty ? (
-        <EmptyState message="Your Simkl Plan to Watch list is empty." />
-      ) : isNoMatch ? (
-        <EmptyState
-          message="No matching titles."
-          action={
-            <button
-              type="button"
-              className="sym-pill"
-              onClick={() => {
-                feedback(sound, "close");
-                void setSearch("");
-                setSearchOpen(false);
-              }}
-            >
-              Clear search
-            </button>
-          }
-        />
-      ) : isEmptyError ? (
-        <EmptyState
-          message={
-            watchlistQuery.error instanceof Error
-              ? watchlistQuery.error.message
-              : "Could not load watchlist."
-          }
-          action={
-            <button
-              type="button"
-              className="sym-pill"
-              onClick={() => {
-                feedback(sound, "open");
-                reset();
-                void watchlistQuery.refetch();
-              }}
-            >
-              Retry
-            </button>
-          }
-        />
-      ) : (
-        <MediaGrid
-          items={items}
-          filterKey={filterKey}
-          isPending={watchlistQuery.isPending}
-          hasNextPage={Boolean(watchlistQuery.hasNextPage)}
-          isFetchingNextPage={watchlistQuery.isFetchingNextPage}
-          isFetchNextPageError={watchlistQuery.isFetchNextPageError}
-          onLoadMore={() => void watchlistQuery.fetchNextPage()}
-          sound={sound}
-          renderStageFooter={(media) => (
-            <WatchStatusToggles
-              mediaId={media.id}
-              status={media.watchStatus}
+      <VaultPageTransition>
+        <div className="flex-1">
+          {isDisconnected ? (
+            <ConnectFlow
               sound={sound}
-              variant="stage"
-              onError={(err) =>
-                setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+              capability="WATCHLIST"
+              onConnected={() => refreshConnections()}
+            />
+          ) : isEmpty ? (
+            <EmptyState message="Your Simkl Plan to Watch list is empty." />
+          ) : isNoMatch ? (
+            <EmptyState
+              message="No matching titles."
+              action={
+                <button
+                  type="button"
+                  className="sym-pill"
+                  onClick={() => {
+                    feedback(sound, "close");
+                    void setSearch("");
+                    setSearchOpen(false);
+                  }}
+                >
+                  Clear search
+                </button>
               }
             />
+          ) : isEmptyError ? (
+            <EmptyState
+              message={
+                watchlistQuery.error instanceof Error
+                  ? watchlistQuery.error.message
+                  : "Could not load watchlist."
+              }
+              action={
+                <button
+                  type="button"
+                  className="sym-pill"
+                  onClick={() => {
+                    feedback(sound, "open");
+                    reset();
+                    void watchlistQuery.refetch();
+                  }}
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : (
+            <MediaGrid
+              items={items}
+              filterKey={filterKey}
+              isPending={watchlistQuery.isPending}
+              hasNextPage={Boolean(watchlistQuery.hasNextPage)}
+              isFetchingNextPage={watchlistQuery.isFetchingNextPage}
+              isFetchNextPageError={watchlistQuery.isFetchNextPageError}
+              onLoadMore={() => void watchlistQuery.fetchNextPage()}
+              sound={sound}
+              renderStageFooter={(media) => (
+                <WatchStatusToggles
+                  mediaId={media.id}
+                  status={media.watchStatus}
+                  sound={sound}
+                  variant="stage"
+                  onError={(err) =>
+                    setWatchError((prev) => ({ error: err, count: (prev?.count ?? 0) + 1 }))
+                  }
+                />
+              )}
+            />
           )}
-        />
-      )}
+        </div>
+      </VaultPageTransition>
 
       <ErrorToast
         message={visibleMessage}

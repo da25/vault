@@ -213,6 +213,7 @@ export function DockRightControls() {
 
       <Link
         href="/accounts"
+        transitionTypes={["page-fade"]}
         className="vault-menu-row no-underline"
         onClick={() => {
           feedback(sound, "open");

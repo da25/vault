@@ -202,6 +202,7 @@ export function DetailDockMorph({
         >
           <Link
             href="/library"
+            transitionTypes={["page-fade"]}
             aria-label="Library"
             title="Library"
             tabIndex={scrolled ? -1 : 0}
@@ -239,6 +240,7 @@ export function DetailDockMorph({
         >
           <Link
             href="/watchlist"
+            transitionTypes={["page-fade"]}
             aria-label="Watchlist"
             title="Watchlist"
             tabIndex={scrolled ? -1 : 0}

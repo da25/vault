@@ -23,6 +23,7 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { ProviderLogo } from "../ui/BrandLogos";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { GateStatus } from "../ui/GateStatus";
+import { VaultPageTransition } from "../ui/VaultViewTransition";
 import { WarmTooltip } from "../ui/WarmTooltip";
 import { PairingDialog } from "./PairingDialog";
 import { useProviderAuthorization } from "./useProviderAuthorization";
@@ -310,171 +311,174 @@ export function AccountsPage() {
         />
       )}
 
-      <main className="vault-container pb-16 pt-10 sm:pt-12">
-        <div className="mx-auto flex max-w-[720px] flex-col gap-9">
-          <header className="flex items-center justify-between gap-4">
-            <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-white">
-              Accounts
-            </h1>
-            {startedFromEmpty && hasConnections && (
-              <Link
-                href="/"
-                onClick={() => feedback(sound, "open")}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-zinc-950 no-underline transition-transform hover:scale-[1.02] active:scale-[0.97]"
-              >
-                <span>Enter Vault</span>
-                <ArrowRight size={12} aria-hidden="true" />
-              </Link>
-            )}
-          </header>
-
-          {pageError && (
-            <p className="vault-gate-error !m-0" role="alert">
-              {pageError}
-            </p>
-          )}
-
-          {/* Library */}
-          <section className="flex flex-col gap-3.5" aria-labelledby="accounts-library-heading">
-            <div className="flex min-h-[30px] items-center justify-between gap-3 pr-[17px]">
-              <div className="flex items-center gap-2">
-                <FilmFilledIcon size={15} className="text-white/80" />
-                <h2
-                  id="accounts-library-heading"
-                  className="m-0 text-[15.5px] font-semibold tracking-[-0.015em] text-white"
+      <VaultPageTransition>
+        <main className="vault-container pb-16 pt-10 sm:pt-12">
+          <div className="mx-auto flex max-w-[720px] flex-col gap-9">
+            <header className="flex items-center justify-between gap-4">
+              <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-white">
+                Accounts
+              </h1>
+              {startedFromEmpty && hasConnections && (
+                <Link
+                  href="/"
+                  transitionTypes={["page-fade"]}
+                  onClick={() => feedback(sound, "open")}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-zinc-950 no-underline transition-transform hover:scale-[1.02] active:scale-[0.97]"
                 >
-                  Library
-                </h2>
-              </div>
-              {debridAccounts.length > 0 && primaryLibraryProvider && (
-                <WarmTooltip label={`Add ${primaryLibraryProvider.displayName} account`}>
-                  <button
-                    type="button"
-                    disabled={auth.isPending}
-                    aria-label={`Add ${primaryLibraryProvider.displayName} account`}
-                    onClick={() => {
-                      feedback(sound, "open");
-                      handleStartConnect(primaryLibraryProvider.id);
-                    }}
-                    className="dock-icon-btn"
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
+                  <span>Enter Vault</span>
+                  <ArrowRight size={12} aria-hidden="true" />
+                </Link>
               )}
-            </div>
+            </header>
 
-            {debridAccounts.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <AnimatePresence initial={false}>
-                  {debridAccounts.map((acc) => (
-                    <m.div
-                      key={acc.id}
-                      initial={{ opacity: 0, y: -4, scale: 0.99 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                      transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
-                    >
-                      <AccountRow
-                        account={acc}
-                        sound={sound}
-                        isDisconnecting={disconnectingId === acc.id}
-                        onReconnect={auth.startReconnect}
-                        onDisconnect={setPendingDisconnect}
-                      />
-                    </m.div>
-                  ))}
-                </AnimatePresence>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {libraryProviders.map((provider) => (
-                  <EmptyProviderRow
-                    key={provider.id}
-                    provider={provider}
-                    sound={sound}
-                    pending={auth.isPending}
-                    onConnect={handleStartConnect}
-                  />
-                ))}
-              </div>
+            {pageError && (
+              <p className="vault-gate-error !m-0" role="alert">
+                {pageError}
+              </p>
             )}
-          </section>
 
-          {/* Watchlist */}
-          <section className="flex flex-col gap-3.5" aria-labelledby="accounts-watchlist-heading">
-            <div className="flex min-h-[30px] items-center justify-between gap-3 pr-[17px]">
-              <div className="flex items-center gap-2">
-                <Bookmark
-                  size={15}
-                  fill="currentColor"
-                  strokeWidth={1.6}
-                  className="text-white/80"
-                  aria-hidden="true"
-                />
-                <h2
-                  id="accounts-watchlist-heading"
-                  className="m-0 text-[15.5px] font-semibold tracking-[-0.015em] text-white"
-                >
-                  Watchlist
-                </h2>
-              </div>
-              {watchlistAccounts.length > 0 && nextWatchlistProvider && (
-                <WarmTooltip label={`Add ${nextWatchlistProvider.displayName} account`}>
-                  <button
-                    type="button"
-                    disabled={auth.isPending}
-                    aria-label={`Add ${nextWatchlistProvider.displayName} account`}
-                    onClick={() => {
-                      feedback(sound, "open");
-                      handleStartConnect(nextWatchlistProvider.id);
-                    }}
-                    className="dock-icon-btn"
+            {/* Library */}
+            <section className="flex flex-col gap-3.5" aria-labelledby="accounts-library-heading">
+              <div className="flex min-h-[30px] items-center justify-between gap-3 pr-[17px]">
+                <div className="flex items-center gap-2">
+                  <FilmFilledIcon size={15} className="text-white/80" />
+                  <h2
+                    id="accounts-library-heading"
+                    className="m-0 text-[15.5px] font-semibold tracking-[-0.015em] text-white"
                   >
-                    <Plus size={14} aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-              )}
-            </div>
-
-            {watchlistAccounts.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <AnimatePresence initial={false}>
-                  {watchlistAccounts.map((acc) => (
-                    <m.div
-                      key={acc.id}
-                      initial={{ opacity: 0, y: -4, scale: 0.99 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                      transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
+                    Library
+                  </h2>
+                </div>
+                {debridAccounts.length > 0 && primaryLibraryProvider && (
+                  <WarmTooltip label={`Add ${primaryLibraryProvider.displayName} account`}>
+                    <button
+                      type="button"
+                      disabled={auth.isPending}
+                      aria-label={`Add ${primaryLibraryProvider.displayName} account`}
+                      onClick={() => {
+                        feedback(sound, "open");
+                        handleStartConnect(primaryLibraryProvider.id);
+                      }}
+                      className="dock-icon-btn"
                     >
-                      <AccountRow
-                        account={acc}
-                        sound={sound}
-                        isDisconnecting={disconnectingId === acc.id}
-                        onReconnect={auth.startReconnect}
-                        onDisconnect={setPendingDisconnect}
-                      />
-                    </m.div>
+                      <Plus size={14} aria-hidden="true" />
+                    </button>
+                  </WarmTooltip>
+                )}
+              </div>
+
+              {debridAccounts.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <AnimatePresence initial={false}>
+                    {debridAccounts.map((acc) => (
+                      <m.div
+                        key={acc.id}
+                        initial={{ opacity: 0, y: -4, scale: 0.99 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                        transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
+                      >
+                        <AccountRow
+                          account={acc}
+                          sound={sound}
+                          isDisconnecting={disconnectingId === acc.id}
+                          onReconnect={auth.startReconnect}
+                          onDisconnect={setPendingDisconnect}
+                        />
+                      </m.div>
+                    ))}
+                  </AnimatePresence>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {libraryProviders.map((provider) => (
+                    <EmptyProviderRow
+                      key={provider.id}
+                      provider={provider}
+                      sound={sound}
+                      pending={auth.isPending}
+                      onConnect={handleStartConnect}
+                    />
                   ))}
-                </AnimatePresence>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {watchlistProviders.map((provider) => (
-                  <EmptyProviderRow
-                    key={provider.id}
-                    provider={provider}
-                    sound={sound}
-                    pending={auth.isPending}
-                    onConnect={handleStartConnect}
+                </div>
+              )}
+            </section>
+
+            {/* Watchlist */}
+            <section className="flex flex-col gap-3.5" aria-labelledby="accounts-watchlist-heading">
+              <div className="flex min-h-[30px] items-center justify-between gap-3 pr-[17px]">
+                <div className="flex items-center gap-2">
+                  <Bookmark
+                    size={15}
+                    fill="currentColor"
+                    strokeWidth={1.6}
+                    className="text-white/80"
+                    aria-hidden="true"
                   />
-                ))}
+                  <h2
+                    id="accounts-watchlist-heading"
+                    className="m-0 text-[15.5px] font-semibold tracking-[-0.015em] text-white"
+                  >
+                    Watchlist
+                  </h2>
+                </div>
+                {watchlistAccounts.length > 0 && nextWatchlistProvider && (
+                  <WarmTooltip label={`Add ${nextWatchlistProvider.displayName} account`}>
+                    <button
+                      type="button"
+                      disabled={auth.isPending}
+                      aria-label={`Add ${nextWatchlistProvider.displayName} account`}
+                      onClick={() => {
+                        feedback(sound, "open");
+                        handleStartConnect(nextWatchlistProvider.id);
+                      }}
+                      className="dock-icon-btn"
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                    </button>
+                  </WarmTooltip>
+                )}
               </div>
-            )}
-          </section>
-        </div>
-      </main>
+
+              {watchlistAccounts.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <AnimatePresence initial={false}>
+                    {watchlistAccounts.map((acc) => (
+                      <m.div
+                        key={acc.id}
+                        initial={{ opacity: 0, y: -4, scale: 0.99 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                        transition={{ duration: 0.18, ease: ROW_MOTION_EASE }}
+                      >
+                        <AccountRow
+                          account={acc}
+                          sound={sound}
+                          isDisconnecting={disconnectingId === acc.id}
+                          onReconnect={auth.startReconnect}
+                          onDisconnect={setPendingDisconnect}
+                        />
+                      </m.div>
+                    ))}
+                  </AnimatePresence>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {watchlistProviders.map((provider) => (
+                    <EmptyProviderRow
+                      key={provider.id}
+                      provider={provider}
+                      sound={sound}
+                      pending={auth.isPending}
+                      onConnect={handleStartConnect}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </main>
+      </VaultPageTransition>
 
       <PairingDialog
         open={pairingOpen}

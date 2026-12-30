@@ -71,6 +71,101 @@
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+::view-transition-group(vault-page) {
+  z-index: 10;
+  animation: none;
+}
+
+::view-transition-old(vault-page) {
+  animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both vault-vt-fade-out;
+}
+
+::view-transition-new(vault-page) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both vault-vt-fade-in;
+}
+
+:active-view-transition-type(tab-right)::view-transition-old(vault-page) {
+  animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both vault-vt-slide-out-left;
+}
+
+:active-view-transition-type(tab-right)::view-transition-new(vault-page) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both vault-vt-slide-in-right;
+}
+
+:active-view-transition-type(tab-left)::view-transition-old(vault-page) {
+  animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both vault-vt-slide-out-right;
+}
+
+:active-view-transition-type(tab-left)::view-transition-new(vault-page) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both vault-vt-slide-in-left;
+}
+
+@keyframes vault-vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vault-vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vault-vt-slide-out-left {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes vault-vt-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vault-vt-slide-out-right {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes vault-vt-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+::view-transition-group(vault-hero) {
+  z-index: 20;
+}
+
 ::view-transition-group(vault-dock) {
   z-index: 30;
   animation: none;
