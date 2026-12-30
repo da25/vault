@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { resolveArtworkSources } from "../lib/artwork";
 import type { Media } from "../lib/queries";
+import { ArtworkImage, CARD_LOGO_ARTWORK } from "./ArtworkImage";
 
 const ARTWORK_WIDTH = 1280;
 const ARTWORK_HEIGHT = 720;
@@ -28,71 +27,38 @@ export function CinemaArtwork({
   eager?: boolean;
   priority?: "high" | "low";
 }) {
-  const [primaryFailedFor, setPrimaryFailedFor] = useState<string | null>(null);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
-
-  const rawSrc = media.backdropUrl ?? undefined;
-  const resolved = rawSrc ? resolveArtworkSources(rawSrc) : null;
-  const usingFallback = Boolean(resolved?.fallback && rawSrc && primaryFailedFor === rawSrc);
-  const src = resolved
-    ? usingFallback
-      ? (resolved.fallback ?? undefined)
-      : resolved.primary
-    : undefined;
-  const failed = rawSrc != null && failedSrc === rawSrc;
-  const logoFailed = logoUrl != null && failedLogoUrl === logoUrl;
-
-  if (src && !failed) {
-    return (
-      <>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt={decorative ? "" : media.title}
-          width={ARTWORK_WIDTH}
-          height={ARTWORK_HEIGHT}
-          loading={eager ? "eager" : "lazy"}
-          fetchPriority={decorative ? "low" : priority}
-          decoding="async"
-          className="cinema-card-art"
-          onError={() => {
-            if (!usingFallback && resolved?.fallback && rawSrc) {
-              setPrimaryFailedFor(rawSrc);
-            } else if (rawSrc) {
-              setFailedSrc(rawSrc);
-            }
-          }}
-        />
-        {!decorative && (logoUrl || showTitleOverlay) && (
-          <>
-            <div className="cinema-card-scrim" aria-hidden="true" />
-            <div className="cinema-card-logo-wrap" aria-hidden="true">
-              {logoUrl && !logoFailed ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={logoUrl}
-                  alt=""
-                  width={LOGO_WIDTH}
-                  height={LOGO_HEIGHT}
-                  loading={eager ? "eager" : "lazy"}
-                  decoding="async"
-                  className="cinema-card-logo"
-                  onError={() => setFailedLogoUrl(logoUrl)}
-                />
-              ) : (
-                <span className="cinema-card-title-fallback">{media.title}</span>
-              )}
-            </div>
-          </>
-        )}
-      </>
-    );
-  }
-
   return (
-    <div className="cinema-card-art flex items-end p-3.5" style={FALLBACK_ARTWORK_STYLE}>
-      <span className="text-sm font-medium text-white/80">{media.title}</span>
-    </div>
+    <ArtworkImage
+      src={media.backdropUrl}
+      alt={decorative ? "" : media.title}
+      width={ARTWORK_WIDTH}
+      height={ARTWORK_HEIGHT}
+      loading={eager ? "eager" : "lazy"}
+      fetchPriority={decorative ? "low" : priority}
+      className="cinema-card-art"
+      fallback={
+        <div className="cinema-card-art flex items-end p-3.5" style={FALLBACK_ARTWORK_STYLE}>
+          <span className="text-sm font-medium text-white/80">{media.title}</span>
+        </div>
+      }
+    >
+      {!decorative && (logoUrl || showTitleOverlay) && (
+        <>
+          <div className="cinema-card-scrim" aria-hidden="true" />
+          <div className="cinema-card-logo-wrap" aria-hidden="true">
+            <ArtworkImage
+              src={logoUrl}
+              artwork={CARD_LOGO_ARTWORK}
+              alt=""
+              width={LOGO_WIDTH}
+              height={LOGO_HEIGHT}
+              loading={eager ? "eager" : "lazy"}
+              className="cinema-card-logo"
+              fallback={<span className="cinema-card-title-fallback">{media.title}</span>}
+            />
+          </div>
+        </>
+      )}
+    </ArtworkImage>
   );
 }

@@ -1,15 +1,27 @@
 const WSRV_PROXIED_HOSTS = new Set(["image.tmdb.org", "simkl.in"]);
+const DEFAULT_ARTWORK_WIDTH = 960;
+const DEFAULT_ARTWORK_QUALITY = 85;
+const ARTWORK_CACHE_MAX_AGE = "31d";
 
 export interface ArtworkSources {
   primary: string;
   fallback: string | null;
 }
 
+export interface ArtworkOptions {
+  width?: number;
+  height?: number;
+  fit?: "cover" | "contain";
+  align?: "attention" | "entropy" | "center";
+  trim?: number;
+  quality?: number;
+}
+
 /**
  * Resolves a raw artwork URL into a primary (wsrv.nl WebP) URL and an optional direct HTTPS
  * origin fallback so Simkl and TMDB URLs degrade gracefully.
  */
-export function resolveArtworkSources(rawUrl: string): ArtworkSources {
+export function resolveArtworkSources(rawUrl: string, options?: ArtworkOptions): ArtworkSources {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol === "https:" && parsed.hostname === "wsrv.nl") {
@@ -23,8 +35,17 @@ export function resolveArtworkSources(rawUrl: string): ArtworkSources {
       return { primary: rawUrl, fallback: null };
     }
     if (parsed.protocol === "https:" && WSRV_PROXIED_HOSTS.has(parsed.hostname)) {
+      const width = options?.width ?? DEFAULT_ARTWORK_WIDTH;
+      const quality = options?.quality ?? DEFAULT_ARTWORK_QUALITY;
+      const parts = [`url=${encodeURIComponent(rawUrl)}`, `w=${width}`];
+      if (options?.height) parts.push(`h=${options.height}`);
+      if (options?.fit) parts.push(`fit=${options.fit}`);
+      if (options?.align) parts.push(`a=${options.align}`);
+      parts.push("we");
+      if (options?.trim) parts.push(`trim=${options.trim}`);
+      parts.push("output=webp", `q=${quality}`, `maxage=${ARTWORK_CACHE_MAX_AGE}`);
       return {
-        primary: `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=960&we&output=webp&q=85`,
+        primary: `https://wsrv.nl/?${parts.join("&")}`,
         fallback: rawUrl,
       };
     }

@@ -42,6 +42,12 @@ import { useVaultShell } from "../shell/VaultShellContext";
 import { ErrorToast } from "../ui/ErrorToast";
 import { GateStatus } from "../ui/GateStatus";
 import { VaultPageTransition, VaultViewTransition } from "../ui/VaultViewTransition";
+import {
+  ArtworkImage,
+  CAST_AVATAR_ARTWORK,
+  HERO_BACKDROP_ARTWORK,
+  HERO_LOGO_ARTWORK,
+} from "./ArtworkImage";
 import { DetailDockMorph } from "./DetailDockMorph";
 import { MediaControlButton } from "./MediaControlButton";
 import { MediaCopiesSection } from "./MediaCopiesSection";
@@ -62,6 +68,11 @@ const DETAIL_STALE_TIME_MS = 60_000;
 const ENRICHMENT_STALE_TIME_MS = 30 * 60_000;
 const LAUNCH_TOAST_DURATION_MS = 5_000;
 const EDITABLE_FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
+
+const HERO_LOGO_STYLE = {
+  filter:
+    "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
+} as const;
 
 export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const router = useRouter();
@@ -536,14 +547,13 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   }
                 >
                   {movie.backdropUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
+                    <ArtworkImage
                       src={movie.backdropUrl}
+                      artwork={HERO_BACKDROP_ARTWORK}
                       alt={movie.title}
                       width={1920}
                       height={1080}
                       fetchPriority="high"
-                      decoding="async"
                       className="h-full w-full object-cover object-center"
                     />
                   ) : (
@@ -670,28 +680,23 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                   <div className="vault-container flex items-end justify-between gap-6 pb-8">
                     <div className="flex min-w-0 flex-col gap-3">
                       <div className="flex min-h-14 items-end">
-                        {movie.logoUrl ? (
-                          <>
-                            <h1 className="sr-only">{movie.title}</h1>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={movie.logoUrl}
-                              alt={movie.title}
-                              width={420}
-                              height={140}
-                              fetchPriority="high"
-                              style={{
-                                filter:
-                                  "brightness(1.28) contrast(1.08) saturate(1.12) drop-shadow(0 8px 26px rgba(0,0,0,0.9)) drop-shadow(0 0 14px rgba(255,255,255,0.05))",
-                              }}
-                              className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
-                            />
-                          </>
-                        ) : (
-                          <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
-                            {movie.title}
-                          </h1>
-                        )}
+                        <ArtworkImage
+                          src={movie.logoUrl}
+                          artwork={HERO_LOGO_ARTWORK}
+                          alt={movie.title}
+                          width={420}
+                          height={140}
+                          fetchPriority="high"
+                          style={HERO_LOGO_STYLE}
+                          className="max-h-24 w-auto max-w-[300px] object-contain object-left sm:max-h-28 sm:max-w-[400px]"
+                          fallback={
+                            <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-5xl">
+                              {movie.title}
+                            </h1>
+                          }
+                        >
+                          <h1 className="sr-only">{movie.title}</h1>
+                        </ArtworkImage>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] tracking-[-0.005em] text-white/65">
@@ -824,23 +829,21 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                         {cast.map((person) => (
                           <div key={person.id} className="w-[118px] shrink-0 snap-start">
                             <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#141417]">
-                              {person.profileUrl ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={person.profileUrl}
-                                  alt={person.name}
-                                  width={200}
-                                  height={267}
-                                  loading="lazy"
-                                  fetchPriority="low"
-                                  decoding="async"
-                                  className="h-full w-full object-cover object-top"
-                                />
-                              ) : (
-                                <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
-                                  {person.name.slice(0, 1)}
-                                </div>
-                              )}
+                              <ArtworkImage
+                                src={person.profileUrl}
+                                artwork={CAST_AVATAR_ARTWORK}
+                                alt={person.name}
+                                width={200}
+                                height={267}
+                                loading="lazy"
+                                fetchPriority="low"
+                                className="h-full w-full object-cover object-top"
+                                fallback={
+                                  <div className="grid h-full w-full place-items-center text-lg font-medium text-white/55">
+                                    {person.name.slice(0, 1)}
+                                  </div>
+                                }
+                              />
                             </div>
                             <p className="mt-2 truncate text-[12px] font-medium text-white/85">
                               {person.name}
