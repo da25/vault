@@ -85,8 +85,7 @@ export function VaultGateStage({
                   className="absolute top-[calc(100%+26px)] flex flex-col items-center gap-4"
                 >
                   <a
-                    style={{ backgroundColor: "color(display-p3 1 1 1)" }}
-                    className="sym-play-primary vault-gate-cta group transition-transform duration-150 hover:scale-[1.03] active:scale-[0.96]"
+                    className="vault-gate-cta group inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.16] bg-[#0d0d11] text-white/80 no-underline transition-[background-color,border-color,color,transform] duration-150 hover:border-white/[0.34] hover:bg-[#17171e] hover:text-white active:scale-[0.96]"
                     href={href}
                     aria-label="Sign in with Google"
                     title="Sign in with Google"
