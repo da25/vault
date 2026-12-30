@@ -313,7 +313,7 @@ export function AccountsPage() {
         <div className="mx-auto flex max-w-[720px] flex-col gap-9">
           <header className="flex items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
             <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-white">
-              {hasConnections ? "Accounts" : "Connect"}
+              Accounts
             </h1>
             {startedFromEmpty && hasConnections && (
               <Link
