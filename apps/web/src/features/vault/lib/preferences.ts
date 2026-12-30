@@ -1,57 +1,18 @@
 import { useLocalStorage } from "usehooks-ts";
 
-export type PlayerId =
-  | "iina"
-  | "infuse"
-  | "vlc"
-  | "senplayer"
-  | "vidhub"
-  | "outplayer"
-  | "potplayer"
-  | "copy";
+export type PlayerId = "iina" | "infuse" | "vlc" | "vidhub" | "copy";
 
 export const PLAYER_OPTIONS: readonly { readonly id: PlayerId; readonly label: string }[] = [
-  { id: "vlc", label: "VLC" },
   { id: "iina", label: "IINA" },
-  { id: "potplayer", label: "PotPlayer" },
   { id: "infuse", label: "Infuse" },
+  { id: "vlc", label: "VLC" },
   { id: "vidhub", label: "VidHub" },
-  { id: "outplayer", label: "Outplayer" },
-  { id: "senplayer", label: "SenPlayer" },
   { id: "copy", label: "Copy URL" },
-];
-
-export const PLAYER_OPTION_GROUPS: readonly {
-  readonly label: string;
-  readonly options: readonly { readonly id: PlayerId; readonly label: string }[];
-}[] = [
-  {
-    label: "Desktop",
-    options: [
-      { id: "vlc", label: "VLC" },
-      { id: "iina", label: "IINA" },
-      { id: "potplayer", label: "PotPlayer" },
-    ],
-  },
-  {
-    label: "Apple / Mobile",
-    options: [
-      { id: "infuse", label: "Infuse" },
-      { id: "vidhub", label: "VidHub" },
-      { id: "outplayer", label: "Outplayer" },
-      { id: "senplayer", label: "SenPlayer" },
-    ],
-  },
-  {
-    label: "Other",
-    options: [{ id: "copy", label: "Copy URL" }],
-  },
 ];
 
 const DEFAULT_PLAYER_ID: PlayerId = "vlc";
 const PLAYER_STORAGE_KEY = "vault.player";
 const SOUND_STORAGE_KEY = "vault.sound";
-const HTTP_SCHEME_PATTERN = /^https?:\/\//;
 const BYTES_PER_GB = 1_000_000_000;
 const BYTES_PER_MB = 1_000_000;
 const DOLBY_VISION_PATTERN = /\b(?:dovi|dolby[.\s-]?vision|dv)\b/i;
@@ -95,14 +56,8 @@ export function buildPlayerUri(player: PlayerId, streamPath: string): string {
   switch (player) {
     case "infuse":
       return `infuse://x-callback-url/play?url=${encodeURIComponent(absolute)}`;
-    case "senplayer":
-      return `senplayer://x-callback-url/play?url=${encodeURIComponent(absolute)}`;
     case "vidhub":
       return `open-vidhub://x-callback-url/open?url=${encodeURIComponent(absolute)}`;
-    case "outplayer":
-      return `outplayer://${absolute.replace(HTTP_SCHEME_PATTERN, "")}`;
-    case "potplayer":
-      return `potplayer://${absolute}`;
     case "iina":
       return `iina://weblink?url=${encodeURIComponent(absolute)}`;
     case "copy":
