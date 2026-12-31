@@ -11,6 +11,5 @@ include(
     ":features:connections",
     ":features:inventory",
     ":features:identification",
-    ":features:library",
     ":app",
 )

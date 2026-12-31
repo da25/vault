@@ -17,7 +17,6 @@ dependencies {
     implementation(project(":features:connections"))
     implementation(project(":features:inventory"))
     implementation(project(":features:identification"))
-    implementation(project(":features:library"))
     implementation(libs.swagger.annotations.jakarta)
     implementation(libs.guava)
     constraints {
