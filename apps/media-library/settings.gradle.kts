@@ -12,6 +12,5 @@ include(
     ":features:inventory",
     ":features:identification",
     ":features:library",
-    ":features:playback",
     ":app",
 )

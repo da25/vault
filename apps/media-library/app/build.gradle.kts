@@ -18,7 +18,7 @@ dependencies {
     implementation(project(":features:inventory"))
     implementation(project(":features:identification"))
     implementation(project(":features:library"))
-    implementation(project(":features:playback"))
+    implementation(libs.swagger.annotations.jakarta)
     implementation(libs.guava)
     constraints {
         implementation("com.google.errorprone:error_prone_annotations:2.48.0") {
