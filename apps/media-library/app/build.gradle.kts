@@ -9,8 +9,8 @@ dependencies {
     implementation(libs.kotlin.logging.jvm)
     implementation(project(":platform:infrastructure"))
     implementation(project(":platform:persistence"))
-    implementation(project(":connectors:simkl"))
     implementation(project(":connectors:tmdb"))
+    implementation(libs.nimbus.oauth2)
     implementation(libs.jackson.databind)
     implementation(libs.spring.context)
     // AppPrincipal extends DefaultOidcUser. Login and filter configuration stay here.
