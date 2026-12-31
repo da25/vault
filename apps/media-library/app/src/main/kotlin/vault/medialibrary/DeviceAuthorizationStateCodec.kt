@@ -1,9 +1,6 @@
-package vault.medialibrary.realdebrid.authorization
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.crypto.EncryptedJson
-import vault.medialibrary.crypto.EncryptionContext
-import vault.medialibrary.crypto.UnreadablePayloadException
 import java.util.UUID
 
 @Component

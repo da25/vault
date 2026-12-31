@@ -1,11 +1,7 @@
-package vault.medialibrary.simkl.catalog
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.artworkPath
-import vault.medialibrary.simkl.http.simklRequest
-import vault.medialibrary.simkl.parseTmdbIdOrNull
 import java.time.Clock
 import java.time.LocalDate
 

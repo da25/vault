@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import com.google.protobuf.Any
 import io.grpc.Status
@@ -10,8 +10,6 @@ import io.temporal.client.WorkflowServiceException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpMethod
-import vault.medialibrary.sync.api.SyncExceptionHandler
-import vault.medialibrary.sync.workflows.ConnectionSyncWorkflow
 import com.google.rpc.Status as RpcStatus
 
 internal class SyncExceptionHandlerTests {

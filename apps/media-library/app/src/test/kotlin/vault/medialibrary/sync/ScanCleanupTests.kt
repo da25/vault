@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.temporal.activity.Activity
 import io.temporal.api.enums.v1.RetryState
@@ -16,13 +16,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.activities.InventoryActivities
-import vault.medialibrary.sync.workflows.ConnectionScanWorkflow
-import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
-import vault.medialibrary.sync.workflows.SyncPass
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CountDownLatch

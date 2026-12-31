@@ -1,8 +1,4 @@
-package vault.medialibrary.inventory.scan
-
-import vault.medialibrary.inventory.InventoryItem
-import vault.medialibrary.inventory.InventoryPage
-import vault.medialibrary.inventory.UnstableInventoryException
+package vault.medialibrary
 
 /** Pagination covers every provider row, even when an unfinished copy is ineligible for publication. */
 internal class ScanProgress(private val pageSize: Int) {

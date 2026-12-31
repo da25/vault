@@ -1,24 +1,12 @@
-package vault.medialibrary.inventory.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.field
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import vault.medialibrary.connection.ConnectionNotFoundException
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.connection.provider.ServiceCatalog
-import vault.medialibrary.inventory.InventoryItem
-import vault.medialibrary.inventory.ScanAttempt
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.ScanStart
-import vault.medialibrary.inventory.StaleInventoryScanException
 import vault.medialibrary.jooq.tables.records.InventorySyncRecord
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
-import vault.medialibrary.persistence.databaseNow
-import vault.medialibrary.persistence.databaseTimestamp
 import java.time.Instant
 import java.time.ZoneOffset.UTC
 import java.util.UUID

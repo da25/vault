@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.temporal
+package vault.medialibrary
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration

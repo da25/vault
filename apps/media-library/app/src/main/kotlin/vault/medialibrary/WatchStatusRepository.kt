@@ -1,18 +1,15 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import vault.medialibrary.catalog.identity.MovieIdNamespace
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS_SYNC
-import vault.medialibrary.library.WatchStatus
-import vault.medialibrary.simkl.sync.SimklActivities
 import java.time.OffsetDateTime
 import java.util.UUID
 

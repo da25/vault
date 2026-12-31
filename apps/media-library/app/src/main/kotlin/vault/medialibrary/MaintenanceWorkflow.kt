@@ -1,11 +1,8 @@
-package vault.medialibrary.sync.maintenance
+package vault.medialibrary
 
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
-import vault.medialibrary.sync.temporal.MAINTENANCE_ACTIVITY_OPTIONS
-import vault.medialibrary.sync.temporal.STALE_ENTRY_PURGE_ACTIVITY_OPTIONS
-
 internal const val EXPIRED_AUTHORIZATIONS_SCHEDULE_ID =
     "media-library/maintenance/purge-expired-authorizations"
 internal const val EXPIRED_AUTHORIZATIONS_WORKFLOW_ID =

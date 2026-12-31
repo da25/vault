@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.workflows
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
@@ -9,14 +9,6 @@ import io.temporal.workflow.Promise
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.SyncResult
-import vault.medialibrary.sync.activities.IdentificationActivities
-import vault.medialibrary.sync.temporal.IDENTIFICATION_SELECTION_ACTIVITY_OPTIONS
-import vault.medialibrary.sync.temporal.identificationActivityOptions
 import java.util.UUID
 
 data class IdentificationBatch

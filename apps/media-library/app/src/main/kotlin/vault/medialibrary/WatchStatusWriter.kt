@@ -1,22 +1,8 @@
-package vault.medialibrary.watchlist.simkl
+package vault.medialibrary
 
 import com.google.common.cache.CacheBuilder
 import com.google.common.util.concurrent.Striped
 import org.springframework.stereotype.Service
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.library.LibraryMovieNotFoundException
-import vault.medialibrary.library.WatchStatus
-import vault.medialibrary.library.query.LibraryQueries
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.simkl.SimklUnauthorizedException
-import vault.medialibrary.simkl.sync.SimklCredentials
-import vault.medialibrary.simkl.sync.SimklInsufficientScopeException
-import vault.medialibrary.simkl.sync.SimklMovieIds
-import vault.medialibrary.simkl.sync.SimklWrites
-import vault.medialibrary.watchlist.sync.ActiveSimklConnection
-import vault.medialibrary.watchlist.sync.SimklAccountAccess
-import vault.medialibrary.watchlist.sync.WatchStatusRepository
-import vault.medialibrary.watchlist.sync.WatchStatusUpsert
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

@@ -1,4 +1,4 @@
-package vault.medialibrary.web
+package vault.medialibrary
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail

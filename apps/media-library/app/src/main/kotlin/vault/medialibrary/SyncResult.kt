@@ -1,9 +1,7 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import vault.medialibrary.identification.IdentificationOutcome
-
 /** Processing outcomes summed across completed passes. A retried entry may contribute to multiple passes. */
 data class SyncResult
 @JsonCreator

@@ -1,9 +1,8 @@
-package vault.medialibrary.simkl.catalog
+package vault.medialibrary
 
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
-import vault.medialibrary.simkl.http.simklRequest
 import java.time.Clock
 
 @Service

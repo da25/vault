@@ -1,4 +1,4 @@
-package vault.medialibrary.integrations.media
+package vault.medialibrary
 
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -10,11 +10,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.library.MediaDetail
-import vault.medialibrary.library.query.LibraryQueries
-import vault.medialibrary.watchlist.simkl.WatchStatusUpdate
-import vault.medialibrary.watchlist.simkl.WatchStatusWriter
 import java.util.UUID
 
 data class UpdateWatchStatusRequest(val status: WatchStatusUpdate)

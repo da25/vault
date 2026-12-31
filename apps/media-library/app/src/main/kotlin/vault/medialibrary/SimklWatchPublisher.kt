@@ -1,18 +1,8 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.metadata.MovieMetadata
-import vault.medialibrary.library.WatchStatus
-import vault.medialibrary.simkl.sync.SimklActivities
-import vault.medialibrary.simkl.sync.SimklMovieListItem
-import vault.medialibrary.simkl.sync.SimklMovieStatus
-import vault.medialibrary.watchlist.simkl.SimklMovieUrls
-import vault.medialibrary.watchlist.simkl.simklMovieIdentifiers
 import java.time.Clock
 import java.time.ZoneOffset
 import java.util.UUID

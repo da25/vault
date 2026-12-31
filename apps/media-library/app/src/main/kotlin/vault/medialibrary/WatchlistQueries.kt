@@ -1,24 +1,16 @@
-package vault.medialibrary.watchlist.query
+package vault.medialibrary
 
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.identity.MovieIdNamespace
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.MEDIA_METADATA_SYNC
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS
-import vault.medialibrary.library.WatchStatus
-import vault.medialibrary.watchlist.WatchlistProperties
-import vault.medialibrary.watchlist.WatchlistSort
-import vault.medialibrary.watchlist.simkl.SIMKL_METADATA_SCHEMA_VERSION
-import vault.medialibrary.web.CursorPage
-import vault.medialibrary.web.InvalidCursorException
 import java.nio.charset.CharacterCodingException
 import java.time.Clock
 import java.time.DateTimeException

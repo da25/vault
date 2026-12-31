@@ -1,12 +1,8 @@
-package vault.medialibrary.simkl.sync
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
 import tools.jackson.databind.JsonNode
-import vault.medialibrary.simkl.SimklProperties
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.http.simklRequest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

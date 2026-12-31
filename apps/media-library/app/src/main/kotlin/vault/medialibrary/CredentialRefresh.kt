@@ -1,6 +1,4 @@
-package vault.medialibrary.connection
-
-import vault.medialibrary.concurrency.releaseOnFailure
+package vault.medialibrary
 
 /** A lost claim may reuse a rotation, but never a different grant or the same rejected token. */
 fun <T> LinkedAccountRepository.refreshOrReuse(

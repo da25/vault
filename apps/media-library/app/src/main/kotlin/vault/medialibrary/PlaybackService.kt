@@ -1,14 +1,7 @@
-package vault.medialibrary.playback
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.connection.provider.indexByProvider
-import vault.medialibrary.playback.query.PlaybackCopy
-import vault.medialibrary.playback.query.PlaybackQueries
-import vault.medialibrary.playback.ticket.InvalidPlaybackTicketException
-import vault.medialibrary.playback.ticket.PlaybackTicket
-import vault.medialibrary.playback.ticket.PlaybackTickets
 import java.net.URI
 import java.util.UUID
 

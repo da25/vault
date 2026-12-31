@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.inference
+package vault.medialibrary
 
 import com.google.genai.types.GenerateContentResponseUsageMetadata
 import com.google.genai.types.TrafficType
@@ -6,10 +6,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.ai.chat.metadata.DefaultUsage
 import org.springframework.ai.google.genai.metadata.GoogleGenAiUsage
-import vault.medialibrary.identification.EntrySnapshot
-import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.testEntrySnapshot
 import java.time.Duration
 
 internal class IdentificationUsageAccumulatorTests {

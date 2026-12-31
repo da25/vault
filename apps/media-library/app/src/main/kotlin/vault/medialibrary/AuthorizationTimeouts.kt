@@ -1,15 +1,10 @@
-package vault.medialibrary.integrations
+package vault.medialibrary
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.http.client.HttpRedirects
 import org.springframework.boot.http.client.autoconfigure.HttpClientsProperties
 import org.springframework.boot.http.client.autoconfigure.service.HttpServiceClientProperties
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.ConnectionProperties
-import vault.medialibrary.http.requireHttpBaseUri
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationProperties
-import vault.medialibrary.realdebrid.client.RealDebridProperties
-import vault.medialibrary.simkl.SimklProperties
 import java.net.URI
 import java.time.Duration
 

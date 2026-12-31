@@ -1,4 +1,4 @@
-package vault.medialibrary.tmdb
+package vault.medialibrary
 
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate

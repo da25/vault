@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.temporal
+package vault.medialibrary
 
 import io.temporal.common.VersioningBehavior
 import io.temporal.common.WorkerDeploymentVersion

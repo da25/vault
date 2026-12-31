@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.http
+package vault.medialibrary
 
 import io.github.resilience4j.ratelimiter.RateLimiterConfig
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry
@@ -15,14 +15,6 @@ import org.springframework.web.client.support.RestClientHttpServiceGroupConfigur
 import org.springframework.web.service.registry.ImportHttpServices
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
-import vault.medialibrary.http.RateLimitingInterceptor
-import vault.medialibrary.simkl.SimklProperties
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.simkl.account.SimklUsersApi
-import vault.medialibrary.simkl.catalog.SimklCatalogApi
-import vault.medialibrary.simkl.catalog.SimklRedirectApi
-import vault.medialibrary.simkl.sync.SimklSyncApi
-import vault.medialibrary.simkl.sync.SimklWriteApi
 import java.net.URI
 import java.nio.charset.StandardCharsets
 

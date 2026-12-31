@@ -1,14 +1,10 @@
-package vault.medialibrary.catalog
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.identity.MovieConflictException
-import vault.medialibrary.catalog.persistence.MovieIdentityRepository
-import vault.medialibrary.catalog.persistence.MovieMetadataRepository
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import java.util.UUID
 

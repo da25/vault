@@ -1,13 +1,8 @@
-package vault.medialibrary.watchlist.query
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
-import vault.medialibrary.watchlist.WatchlistMovie
-import vault.medialibrary.watchlist.WatchlistPage
-import vault.medialibrary.watchlist.WatchlistSort
-import vault.medialibrary.watchlist.WatchlistState
-import vault.medialibrary.watchlist.sync.WatchStatusRepository
 import java.net.URI
 import java.util.UUID
 

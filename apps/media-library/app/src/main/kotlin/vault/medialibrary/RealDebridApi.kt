@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid.client
+package vault.medialibrary
 
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType

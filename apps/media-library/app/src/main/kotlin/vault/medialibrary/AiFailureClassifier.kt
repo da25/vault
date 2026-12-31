@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.providers
+package vault.medialibrary
 
 import com.google.genai.errors.ApiException
 import com.google.genai.errors.GenAiIOException
@@ -10,11 +10,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Component
-import vault.medialibrary.failure.FailureCategory
-import vault.medialibrary.failure.FailureClassification
-import vault.medialibrary.failure.FailureClassifier
-import vault.medialibrary.failure.classifyHttpFailure
-import vault.medialibrary.http.parseRetryAfterOrNull
 import java.time.Clock
 
 private const val INSUFFICIENT_QUOTA_TYPE = "insufficient_quota"

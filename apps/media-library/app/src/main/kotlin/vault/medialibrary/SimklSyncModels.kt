@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.sync
+package vault.medialibrary
 
 import java.time.OffsetDateTime
 

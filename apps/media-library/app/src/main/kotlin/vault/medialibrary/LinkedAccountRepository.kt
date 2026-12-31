@@ -1,4 +1,4 @@
-package vault.medialibrary.connection
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.Record
@@ -7,13 +7,10 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import vault.medialibrary.connection.provider.AccountCardinality
-import vault.medialibrary.connection.provider.accountCardinality
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
-import vault.medialibrary.persistence.databaseTimestamp
 import java.util.UUID
 
 private fun LinkedAccountRecord.snapshot() = LinkedAccount(

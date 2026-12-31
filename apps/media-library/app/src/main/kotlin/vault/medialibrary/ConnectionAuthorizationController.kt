@@ -1,4 +1,4 @@
-package vault.medialibrary.connection.web
+package vault.medialibrary
 
 import io.swagger.v3.oas.annotations.headers.Header
 import io.swagger.v3.oas.annotations.media.Content
@@ -19,9 +19,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.connection.authorization.ConnectionAuthorization
-import vault.medialibrary.connection.authorization.ConnectionAuthorizationService
-import vault.medialibrary.identity.AppPrincipal
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.net.URI
 import java.util.UUID

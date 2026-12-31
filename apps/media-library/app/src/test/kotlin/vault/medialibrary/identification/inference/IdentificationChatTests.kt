@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.inference
+package vault.medialibrary
 
 import io.micrometer.observation.Observation
 import io.micrometer.observation.ObservationHandler
@@ -20,18 +20,6 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.identification.EntrySnapshot
-import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
-import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationRejectedException
-import vault.medialibrary.identification.UnresolvedReason
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.tmdb.TmdbClient
-import vault.medialibrary.tmdb.TmdbProperties
 import java.net.URI
 import java.time.Clock
 import java.time.Duration

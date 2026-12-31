@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.temporal.activity.ActivityInterface
@@ -13,8 +13,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.dao.DataAccessResourceFailureException
-import vault.medialibrary.sync.temporal.ActivityBoundaryInterceptor
-import vault.medialibrary.sync.temporal.ActivityFailureTranslator
 import java.time.Clock
 import kotlin.test.assertFailsWith
 

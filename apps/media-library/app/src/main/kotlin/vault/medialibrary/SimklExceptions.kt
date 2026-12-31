@@ -1,6 +1,4 @@
-package vault.medialibrary.simkl
-
-import vault.medialibrary.http.UpstreamServiceException
+package vault.medialibrary
 
 class SimklUnauthorizedException : UpstreamServiceException("Simkl access token rejected (401)")
 

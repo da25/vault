@@ -1,4 +1,4 @@
-package vault.medialibrary.http
+package vault.medialibrary
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder

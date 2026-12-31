@@ -1,4 +1,4 @@
-package vault.medialibrary.connection
+package vault.medialibrary
 
 import org.hibernate.validator.constraints.time.DurationMin
 import org.springframework.boot.context.properties.ConfigurationProperties

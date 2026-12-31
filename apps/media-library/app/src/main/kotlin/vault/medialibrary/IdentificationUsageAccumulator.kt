@@ -1,10 +1,8 @@
-package vault.medialibrary.identification.inference
+package vault.medialibrary
 
 import com.google.genai.types.GenerateContentResponseUsageMetadata
 import org.springframework.ai.chat.metadata.Usage
 import org.springframework.ai.google.genai.metadata.GoogleGenAiUsage
-import vault.medialibrary.identification.EntrySnapshot
-
 internal class IdentificationUsageAccumulator {
     var turns: Int = 0
         private set

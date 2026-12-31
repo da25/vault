@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.api
+package vault.medialibrary
 
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
@@ -11,8 +11,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
-import vault.medialibrary.sync.Sync
-import vault.medialibrary.web.apiProblem
 import java.util.concurrent.TimeoutException
 
 private const val PROBLEM_TEMPORAL_UNAVAILABLE = "temporal-unavailable"

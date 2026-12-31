@@ -1,14 +1,10 @@
-package vault.medialibrary.catalog.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.jooq.impl.DSL.excluded
 import org.jooq.impl.DSL.row
 import org.springframework.dao.TransientDataAccessResourceException
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.identity.MovieIdNamespace
-import vault.medialibrary.catalog.identity.MovieIdentityConflictException
-import vault.medialibrary.catalog.identity.MovieWatchConflictException
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID

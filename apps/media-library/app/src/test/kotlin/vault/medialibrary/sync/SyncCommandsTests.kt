@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.grpc.Status
 import io.mockk.every
@@ -8,13 +8,6 @@ import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowOptions
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import vault.medialibrary.inventory.persistence.InventoryScanRepository
-import vault.medialibrary.inventory.persistence.ScanTarget
-import vault.medialibrary.sync.execution.SyncCommands
-import vault.medialibrary.sync.execution.SyncStartFailure
-import vault.medialibrary.sync.execution.SyncStartIssue
-import vault.medialibrary.sync.temporal.SyncProperties
-import vault.medialibrary.sync.workflows.ConnectionSyncWorkflow
 import java.time.Clock
 import java.util.UUID
 

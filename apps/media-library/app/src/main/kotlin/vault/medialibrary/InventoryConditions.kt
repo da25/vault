@@ -1,4 +1,4 @@
-package vault.medialibrary.inventory.persistence
+package vault.medialibrary
 
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY

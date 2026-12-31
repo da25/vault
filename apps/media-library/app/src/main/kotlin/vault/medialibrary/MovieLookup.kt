@@ -1,17 +1,6 @@
-package vault.medialibrary.integrations.media
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.identity.MovieIdentityConflictException
-import vault.medialibrary.identification.MovieEnrichment
-import vault.medialibrary.simkl.SimklProperties
-import vault.medialibrary.simkl.catalog.SimklCatalogClient
-import vault.medialibrary.simkl.catalog.SimklLookup
-import vault.medialibrary.simkl.catalog.SimklRecommendedMovie
-import vault.medialibrary.watchlist.enrichment.contribution
-import vault.medialibrary.watchlist.simkl.SimklMovieUrls
-
 @Service
 class MovieLookup(
     private val settings: SimklProperties,

@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.execution
+package vault.medialibrary
 
 import com.google.protobuf.Timestamp
 import io.temporal.api.common.v1.Memo
@@ -6,10 +6,6 @@ import io.temporal.api.enums.v1.WorkflowExecutionStatus
 import io.temporal.api.workflow.v1.WorkflowExecutionInfo
 import io.temporal.client.WorkflowClient
 import org.springframework.stereotype.Component
-import vault.medialibrary.sync.SYNC_MEMO_RESULT
-import vault.medialibrary.sync.Sync
-import vault.medialibrary.sync.SyncResult
-import vault.medialibrary.sync.SyncState
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID

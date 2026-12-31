@@ -1,4 +1,4 @@
-package vault.medialibrary.tmdb
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient

@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.evidence
+package vault.medialibrary
 
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper

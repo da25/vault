@@ -1,4 +1,4 @@
-package vault.medialibrary.integrations.simkl
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.justRun
@@ -7,18 +7,7 @@ import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.crypto.EncryptedJson
-import vault.medialibrary.crypto.EncryptionContext
-import vault.medialibrary.crypto.UnreadablePayloadException
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.simkl.SimklOAuthRejectedException
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.authorization.SimklOAuthClient
-import vault.medialibrary.simkl.authorization.SimklTokenResponse
-import vault.medialibrary.watchlist.WatchlistProperties
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset

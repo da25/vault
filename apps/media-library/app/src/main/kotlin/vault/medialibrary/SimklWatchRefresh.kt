@@ -1,11 +1,7 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
 import com.google.common.util.concurrent.Striped
 import org.springframework.stereotype.Service
-import vault.medialibrary.simkl.SimklUnauthorizedException
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.sync.SimklSyncClient
-import vault.medialibrary.watchlist.WatchlistProperties
 import java.time.Clock
 import java.time.OffsetDateTime
 import java.util.UUID

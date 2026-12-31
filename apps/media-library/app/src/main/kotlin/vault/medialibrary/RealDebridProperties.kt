@@ -1,7 +1,6 @@
-package vault.medialibrary.realdebrid.client
+package vault.medialibrary
 
 import org.springframework.boot.context.properties.ConfigurationProperties
-import vault.medialibrary.http.requireHttpBaseUri
 import java.net.URI
 import java.time.Duration
 

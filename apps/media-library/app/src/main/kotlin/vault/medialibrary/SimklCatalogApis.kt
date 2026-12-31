@@ -1,11 +1,9 @@
-package vault.medialibrary.simkl.catalog
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.service.annotation.GetExchange
-import vault.medialibrary.simkl.SimklIdsDto
-
 /**
  * Unauthenticated, Cloudflare edge-cached Simkl catalog endpoints (`simkl-public` HTTP service group).
  * Kept in a separate interface and HTTP group so `Authorization` is never sent here by construction.

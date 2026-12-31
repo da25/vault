@@ -8,13 +8,6 @@ import org.springframework.boot.http.client.autoconfigure.service.HttpServiceCli
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import vault.medialibrary.connection.ConnectionProperties
-import vault.medialibrary.integrations.AuthorizationTimeouts
-import vault.medialibrary.operations.BuildMetadata
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationProperties
-import vault.medialibrary.realdebrid.client.RealDebridProperties
-import vault.medialibrary.simkl.SimklProperties
-
 class RuntimeProfilesTests {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableConfigurationProperties(

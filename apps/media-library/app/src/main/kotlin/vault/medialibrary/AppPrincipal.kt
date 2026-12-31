@@ -1,4 +1,4 @@
-package vault.medialibrary.identity
+package vault.medialibrary
 
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser
 import org.springframework.security.oauth2.core.oidc.user.OidcUser

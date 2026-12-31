@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl
+package vault.medialibrary
 
 internal fun artworkPath(raw: String?): String? = raw?.takeIf { path ->
     path.split('/').all { segment ->

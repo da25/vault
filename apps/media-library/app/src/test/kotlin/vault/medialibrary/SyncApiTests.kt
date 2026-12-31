@@ -15,16 +15,6 @@ import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.assertj.MvcTestResult
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.inventory.persistence.InventoryCleanup
-import vault.medialibrary.sync.SyncResult
-import vault.medialibrary.sync.activities.IdentificationActivities
-import vault.medialibrary.sync.activities.InventoryActivities
-import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
-import vault.medialibrary.sync.workflows.ConnectionSyncWorkflowImpl
-import vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
-import vault.medialibrary.sync.workflows.connectionSyncWorkflowId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean

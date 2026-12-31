@@ -1,4 +1,4 @@
-package vault.medialibrary.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.field

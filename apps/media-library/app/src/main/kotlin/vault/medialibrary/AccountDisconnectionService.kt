@@ -1,7 +1,6 @@
-package vault.medialibrary.connection
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
-import vault.medialibrary.connection.provider.indexByProvider
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID
 

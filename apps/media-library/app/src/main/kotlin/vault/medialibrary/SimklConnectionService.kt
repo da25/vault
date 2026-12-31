@@ -1,26 +1,9 @@
-package vault.medialibrary.integrations.simkl
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.ProviderConnectionRevoker
-import vault.medialibrary.connection.ProviderNotConfiguredException
-import vault.medialibrary.connection.refreshOrReuse
-import vault.medialibrary.crypto.EncryptedJson
-import vault.medialibrary.crypto.EncryptionContext
-import vault.medialibrary.crypto.UnreadablePayloadException
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.simkl.SimklOAuthRejectedException
-import vault.medialibrary.simkl.account.SimklUserProfile
-import vault.medialibrary.simkl.authorization.SimklOAuthClient
-import vault.medialibrary.simkl.authorization.SimklTokenResponse
-import vault.medialibrary.simkl.sync.SimklCredentials
-import vault.medialibrary.watchlist.WatchlistProperties
-import vault.medialibrary.watchlist.sync.ActiveSimklConnection
-import vault.medialibrary.watchlist.sync.SimklAccountAccess
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID

@@ -1,4 +1,4 @@
-package vault.medialibrary.integrations.simkl
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.just
@@ -12,22 +12,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.ProviderNotConfiguredException
-import vault.medialibrary.connection.authorization.AccountAuthorizationRepository
-import vault.medialibrary.connection.authorization.AuthorizationAttempt
-import vault.medialibrary.connection.authorization.ConnectionAuthorization
-import vault.medialibrary.crypto.EncryptedJson
-import vault.medialibrary.crypto.EncryptionContext
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.simkl.SimklProperties
-import vault.medialibrary.simkl.account.SimklAccountClient
-import vault.medialibrary.simkl.account.SimklUserProfile
-import vault.medialibrary.simkl.authorization.SimklDeviceCodeResponse
-import vault.medialibrary.simkl.authorization.SimklDevicePollResult
-import vault.medialibrary.simkl.authorization.SimklOAuthClient
-import vault.medialibrary.simkl.authorization.SimklTokenResponse
 import java.time.Instant
 import java.util.UUID
 

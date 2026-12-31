@@ -1,18 +1,8 @@
-package vault.medialibrary.identification
+package vault.medialibrary
 
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.stereotype.Service
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.metadata.MovieMetadata
-import vault.medialibrary.identification.evidence.SourceDetailsReader
-import vault.medialibrary.identification.inference.IdentificationChat
-import vault.medialibrary.identification.inference.IdentificationTools
-import vault.medialibrary.identification.persistence.IdentificationRepository
-import vault.medialibrary.tmdb.TmdbClient
-import vault.medialibrary.tmdb.TmdbMovie
 import java.time.Instant
 
 @Service

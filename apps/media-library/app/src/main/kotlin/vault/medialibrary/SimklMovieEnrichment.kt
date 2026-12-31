@@ -1,22 +1,10 @@
-package vault.medialibrary.watchlist.enrichment
+package vault.medialibrary
 
 import com.google.common.cache.CacheBuilder
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.AsyncTaskExecutor
 import org.springframework.stereotype.Service
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.MovieConflictException
-import vault.medialibrary.catalog.metadata.MovieMetadata
-import vault.medialibrary.simkl.catalog.SimklCatalogClient
-import vault.medialibrary.simkl.catalog.SimklMovieDetail
-import vault.medialibrary.watchlist.WatchlistProperties
-import vault.medialibrary.watchlist.query.WatchlistQueries
-import vault.medialibrary.watchlist.simkl.SIMKL_METADATA_SCHEMA_VERSION
-import vault.medialibrary.watchlist.simkl.SimklMovieUrls
-import vault.medialibrary.watchlist.simkl.simklMovieIdentifiers
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CompletableFuture

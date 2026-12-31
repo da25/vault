@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
@@ -31,14 +31,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.scheduling.TaskScheduler
-import vault.medialibrary.sync.maintenance.EXPIRED_AUTHORIZATIONS_SCHEDULE_ID
-import vault.medialibrary.sync.maintenance.EXPIRED_AUTHORIZATIONS_WORKFLOW_ID
-import vault.medialibrary.sync.maintenance.MaintenanceActivities
-import vault.medialibrary.sync.maintenance.MaintenanceScheduleRegistrar
-import vault.medialibrary.sync.maintenance.MaintenanceWorkflow
-import vault.medialibrary.sync.maintenance.MaintenanceWorkflowImpl
-import vault.medialibrary.sync.maintenance.STALE_ENTRIES_SCHEDULE_ID
-import vault.medialibrary.sync.temporal.SyncProperties
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

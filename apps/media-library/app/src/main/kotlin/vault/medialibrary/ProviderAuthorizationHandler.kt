@@ -1,6 +1,5 @@
-package vault.medialibrary.connection.authorization
+package vault.medialibrary
 
-import vault.medialibrary.connection.AuthorizedAccount
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID
 

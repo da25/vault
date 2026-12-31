@@ -1,4 +1,4 @@
-package vault.medialibrary.integrations.realdebrid
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.mockk
@@ -6,9 +6,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.realdebrid.RealDebridAccess
-
 class RealDebridSourceDetailsReaderTests {
     @Test
     fun `only names paths and sizes enter the source tool response`() {

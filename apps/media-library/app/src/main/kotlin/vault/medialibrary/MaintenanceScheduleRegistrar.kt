@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.maintenance
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.grpc.Status
@@ -18,8 +18,6 @@ import org.springframework.context.event.EventListener
 import org.springframework.scheduling.TaskScheduler
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.stereotype.Component
-import vault.medialibrary.sync.temporal.SyncProperties
-import vault.medialibrary.sync.temporal.scheduledWorkflowOptions
 import java.time.Duration
 
 private val EMPTY_SCHEDULE_OPTIONS: ScheduleOptions =

@@ -1,6 +1,4 @@
-package vault.medialibrary.watchlist.simkl
-
-import vault.medialibrary.catalog.identity.ExternalMovieId
+package vault.medialibrary
 
 internal fun simklMovieIdentifiers(simklId: Long, tmdbId: Long?, imdbId: String?): List<ExternalMovieId> = buildList {
     add(ExternalMovieId.Simkl(simklId))

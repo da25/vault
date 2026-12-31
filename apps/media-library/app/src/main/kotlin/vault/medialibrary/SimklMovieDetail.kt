@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.catalog
+package vault.medialibrary
 
 import java.time.LocalDate
 

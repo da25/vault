@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl
+package vault.medialibrary
 
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
@@ -19,14 +19,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.support.RestClientAdapter
 import org.springframework.web.service.invoker.HttpServiceProxyFactory
-import vault.medialibrary.simkl.catalog.SimklCatalogApi
-import vault.medialibrary.simkl.catalog.SimklCatalogClient
-import vault.medialibrary.simkl.http.SimklRequestInterceptor
-import vault.medialibrary.simkl.http.SimklRequestPacing
-import vault.medialibrary.simkl.sync.SimklCredentials
-import vault.medialibrary.simkl.sync.SimklMovieStatus
-import vault.medialibrary.simkl.sync.SimklSyncApi
-import vault.medialibrary.simkl.sync.SimklSyncClient
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate

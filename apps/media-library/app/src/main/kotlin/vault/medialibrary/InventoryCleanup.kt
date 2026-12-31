@@ -1,4 +1,4 @@
-package vault.medialibrary.inventory.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository

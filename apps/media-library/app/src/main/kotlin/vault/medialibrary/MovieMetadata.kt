@@ -1,6 +1,5 @@
-package vault.medialibrary.catalog.metadata
+package vault.medialibrary
 
-import vault.medialibrary.catalog.MetadataSource
 import java.time.LocalDate
 
 /** A normalized source snapshot. Omitted and empty fields never erase a known value. */

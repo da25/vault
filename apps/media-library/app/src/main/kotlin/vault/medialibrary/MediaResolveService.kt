@@ -1,13 +1,8 @@
-package vault.medialibrary.integrations.media
+package vault.medialibrary
 
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.identification.contribution
-import vault.medialibrary.library.LibraryMovieNotFoundException
-import vault.medialibrary.tmdb.TmdbClient
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID

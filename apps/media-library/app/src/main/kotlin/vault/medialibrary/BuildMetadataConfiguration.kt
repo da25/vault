@@ -1,4 +1,4 @@
-package vault.medialibrary.operations
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.DispatcherType

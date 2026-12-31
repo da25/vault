@@ -1,4 +1,4 @@
-package vault.medialibrary.library.query
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.Record
@@ -12,21 +12,6 @@ import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.WATCH_STATUS
-import vault.medialibrary.library.LibraryCopy
-import vault.medialibrary.library.LibraryFilter
-import vault.medialibrary.library.LibraryMovie
-import vault.medialibrary.library.LibraryMovieNotFoundException
-import vault.medialibrary.library.LibrarySort
-import vault.medialibrary.library.MediaDetail
-import vault.medialibrary.library.MediaExternalIds
-import vault.medialibrary.library.MediaType
-import vault.medialibrary.library.WatchStatus
-import vault.medialibrary.library.WatchedFilter
-import vault.medialibrary.library.pagination.CursorCodec
-import vault.medialibrary.library.pagination.LibraryCursor
-import vault.medialibrary.library.pagination.keysetPage
-import vault.medialibrary.web.CursorPage
-import vault.medialibrary.web.InvalidCursorException
 import java.net.URI
 import java.util.UUID
 

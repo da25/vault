@@ -1,4 +1,4 @@
-package vault.medialibrary.library.api
+package vault.medialibrary
 
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
@@ -9,15 +9,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.library.LibraryCopy
-import vault.medialibrary.library.LibraryFilter
-import vault.medialibrary.library.LibraryMovie
-import vault.medialibrary.library.LibrarySort
-import vault.medialibrary.library.MediaType
-import vault.medialibrary.library.WatchedFilter
-import vault.medialibrary.library.query.LibraryQueries
-import vault.medialibrary.web.CursorPage
 import java.util.UUID
 import org.springframework.http.MediaType as HttpMediaType
 

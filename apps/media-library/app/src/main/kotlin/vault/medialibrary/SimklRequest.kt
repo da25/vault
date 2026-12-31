@@ -1,14 +1,9 @@
-package vault.medialibrary.simkl.http
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import org.springframework.http.HttpHeaders
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClientException
-import vault.medialibrary.http.parseRetryAfterOrNull
-import vault.medialibrary.http.toSecondsCeiling
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.simkl.SimklUnauthorizedException
-import vault.medialibrary.simkl.SimklUpstreamException
 import java.time.Clock
 import java.time.Duration
 import java.time.ZoneId

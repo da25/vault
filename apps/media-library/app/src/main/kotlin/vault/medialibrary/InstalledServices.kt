@@ -1,16 +1,7 @@
-package vault.medialibrary.integrations
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.authorization.ProviderAuthorizationHandler
-import vault.medialibrary.connection.provider.ProviderCapability
-import vault.medialibrary.connection.provider.ServiceCatalog
-import vault.medialibrary.connection.provider.indexByProvider
-import vault.medialibrary.identification.evidence.ProviderSourceDetailsReader
-import vault.medialibrary.inventory.ProviderInventorySource
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.playback.PlaybackSource
-import vault.medialibrary.simkl.SimklProperties
-
 @Component
 class InstalledServices(
     inventories: List<ProviderInventorySource>,

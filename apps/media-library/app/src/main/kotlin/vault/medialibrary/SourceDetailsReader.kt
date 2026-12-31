@@ -1,13 +1,7 @@
-package vault.medialibrary.identification.evidence
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.ConnectionNotFoundException
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.provider.indexByProvider
-import vault.medialibrary.connection.resolveConnection
 import vault.medialibrary.jooq.enums.ServiceProvider
 
 /** Only these fields can enter the identification tool response. */

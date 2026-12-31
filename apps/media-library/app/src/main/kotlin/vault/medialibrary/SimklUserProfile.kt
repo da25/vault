@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.account
+package vault.medialibrary
 
 data class SimklUserProfile(
     val accountId: String,

@@ -1,4 +1,4 @@
-package vault.medialibrary.inventory
+package vault.medialibrary
 
 import java.time.Instant
 

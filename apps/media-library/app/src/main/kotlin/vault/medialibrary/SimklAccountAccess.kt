@@ -1,6 +1,5 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
-import vault.medialibrary.simkl.sync.SimklCredentials
 import java.util.UUID
 
 interface SimklAccountAccess {

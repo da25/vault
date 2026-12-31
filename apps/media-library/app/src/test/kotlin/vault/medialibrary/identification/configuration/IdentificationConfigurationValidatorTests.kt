@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.configuration
+package vault.medialibrary
 
 import com.google.genai.errors.ApiException
 import com.google.genai.errors.GenAiIOException
@@ -10,14 +10,6 @@ import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiC
 import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiConnectionProperties
 import org.springframework.ai.model.openai.autoconfigure.OpenAiCommonProperties
 import org.springframework.ai.model.openai.autoconfigure.OpenAiResponsesChatProperties
-import vault.medialibrary.failure.FailureCategory
-import vault.medialibrary.failure.FailureClassification
-import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.providers.GeminiClientProperties
-import vault.medialibrary.identification.providers.GeminiConfiguration
-import vault.medialibrary.identification.providers.GeminiFailureClassifier
-import vault.medialibrary.identification.providers.GeminiServiceTier
 import java.net.URI
 import java.time.Clock
 import java.time.Duration

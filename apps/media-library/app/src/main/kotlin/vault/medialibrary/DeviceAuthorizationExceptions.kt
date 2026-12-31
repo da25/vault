@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid.authorization
+package vault.medialibrary
 
 class DeviceAuthorizationExpiredException(message: String) : RuntimeException(message)
 

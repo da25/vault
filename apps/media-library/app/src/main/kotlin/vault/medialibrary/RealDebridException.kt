@@ -1,6 +1,4 @@
-package vault.medialibrary.realdebrid.client
-
-import vault.medialibrary.http.UpstreamServiceException
+package vault.medialibrary
 
 open class RealDebridException(
     message: String,

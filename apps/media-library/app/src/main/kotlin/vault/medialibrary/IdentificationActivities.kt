@@ -1,16 +1,9 @@
-package vault.medialibrary.sync.activities
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.temporal.activity.Activity
 import io.temporal.activity.ActivityInterface
 import org.springframework.stereotype.Component
-import vault.medialibrary.identification.EntryIdentifier
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.identification.persistence.IdentificationQueries
-import vault.medialibrary.identification.persistence.IdentificationRepository
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.temporal.effectiveDeadline
 import java.time.Clock
 import java.util.UUID
 

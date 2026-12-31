@@ -1,4 +1,4 @@
-package vault.medialibrary.connection.provider
+package vault.medialibrary
 
 import vault.medialibrary.jooq.enums.ServiceProvider
 

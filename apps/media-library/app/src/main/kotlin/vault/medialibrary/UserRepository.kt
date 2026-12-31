@@ -1,4 +1,4 @@
-package vault.medialibrary.identity
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository

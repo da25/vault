@@ -1,13 +1,8 @@
-package vault.medialibrary.realdebrid.authorization
+package vault.medialibrary
 
 import org.springframework.stereotype.Repository
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.authorization.AccountAuthorizationRepository
-import vault.medialibrary.connection.authorization.AuthorizationAttempt
-import vault.medialibrary.crypto.EncryptedJson
+import vault.medialibrary.DeviceAuthorizationState.AwaitingApproval
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.AwaitingApproval
-import vault.medialibrary.realdebrid.client.DeviceCode
 import java.time.Instant
 import java.util.UUID
 import kotlin.uuid.Uuid

@@ -1,7 +1,6 @@
-package vault.medialibrary.tmdb
+package vault.medialibrary
 
 import org.springframework.boot.context.properties.ConfigurationProperties
-import vault.medialibrary.http.requireHttpBaseUri
 import java.net.URI
 
 @ConfigurationProperties("app.tmdb")

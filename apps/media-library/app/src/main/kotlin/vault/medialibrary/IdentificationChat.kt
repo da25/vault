@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.inference
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.micrometer.observation.ObservationRegistry
@@ -9,11 +9,6 @@ import org.springframework.ai.model.tool.ToolCallLimitExceededException
 import org.springframework.core.io.ClassPathResource
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.identification.EntrySnapshot
-import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationRejectedException
-import vault.medialibrary.identification.providers.ModelResponseValidator
-import vault.medialibrary.identification.providers.PortableModelResponseValidator
 import java.time.Clock
 
 private val logger = KotlinLogging.logger {}

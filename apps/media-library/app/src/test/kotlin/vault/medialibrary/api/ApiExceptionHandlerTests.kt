@@ -1,4 +1,4 @@
-package vault.medialibrary.api
+package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -7,11 +7,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.HttpServerErrorException
 import org.springframework.web.client.RestClientException
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.integrations.simkl.SimklAuthorizationDeniedException
-import vault.medialibrary.integrations.simkl.SimklDeviceSessionExpiredException
-import vault.medialibrary.realdebrid.client.RealDebridException
-import vault.medialibrary.simkl.SimklUpstreamException
 import java.net.URI
 import java.time.Clock
 import java.time.Instant

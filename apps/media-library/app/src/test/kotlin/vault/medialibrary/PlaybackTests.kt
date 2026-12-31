@@ -10,14 +10,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delet
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.LinkedAccountId
-import vault.medialibrary.connection.OwnerId
-import vault.medialibrary.playback.PlaybackProperties
-import vault.medialibrary.playback.PlaybackUnavailableException
-import vault.medialibrary.playback.selection.VideoSelection
-import vault.medialibrary.playback.ticket.InvalidPlaybackTicketException
-import vault.medialibrary.playback.ticket.PlaybackTickets
 import java.net.URI
 import java.time.Clock
 import java.time.Instant

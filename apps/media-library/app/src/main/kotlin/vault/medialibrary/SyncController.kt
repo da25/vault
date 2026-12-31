@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.api
+package vault.medialibrary
 
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -15,14 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.sync.CreateSyncRequest
-import vault.medialibrary.sync.Sync
-import vault.medialibrary.sync.SyncState
-import vault.medialibrary.sync.execution.SyncCommands
-import vault.medialibrary.sync.execution.SyncQueries
-import vault.medialibrary.sync.execution.SyncSubmission
-import vault.medialibrary.web.CursorPage
 import java.util.UUID
 
 private const val MAX_CURSOR_LENGTH = 512

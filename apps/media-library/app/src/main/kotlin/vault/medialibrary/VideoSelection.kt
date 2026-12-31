@@ -1,9 +1,6 @@
-package vault.medialibrary.playback.selection
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.playback.PlaybackProperties
-import vault.medialibrary.playback.PlaybackUnavailableException
-
 @Component
 class VideoSelection(settings: PlaybackProperties) {
     private val suffixes = settings.videoSuffixes

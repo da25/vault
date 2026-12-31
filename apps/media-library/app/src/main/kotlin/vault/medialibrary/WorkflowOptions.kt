@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.temporal
+package vault.medialibrary
 
 import io.temporal.api.enums.v1.ParentClosePolicy
 import io.temporal.api.enums.v1.WorkflowIdReusePolicy
@@ -6,7 +6,6 @@ import io.temporal.client.WorkflowOptions
 import io.temporal.client.WorkflowTargetOptions
 import io.temporal.workflow.ChildWorkflowCancellationType
 import io.temporal.workflow.ChildWorkflowOptions
-import vault.medialibrary.sync.workflows.connectionSyncWorkflowId
 import java.util.UUID
 
 internal fun childWorkflowOptions(workflowId: String, taskQueue: String): ChildWorkflowOptions = ChildWorkflowOptions

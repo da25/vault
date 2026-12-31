@@ -1,7 +1,5 @@
-package vault.medialibrary.identification
+package vault.medialibrary
 
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.testScanScope
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID

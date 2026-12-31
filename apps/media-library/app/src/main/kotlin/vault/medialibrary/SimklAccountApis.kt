@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.account
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import org.springframework.http.HttpHeaders

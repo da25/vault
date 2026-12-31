@@ -1,11 +1,7 @@
-package vault.medialibrary.playback.query
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.LinkedAccountId
-import vault.medialibrary.connection.OwnerId
-import vault.medialibrary.inventory.persistence.identifiedCopies
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY

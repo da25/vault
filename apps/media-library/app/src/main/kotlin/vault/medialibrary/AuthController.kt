@@ -1,4 +1,4 @@
-package vault.medialibrary.identity.web
+package vault.medialibrary
 
 import io.swagger.v3.oas.annotations.Parameter
 import org.springframework.http.MediaType

@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl
+package vault.medialibrary
 
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
@@ -14,8 +14,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import vault.medialibrary.simkl.authorization.SimklDevicePollResult
-import vault.medialibrary.simkl.authorization.SimklOAuthClient
 import java.net.URI
 
 class SimklOAuthClientTests {

@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.catalog
+package vault.medialibrary
 
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RequestParam

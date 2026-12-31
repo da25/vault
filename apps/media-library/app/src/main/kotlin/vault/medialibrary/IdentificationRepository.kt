@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.currentOffsetDateTime
@@ -6,16 +6,6 @@ import org.jooq.impl.DSL.excluded
 import org.jooq.impl.DSL.field
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.identification.EntrySnapshot
-import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.identification.IdentificationWriteRejectedException
-import vault.medialibrary.identification.UnresolvedReason
 import vault.medialibrary.jooq.tables.records.InventoryEntryRecord
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.IDENTIFICATION_LEASE
@@ -23,8 +13,6 @@ import vault.medialibrary.jooq.tables.references.IDENTIFICATION_OBSERVATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
-import vault.medialibrary.persistence.databaseNow
-import vault.medialibrary.persistence.databaseTimestamp
 import java.time.Instant
 import java.time.ZoneOffset.UTC
 import java.util.UUID

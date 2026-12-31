@@ -18,17 +18,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.FilterType
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.activities.IdentificationActivities
-import vault.medialibrary.sync.activities.InventoryActivities
-import vault.medialibrary.sync.maintenance.MaintenanceActivities
-import vault.medialibrary.sync.temporal.SyncProperties
-import vault.medialibrary.sync.workflows.ConnectionScanWorkflow
-import vault.medialibrary.sync.workflows.SyncPass
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -119,12 +108,10 @@ internal class TemporalConfigurationTests {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableConfigurationProperties(SyncProperties::class)
     @ComponentScan(
-        basePackageClasses = [MaintenanceActivities::class],
-        excludeFilters = [
-            ComponentScan.Filter(
-                type = FilterType.ASSIGNABLE_TYPE,
-                classes = [MaintenanceActivities::class],
-            ),
+        basePackageClasses = [MaintenanceScheduleRegistrar::class],
+        useDefaultFilters = false,
+        includeFilters = [
+            ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = [MaintenanceScheduleRegistrar::class]),
         ],
     )
     class InventoryWiringConfiguration {

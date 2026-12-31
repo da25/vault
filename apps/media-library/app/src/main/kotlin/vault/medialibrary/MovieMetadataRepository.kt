@@ -1,4 +1,4 @@
-package vault.medialibrary.catalog.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.JSONB
@@ -6,16 +6,9 @@ import org.jooq.impl.DSL
 import org.jooq.impl.DSL.excluded
 import org.jooq.impl.DSL.value
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.identity.MovieIdNamespace
-import vault.medialibrary.catalog.metadata.MovieMetadata
-import vault.medialibrary.catalog.metadata.resolveMetadata
 import vault.medialibrary.jooq.tables.references.MEDIA
 import vault.medialibrary.jooq.tables.references.MEDIA_EXTERNAL_ID
 import vault.medialibrary.jooq.tables.references.MEDIA_METADATA_SYNC
-import vault.medialibrary.persistence.databaseTimestamp
 import java.time.OffsetDateTime
 import java.util.UUID
 

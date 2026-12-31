@@ -1,12 +1,9 @@
-package vault.medialibrary.identification.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.lower
 import org.jooq.impl.DSL.trueCondition
 import org.springframework.stereotype.Repository
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.persistence.identifiedCopies
-import vault.medialibrary.inventory.persistence.publishedEntries
 import vault.medialibrary.jooq.tables.references.ENTRY_IDENTIFICATION
 import vault.medialibrary.jooq.tables.references.IDENTIFICATION_OBSERVATION
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY

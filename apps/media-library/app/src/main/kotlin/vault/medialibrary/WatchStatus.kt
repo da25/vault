@@ -1,4 +1,4 @@
-package vault.medialibrary.library
+package vault.medialibrary
 
 /** Current state reported for one movie on one linked account. */
 enum class WatchStatus(val stored: String) {

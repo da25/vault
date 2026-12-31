@@ -1,11 +1,9 @@
-package vault.medialibrary.realdebrid.client
+package vault.medialibrary
 
 import io.github.resilience4j.ratelimiter.RateLimiterConfig
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry
 import org.springframework.http.client.ClientHttpRequestInterceptor
 import org.springframework.stereotype.Component
-import vault.medialibrary.http.RateLimitingInterceptor
-
 /** Outbound Real-Debrid rate limiter backed by Resilience4j and exported to Micrometer. */
 @Component
 class RealDebridRequestPacing(

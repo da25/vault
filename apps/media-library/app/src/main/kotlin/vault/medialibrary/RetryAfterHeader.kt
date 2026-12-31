@@ -1,4 +1,4 @@
-package vault.medialibrary.http
+package vault.medialibrary
 
 import java.time.Clock
 import java.time.Duration

@@ -1,7 +1,5 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.sync.SimklActivities
 import java.time.OffsetDateTime
 
 internal enum class MovieChanges { INITIAL, STATUSES, REMOVALS, BOTH, NONE }

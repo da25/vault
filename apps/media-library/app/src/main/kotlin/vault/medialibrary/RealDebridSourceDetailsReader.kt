@@ -1,13 +1,7 @@
-package vault.medialibrary.integrations.realdebrid
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.identification.evidence.ProviderSourceDetailsReader
-import vault.medialibrary.identification.evidence.SourceEvidence
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.RealDebridAccess
-import vault.medialibrary.realdebrid.client.RealDebridClient
-
 @Component
 internal class RealDebridSourceDetailsReader(
     private val access: RealDebridAccess,

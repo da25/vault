@@ -1,4 +1,4 @@
-package vault.medialibrary.connection.web
+package vault.medialibrary
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -9,11 +9,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.connection.AccountDisconnectionService
-import vault.medialibrary.connection.Connection
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.web.Items
 import java.util.UUID
 
 @RestController

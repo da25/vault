@@ -7,11 +7,6 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.metadata.MovieMetadata
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.time.LocalDate
 import java.util.UUID

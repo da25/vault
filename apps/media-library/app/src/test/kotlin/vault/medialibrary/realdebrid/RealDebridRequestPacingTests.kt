@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid
+package vault.medialibrary
 
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry
 import org.assertj.core.api.Assertions.assertThat
@@ -8,8 +8,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.client.ClientHttpRequestExecution
 import org.springframework.mock.http.client.MockClientHttpRequest
 import org.springframework.mock.http.client.MockClientHttpResponse
-import vault.medialibrary.realdebrid.client.RealDebridProperties
-import vault.medialibrary.realdebrid.client.RealDebridRequestPacing
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList

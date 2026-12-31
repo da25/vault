@@ -1,16 +1,10 @@
-package vault.medialibrary.connection.authorization
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.connection.LinkedAccountId
-import vault.medialibrary.connection.OwnerId
-import vault.medialibrary.connection.ReconnectMismatchException
 import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.jooq.tables.records.AccountAuthorizationRecord
 import vault.medialibrary.jooq.tables.references.ACCOUNT_AUTHORIZATION
-import vault.medialibrary.persistence.databaseTimestamp
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID

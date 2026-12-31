@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.temporal.activity.Activity
 import io.temporal.client.WorkflowClient
@@ -15,22 +15,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
-import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
-import vault.medialibrary.identification.IdentificationCommand
-import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.activities.IdentificationActivities
-import vault.medialibrary.sync.activities.InventoryActivities
-import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
-import vault.medialibrary.sync.workflows.ConnectionSyncCommand
-import vault.medialibrary.sync.workflows.ConnectionSyncWorkflow
-import vault.medialibrary.sync.workflows.ConnectionSyncWorkflowImpl
-import vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
-import vault.medialibrary.sync.workflows.SyncPass
-import vault.medialibrary.sync.workflows.connectionSyncWorkflowId
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList

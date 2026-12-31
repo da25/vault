@@ -1,4 +1,4 @@
-package vault.medialibrary.inventory
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonIgnore
@@ -8,9 +8,6 @@ import jakarta.validation.constraints.Min
 import org.hibernate.validator.constraints.time.DurationMin
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.validation.annotation.Validated
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.LinkedAccountId
-import vault.medialibrary.connection.OwnerId
 import java.time.Duration
 import java.util.UUID
 

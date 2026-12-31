@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.mockk
@@ -7,11 +7,6 @@ import io.temporal.testing.TestWorkflowEnvironment
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.sync.execution.SyncExecutionMapper
-import vault.medialibrary.sync.execution.SyncQueries
-import vault.medialibrary.sync.temporal.SyncProperties
-import vault.medialibrary.sync.temporal.syncWorkflowOptions
 import java.time.Clock
 import java.util.UUID
 

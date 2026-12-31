@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.authorization
+package vault.medialibrary
 
 import com.nimbusds.oauth2.sdk.AccessTokenResponse
 import com.nimbusds.oauth2.sdk.OAuth2Error
@@ -21,10 +21,6 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Service
 import org.springframework.web.util.UriComponentsBuilder
-import vault.medialibrary.http.requireHttpBaseUri
-import vault.medialibrary.simkl.SimklOAuthRejectedException
-import vault.medialibrary.simkl.SimklProperties
-import vault.medialibrary.simkl.SimklUpstreamException
 import java.io.IOException
 import java.net.URI
 

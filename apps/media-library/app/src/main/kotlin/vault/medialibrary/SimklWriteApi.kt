@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.sync
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty

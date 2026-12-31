@@ -1,4 +1,4 @@
-package vault.medialibrary.playback
+package vault.medialibrary
 
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotEmpty

@@ -1,4 +1,4 @@
-package vault.medialibrary.identity.security
+package vault.medialibrary
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.net.URI

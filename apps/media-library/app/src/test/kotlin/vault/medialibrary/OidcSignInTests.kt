@@ -10,7 +10,6 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.oidc.OidcIdToken
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
-import vault.medialibrary.identity.security.AppOidcUserService
 import java.time.Instant
 import kotlin.test.assertFailsWith
 

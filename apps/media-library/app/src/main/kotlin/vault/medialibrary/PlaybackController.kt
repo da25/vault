@@ -1,4 +1,4 @@
-package vault.medialibrary.playback.api
+package vault.medialibrary
 
 import io.swagger.v3.oas.annotations.Hidden
 import jakarta.validation.Valid
@@ -14,8 +14,6 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.playback.PlaybackService
 import java.net.URI
 
 @RestController

@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.sync
+package vault.medialibrary
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -7,9 +7,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.client.HttpClientErrorException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.simkl.SimklProperties
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.simkl.SimklUpstreamException
 import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Duration

@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -7,9 +7,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClientException
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.http.UpstreamServiceException
-import vault.medialibrary.sync.temporal.ActivityFailureTranslator
 import java.time.Clock
 import java.time.Duration
 

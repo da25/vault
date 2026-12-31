@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.providers
+package vault.medialibrary
 
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.genai.Client
@@ -11,8 +11,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Lazy
-import vault.medialibrary.identification.IdentificationPolicy
-
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(GoogleGenAiConnectionProperties::class, GeminiClientProperties::class)
 class GeminiConfiguration {

@@ -1,10 +1,7 @@
-package vault.medialibrary.realdebrid.authorization
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import vault.medialibrary.realdebrid.client.DeviceCode
-import vault.medialibrary.realdebrid.client.DeviceCredentials
-import vault.medialibrary.realdebrid.client.RealDebridTokens
 import java.time.Instant
 
 // Stable persisted stage names are independent of Kotlin class/package names.

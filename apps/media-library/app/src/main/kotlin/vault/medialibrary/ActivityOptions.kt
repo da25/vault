@@ -1,10 +1,8 @@
-package vault.medialibrary.sync.temporal
+package vault.medialibrary
 
 import io.temporal.activity.ActivityCancellationType
 import io.temporal.activity.ActivityOptions
 import io.temporal.common.RetryOptions
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.inventory.ScanPolicy
 import java.time.Duration
 
 internal val DEFAULT_RETRY_OPTIONS: RetryOptions =

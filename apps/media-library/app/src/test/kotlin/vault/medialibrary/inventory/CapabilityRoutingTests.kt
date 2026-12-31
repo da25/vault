@@ -1,19 +1,10 @@
-package vault.medialibrary.inventory
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import vault.medialibrary.connection.ConnectionNotFoundException
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.authorization.ProviderAuthorizationHandler
-import vault.medialibrary.connection.provider.ProviderCapability
-import vault.medialibrary.identification.evidence.ProviderSourceDetailsReader
-import vault.medialibrary.integrations.InstalledServices
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.simkl.SimklProperties
 import java.util.UUID
 import kotlin.test.assertFailsWith
 

@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.authorization
+package vault.medialibrary
 
 class SimklTokenResponse(
     val accessToken: String,

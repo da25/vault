@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 

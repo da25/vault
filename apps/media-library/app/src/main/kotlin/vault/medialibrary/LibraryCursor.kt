@@ -1,6 +1,5 @@
-package vault.medialibrary.library.pagination
+package vault.medialibrary
 
-import vault.medialibrary.web.InvalidCursorException
 import java.time.DateTimeException
 import java.time.OffsetDateTime
 import java.util.Base64

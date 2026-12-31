@@ -1,4 +1,4 @@
-package vault.medialibrary.tmdb
+package vault.medialibrary
 
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get

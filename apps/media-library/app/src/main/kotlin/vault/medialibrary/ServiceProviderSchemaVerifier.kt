@@ -1,4 +1,4 @@
-package vault.medialibrary.connection.provider
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.springframework.beans.factory.SmartInitializingSingleton

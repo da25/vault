@@ -1,11 +1,6 @@
-package vault.medialibrary.inventory
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.ConnectionNotFoundException
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.provider.indexByProvider
-import vault.medialibrary.connection.resolveConnection
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID
 

@@ -1,15 +1,8 @@
-package vault.medialibrary.sync.activities
+package vault.medialibrary
 
 import io.temporal.activity.Activity
 import io.temporal.activity.ActivityInterface
 import org.springframework.stereotype.Component
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.persistence.InventoryScanRepository
-import vault.medialibrary.inventory.scan.InventoryScanner
-import vault.medialibrary.sync.temporal.effectiveDeadline
-import vault.medialibrary.sync.workflows.SyncPass
 import java.util.UUID
 
 @ActivityInterface

@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.inference
+package vault.medialibrary
 
 import com.networknt.schema.Schema
 import com.networknt.schema.SchemaRegistry
@@ -11,12 +11,6 @@ import org.springframework.ai.tool.annotation.ToolParam
 import org.springframework.ai.tool.execution.ToolExecutionException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationRejectedException
-import vault.medialibrary.identification.UnresolvedReason
-import vault.medialibrary.identification.VideoResolution
-import vault.medialibrary.identification.evidence.TmdbResponseProjector
-import vault.medialibrary.tmdb.TmdbClient
 import java.util.concurrent.ConcurrentHashMap
 
 /** Each conversation owns its candidates, inspections and terminal decision. */

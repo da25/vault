@@ -1,11 +1,9 @@
-package vault.medialibrary.library.query
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
-import vault.medialibrary.inventory.persistence.identifiedCopies
 import vault.medialibrary.jooq.tables.references.INVENTORY_SYNC
 import vault.medialibrary.jooq.tables.references.LINKED_ACCOUNT
-import vault.medialibrary.library.InventoryAccountNotFoundException
 import java.util.UUID
 
 // Inventory accounts keep their sync row and last publication while waiting for reauthorization.

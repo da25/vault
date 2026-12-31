@@ -1,16 +1,7 @@
-package vault.medialibrary.integrations.realdebrid
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.resolveConnection
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.playback.PlaybackSource
-import vault.medialibrary.playback.PlaybackUnavailableException
-import vault.medialibrary.playback.selection.VideoSelection
-import vault.medialibrary.realdebrid.RealDebridAccess
-import vault.medialibrary.realdebrid.client.RealDebridClient
-import vault.medialibrary.realdebrid.client.TorrentFile
 import java.net.URI
 
 @Component

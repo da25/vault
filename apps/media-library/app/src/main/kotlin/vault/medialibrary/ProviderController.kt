@@ -1,4 +1,4 @@
-package vault.medialibrary.connection.web
+package vault.medialibrary
 
 import org.springframework.core.io.ClassPathResource
 import org.springframework.core.io.Resource
@@ -9,12 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.connection.provider.AccountCardinality
-import vault.medialibrary.connection.provider.ProviderCapability
-import vault.medialibrary.connection.provider.ServiceCatalog
-import vault.medialibrary.connection.provider.accountCardinality
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.web.Items
 import java.net.URI
 import java.time.Duration
 

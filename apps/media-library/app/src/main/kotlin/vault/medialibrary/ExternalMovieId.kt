@@ -1,4 +1,4 @@
-package vault.medialibrary.catalog.identity
+package vault.medialibrary
 
 enum class MovieIdNamespace(val code: String) {
     TMDB("tmdb"),

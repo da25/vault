@@ -1,4 +1,4 @@
-package vault.medialibrary.library
+package vault.medialibrary
 
 import java.net.URI
 import java.time.LocalDate

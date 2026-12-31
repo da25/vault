@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid.client
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.validation.Validator

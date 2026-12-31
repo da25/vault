@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid.client
+package vault.medialibrary
 
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min

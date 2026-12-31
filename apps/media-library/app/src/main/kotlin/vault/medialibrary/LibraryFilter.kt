@@ -1,4 +1,4 @@
-package vault.medialibrary.library
+package vault.medialibrary
 
 import java.util.UUID
 

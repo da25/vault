@@ -1,4 +1,4 @@
-package vault.medialibrary.api
+package vault.medialibrary
 
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.media.Content

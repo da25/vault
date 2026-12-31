@@ -1,4 +1,4 @@
-package vault.medialibrary.concurrency
+package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

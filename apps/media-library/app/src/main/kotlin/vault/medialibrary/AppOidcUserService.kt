@@ -1,4 +1,4 @@
-package vault.medialibrary.identity.security
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest
@@ -6,10 +6,6 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.stereotype.Component
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.identity.LoginIdentity
-import vault.medialibrary.identity.UserRepository
-
 private val logger = KotlinLogging.logger {}
 
 /** Maps a verified OIDC identity (issuer + subject) to a local app user. */

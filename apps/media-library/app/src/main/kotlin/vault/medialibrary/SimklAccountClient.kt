@@ -1,8 +1,6 @@
-package vault.medialibrary.simkl.account
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.http.simklRequest
 import java.time.Clock
 
 @Service

@@ -10,12 +10,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.queryForObject
-import vault.medialibrary.inventory.InventoryItem
-import vault.medialibrary.inventory.ScanAttempt
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.StaleInventoryScanException
-import vault.medialibrary.inventory.persistence.InventoryScanRepository
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID

@@ -1,11 +1,7 @@
-package vault.medialibrary.integrations.media
+package vault.medialibrary
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import vault.medialibrary.library.LibraryMovieNotFoundException
-import vault.medialibrary.library.query.LibraryQueries
-import vault.medialibrary.tmdb.CastMember
-import vault.medialibrary.tmdb.TmdbClient
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID

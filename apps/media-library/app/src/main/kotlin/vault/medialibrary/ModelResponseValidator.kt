@@ -1,12 +1,10 @@
-package vault.medialibrary.identification.providers
+package vault.medialibrary
 
 import org.springframework.ai.chat.metadata.FinishReasonCategory
 import org.springframework.ai.chat.model.ChatResponse
 import org.springframework.ai.openai.responses.OpenAiResponsesMetadata
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import vault.medialibrary.identification.IdentificationRejectedException
-
 private val REJECTED_FINISH_CATEGORIES =
     setOf(
         FinishReasonCategory.TRUNCATED,

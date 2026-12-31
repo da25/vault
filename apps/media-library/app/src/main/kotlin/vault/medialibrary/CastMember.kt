@@ -1,4 +1,4 @@
-package vault.medialibrary.tmdb
+package vault.medialibrary
 
 data class CastMember(
     val id: Long,

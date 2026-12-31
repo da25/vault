@@ -1,12 +1,7 @@
-package vault.medialibrary.inventory.scan
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
-import vault.medialibrary.inventory.InventorySource
-import vault.medialibrary.inventory.ScanAttempt
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.ScanStart
-import vault.medialibrary.inventory.persistence.InventoryScanRepository
 import java.time.Instant
 
 private val logger = KotlinLogging.logger {}

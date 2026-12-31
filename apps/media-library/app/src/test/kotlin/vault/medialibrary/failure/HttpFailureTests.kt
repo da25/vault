@@ -1,4 +1,4 @@
-package vault.medialibrary.failure
+package vault.medialibrary
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

@@ -1,16 +1,8 @@
-package vault.medialibrary.integrations.realdebrid
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.LinkedAccount
-import vault.medialibrary.inventory.InventoryItem
-import vault.medialibrary.inventory.InventoryPage
-import vault.medialibrary.inventory.ProviderInventorySource
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.RealDebridAccess
-import vault.medialibrary.realdebrid.client.MAX_TORRENT_PAGE_SIZE
-import vault.medialibrary.realdebrid.client.RealDebridClient
-
 private val logger = KotlinLogging.logger {}
 
 @Component

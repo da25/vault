@@ -1,4 +1,4 @@
-package vault.medialibrary.crypto
+package vault.medialibrary
 
 import com.google.crypto.tink.Aead
 import tools.jackson.core.JacksonException

@@ -1,4 +1,4 @@
-package vault.medialibrary.web
+package vault.medialibrary
 
 data class Items<T>(val items: List<T> = emptyList())
 

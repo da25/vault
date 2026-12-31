@@ -1,11 +1,9 @@
-package vault.medialibrary.inventory.persistence
+package vault.medialibrary
 
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.excluded
 import org.jooq.impl.DSL.inline
 import org.jooq.impl.DSL.row
-import vault.medialibrary.inventory.InventoryItem
-import vault.medialibrary.inventory.UnstableInventoryException
 import vault.medialibrary.jooq.tables.references.INVENTORY_ENTRY
 import vault.medialibrary.jooq.tables.references.INVENTORY_SCAN_ITEM
 import java.time.ZoneOffset.UTC

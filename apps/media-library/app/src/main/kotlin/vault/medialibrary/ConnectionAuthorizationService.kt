@@ -1,13 +1,6 @@
-package vault.medialibrary.connection.authorization
+package vault.medialibrary
 
 import org.springframework.stereotype.Service
-import vault.medialibrary.connection.AccountLimitException
-import vault.medialibrary.connection.AuthorizationNotFoundException
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.UnsupportedProviderException
-import vault.medialibrary.connection.provider.AccountCardinality
-import vault.medialibrary.connection.provider.accountCardinality
-import vault.medialibrary.connection.provider.indexByProvider
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID
 

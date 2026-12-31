@@ -1,4 +1,4 @@
-package vault.medialibrary.http
+package vault.medialibrary
 
 import io.github.resilience4j.micrometer.tagged.TaggedRateLimiterMetrics
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry

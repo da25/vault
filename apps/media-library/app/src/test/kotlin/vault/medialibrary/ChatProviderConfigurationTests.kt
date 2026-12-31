@@ -21,15 +21,6 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import vault.medialibrary.failure.FailureClassification
-import vault.medialibrary.failure.FailureClassifier
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.providers.GeminiConfiguration
-import vault.medialibrary.identification.providers.GeminiFailureClassifier
-import vault.medialibrary.identification.providers.OpenAiFailureClassifier
-import vault.medialibrary.identification.providers.OpenAiModelResponseValidator
-import vault.medialibrary.identification.providers.PortableModelResponseValidator
-import vault.medialibrary.identification.providers.SpringAiFailureClassifier
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock

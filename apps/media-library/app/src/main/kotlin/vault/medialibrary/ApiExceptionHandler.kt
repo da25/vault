@@ -1,4 +1,4 @@
-package vault.medialibrary.api
+package vault.medialibrary
 
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
@@ -11,31 +11,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
-import vault.medialibrary.connection.AccountLimitException
-import vault.medialibrary.connection.AuthorizationNotFoundException
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.connection.ConnectionNotFoundException
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.connection.ProviderNotConfiguredException
-import vault.medialibrary.connection.ReconnectMismatchException
-import vault.medialibrary.connection.UnsupportedProviderException
-import vault.medialibrary.http.UpstreamServiceException
-import vault.medialibrary.http.parseRetryAfterOrNull
-import vault.medialibrary.http.toSecondsCeiling
-import vault.medialibrary.integrations.simkl.SimklAuthorizationDeniedException
-import vault.medialibrary.integrations.simkl.SimklDeviceSessionExpiredException
-import vault.medialibrary.library.InventoryAccountNotFoundException
-import vault.medialibrary.library.LibraryMovieNotFoundException
-import vault.medialibrary.playback.PlaybackCopyNotFoundException
-import vault.medialibrary.playback.PlaybackUnavailableException
-import vault.medialibrary.playback.ticket.InvalidPlaybackTicketException
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationConflictException
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationExpiredException
-import vault.medialibrary.simkl.SimklOAuthRejectedException
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.sync.execution.InvalidSyncCursorException
-import vault.medialibrary.web.InvalidCursorException
-import vault.medialibrary.web.apiProblem
 import java.net.URI
 import java.time.Clock
 

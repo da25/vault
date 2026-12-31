@@ -1,12 +1,6 @@
-package vault.medialibrary.playback.ticket
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.crypto.EncryptedJson
-import vault.medialibrary.crypto.EncryptionContext
-import vault.medialibrary.crypto.UnreadablePayloadException
-import vault.medialibrary.playback.PlaybackProperties
-import vault.medialibrary.playback.PlaybackUnavailableException
 import java.net.URI
 import java.time.Clock
 import java.time.Instant

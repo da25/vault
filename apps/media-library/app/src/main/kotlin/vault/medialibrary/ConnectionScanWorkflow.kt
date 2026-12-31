@@ -1,16 +1,10 @@
-package vault.medialibrary.sync.workflows
+package vault.medialibrary
 
 import io.temporal.failure.ActivityFailure
 import io.temporal.failure.CanceledFailure
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.activities.InventoryActivities
-import vault.medialibrary.sync.temporal.SHORT_INVENTORY_ACTIVITY_OPTIONS
-import vault.medialibrary.sync.temporal.scanActivityOptions
-import vault.medialibrary.sync.temporal.scanCleanupActivityOptions
-
 @WorkflowInterface
 interface ConnectionScanWorkflow {
     @WorkflowMethod

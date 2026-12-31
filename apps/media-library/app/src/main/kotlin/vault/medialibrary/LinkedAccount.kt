@@ -1,4 +1,4 @@
-package vault.medialibrary.connection
+package vault.medialibrary
 
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.util.UUID

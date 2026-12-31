@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid.client
+package vault.medialibrary
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.temporal
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.micrometer.core.instrument.MeterRegistry

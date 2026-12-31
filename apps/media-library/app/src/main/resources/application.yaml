@@ -13,10 +13,10 @@ spring:
         virtual-threads:
           using-virtual-threads-on-activity-worker: true
         workflow-classes:
-          - vault.medialibrary.sync.workflows.ConnectionSyncWorkflowImpl
-          - vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
-          - vault.medialibrary.sync.maintenance.MaintenanceWorkflowImpl
-          - vault.medialibrary.sync.maintenance.StaleEntryPurgeWorkflowImpl
+          - vault.medialibrary.ConnectionSyncWorkflowImpl
+          - vault.medialibrary.ConnectionScanWorkflowImpl
+          - vault.medialibrary.MaintenanceWorkflowImpl
+          - vault.medialibrary.StaleEntryPurgeWorkflowImpl
         activity-beans:
           - inventoryActivities
           - maintenanceActivities
@@ -28,7 +28,7 @@ spring:
         virtual-threads:
           using-virtual-threads-on-activity-worker: true
         workflow-classes:
-          - vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
+          - vault.medialibrary.IdentificationWorkflowImpl
         activity-beans:
           - identificationActivities
   ai:
@@ -258,10 +258,7 @@ management:
 logging:
   group:
     debrid:
-      - vault.medialibrary.connection
-      - vault.medialibrary.realdebrid
-      - vault.medialibrary.inventory
-      - vault.medialibrary.sync
+      - vault.medialibrary
   structured:
     format:
       console: logstash

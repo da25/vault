@@ -1,8 +1,4 @@
-package vault.medialibrary.catalog
-
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.identity.MovieIdNamespace
-import vault.medialibrary.catalog.metadata.MovieMetadata
+package vault.medialibrary
 
 /** The list of identifiers describes one movie. The slug is a locator only. */
 class MovieContribution(

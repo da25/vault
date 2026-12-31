@@ -1,4 +1,4 @@
-package vault.medialibrary.identification
+package vault.medialibrary
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.ObservationRegistry
@@ -21,15 +21,6 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers.request
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.identification.evidence.SourceDetailsReader
-import vault.medialibrary.identification.inference.IdentificationChat
-import vault.medialibrary.identification.persistence.IdentificationRepository
-import vault.medialibrary.inventory.ScanPolicy
-import vault.medialibrary.inventory.ScanRequest
-import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.tmdb.TmdbClient
-import vault.medialibrary.tmdb.TmdbProperties
 import java.net.URI
 import java.time.Clock
 import java.time.Duration

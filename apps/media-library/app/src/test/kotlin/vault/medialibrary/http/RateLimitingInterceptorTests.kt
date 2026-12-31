@@ -1,4 +1,4 @@
-package vault.medialibrary.http
+package vault.medialibrary
 
 import io.github.resilience4j.ratelimiter.RateLimiter
 import io.github.resilience4j.ratelimiter.RateLimiterConfig

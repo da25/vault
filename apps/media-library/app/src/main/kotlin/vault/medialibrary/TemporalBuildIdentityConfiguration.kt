@@ -1,4 +1,4 @@
-package vault.medialibrary.operations
+package vault.medialibrary
 
 import io.temporal.client.WorkflowClientOptions
 import io.temporal.spring.boot.TemporalOptionsCustomizer

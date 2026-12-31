@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
 import com.google.common.cache.CacheBuilder
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -8,11 +8,6 @@ import org.springframework.core.task.AsyncTaskExecutor
 import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent
 import org.springframework.stereotype.Service
 import org.springframework.transaction.event.TransactionalEventListener
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.http.toSecondsCeiling
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.watchlist.WatchlistRefresh
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

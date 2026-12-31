@@ -1,24 +1,12 @@
-package vault.medialibrary.realdebrid.authorization
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
-import vault.medialibrary.concurrency.releaseOnFailure
-import vault.medialibrary.connection.AuthorizedAccount
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.authorization.ConnectionAuthorization
-import vault.medialibrary.connection.authorization.DeviceCodeFlow
-import vault.medialibrary.connection.authorization.ProviderAuthorizationHandler
-import vault.medialibrary.crypto.EncryptedJson
+import vault.medialibrary.DeviceAuthorizationState.Approved
+import vault.medialibrary.DeviceAuthorizationState.Authorized
+import vault.medialibrary.DeviceAuthorizationState.AwaitingApproval
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.RealDebridCredentials
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.Approved
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.Authorized
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.AwaitingApproval
-import vault.medialibrary.realdebrid.client.DeviceCode
-import vault.medialibrary.realdebrid.client.RealDebridClient
-import vault.medialibrary.realdebrid.client.RealDebridOAuthClient
-import vault.medialibrary.realdebrid.credentialContext
 import java.time.Clock
 import java.util.UUID
 

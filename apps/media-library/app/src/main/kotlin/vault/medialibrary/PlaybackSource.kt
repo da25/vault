@@ -1,6 +1,5 @@
-package vault.medialibrary.playback
+package vault.medialibrary
 
-import vault.medialibrary.connection.AuthorizedAccount
 import vault.medialibrary.jooq.enums.ServiceProvider
 import java.net.URI
 

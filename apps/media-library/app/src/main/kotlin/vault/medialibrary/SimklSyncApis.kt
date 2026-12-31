@@ -1,4 +1,4 @@
-package vault.medialibrary.simkl.sync
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
@@ -7,8 +7,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.service.annotation.GetExchange
-import vault.medialibrary.simkl.SimklIdsDto
-
 /** Authenticated Simkl sync endpoints (`simkl-authed` HTTP service group). */
 internal interface SimklSyncApi {
     @GetExchange("/sync/activities")

@@ -1,11 +1,8 @@
-package vault.medialibrary.sync.maintenance
+package vault.medialibrary
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.temporal.activity.ActivityInterface
 import org.springframework.stereotype.Component
-import vault.medialibrary.connection.authorization.AccountAuthorizationRepository
-import vault.medialibrary.inventory.persistence.InventoryCleanup
-
 private val logger = KotlinLogging.logger {}
 
 @ActivityInterface

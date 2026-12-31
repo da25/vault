@@ -1,4 +1,4 @@
-package vault.medialibrary.connection
+package vault.medialibrary
 
 import org.springframework.web.util.UriComponentsBuilder
 import vault.medialibrary.jooq.enums.ServiceProvider

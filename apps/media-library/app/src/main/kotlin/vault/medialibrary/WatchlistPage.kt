@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary
 
 import java.net.URI
 import java.time.Instant

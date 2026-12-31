@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.mockk
@@ -9,10 +9,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatusCode
 import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.realdebrid.client.RealDebridApi
-import vault.medialibrary.realdebrid.client.RealDebridClient
-import vault.medialibrary.realdebrid.client.RealDebridException
-
 internal class RealDebridSourceTests {
     private val api = mockk<RealDebridApi>()
     private val mapper = JsonMapper.builder().build()

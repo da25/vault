@@ -1,4 +1,4 @@
-package vault.medialibrary.sync
+package vault.medialibrary
 
 import io.temporal.testing.TestWorkflowExtension
 import io.temporal.worker.NonDeterministicException

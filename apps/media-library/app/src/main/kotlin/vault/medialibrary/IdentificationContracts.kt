@@ -1,8 +1,7 @@
-package vault.medialibrary.identification
+package vault.medialibrary
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import vault.medialibrary.inventory.ScanScope
 import java.time.Instant
 import java.util.UUID
 

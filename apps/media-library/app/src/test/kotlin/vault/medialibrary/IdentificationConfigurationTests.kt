@@ -6,10 +6,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Configuration
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.configuration.IdentificationConfigurationValidator
-import vault.medialibrary.tmdb.TmdbProperties
-
 internal class IdentificationConfigurationTests {
     private val runner =
         ApplicationContextRunner()

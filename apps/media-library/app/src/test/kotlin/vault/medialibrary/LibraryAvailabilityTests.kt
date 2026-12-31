@@ -3,8 +3,6 @@ package vault.medialibrary
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import vault.medialibrary.library.LibraryFilter
-import vault.medialibrary.library.query.LibraryQueries
 import java.util.UUID
 
 internal class LibraryAvailabilityTests : ApplicationIntegrationTest() {

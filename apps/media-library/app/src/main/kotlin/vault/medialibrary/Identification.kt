@@ -1,4 +1,4 @@
-package vault.medialibrary.identification
+package vault.medialibrary
 
 enum class UnresolvedReason { UNSUPPORTED_CONTENT, MULTIPLE_MOVIES, AMBIGUOUS, NO_MATCH }
 

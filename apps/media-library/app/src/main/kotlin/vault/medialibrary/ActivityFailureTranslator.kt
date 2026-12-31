@@ -1,4 +1,4 @@
-package vault.medialibrary.sync.temporal
+package vault.medialibrary
 
 import io.temporal.failure.ApplicationFailure
 import org.springframework.dao.DataAccessResourceFailureException
@@ -7,15 +7,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
-import vault.medialibrary.connection.ConnectionBusyException
-import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
-import vault.medialibrary.failure.FailureCategory
-import vault.medialibrary.failure.FailureClassification
-import vault.medialibrary.failure.FailureClassifier
-import vault.medialibrary.failure.classifyHttpFailure
-import vault.medialibrary.http.UpstreamServiceException
-import vault.medialibrary.http.parseRetryAfterOrNull
-import vault.medialibrary.inventory.UnstableInventoryException
 import java.time.Clock
 
 internal data class TranslatedActivityFailure(

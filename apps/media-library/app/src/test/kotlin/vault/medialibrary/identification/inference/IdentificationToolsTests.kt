@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.inference
+package vault.medialibrary
 
 import io.temporal.client.ActivityCanceledException
 import org.assertj.core.api.Assertions.assertThat
@@ -14,11 +14,6 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.UnresolvedReason
-import vault.medialibrary.identification.VideoResolution
-import vault.medialibrary.tmdb.TmdbClient
-import vault.medialibrary.tmdb.TmdbProperties
 import java.net.URI
 import kotlin.test.assertFailsWith
 

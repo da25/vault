@@ -25,17 +25,6 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.failure.FailureClassification
-import vault.medialibrary.identification.EntrySnapshot
-import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationRejectedException
-import vault.medialibrary.identification.UnresolvedReason
-import vault.medialibrary.identification.inference.IdentificationChat
-import vault.medialibrary.identification.inference.IdentificationTools
-import vault.medialibrary.identification.providers.GeminiConfiguration
-import vault.medialibrary.identification.providers.GeminiFailureClassifier
-import vault.medialibrary.identification.testEntrySnapshot
 import java.time.Clock
 
 internal class GeminiTransportTests {

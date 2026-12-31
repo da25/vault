@@ -1,6 +1,4 @@
-package vault.medialibrary.library.pagination
-
-import vault.medialibrary.web.CursorPage
+package vault.medialibrary
 
 internal fun <R, T> keysetPage(
     rows: List<R>,

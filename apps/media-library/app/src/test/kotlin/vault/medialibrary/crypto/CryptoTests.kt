@@ -1,4 +1,4 @@
-package vault.medialibrary.crypto
+package vault.medialibrary
 
 import com.google.crypto.tink.InsecureSecretKeyAccess
 import com.google.crypto.tink.KeysetHandle

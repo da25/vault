@@ -1,4 +1,4 @@
-package vault.medialibrary.failure
+package vault.medialibrary
 
 import java.time.Clock
 import java.time.Duration

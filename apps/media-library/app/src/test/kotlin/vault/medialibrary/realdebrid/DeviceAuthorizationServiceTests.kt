@@ -1,4 +1,4 @@
-package vault.medialibrary.realdebrid
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.mockk
@@ -8,24 +8,9 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
-import vault.medialibrary.connection.LinkedAccountRepository
-import vault.medialibrary.connection.authorization.ConnectionAuthorization
-import vault.medialibrary.connection.authorization.DeviceCodeFlow
-import vault.medialibrary.crypto.EncryptedJson
+import vault.medialibrary.DeviceAuthorizationState.Authorized
+import vault.medialibrary.DeviceAuthorizationState.AwaitingApproval
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.authorization.ClaimedDeviceAuthorizationAttempt
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationAttempt
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationRepository
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationService
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.Authorized
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.AwaitingApproval
-import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationStateCodec
-import vault.medialibrary.realdebrid.client.DeviceCode
-import vault.medialibrary.realdebrid.client.DeviceCredentials
-import vault.medialibrary.realdebrid.client.RealDebridClient
-import vault.medialibrary.realdebrid.client.RealDebridOAuthClient
-import vault.medialibrary.realdebrid.client.RealDebridTokens
-import vault.medialibrary.realdebrid.client.RealDebridUser
 import java.net.URI
 import java.time.Clock
 import java.time.Instant

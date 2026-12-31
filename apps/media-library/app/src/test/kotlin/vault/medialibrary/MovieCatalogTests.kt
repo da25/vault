@@ -4,13 +4,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.queryForObject
-import vault.medialibrary.catalog.MetadataSource
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.catalog.MovieContribution
-import vault.medialibrary.catalog.identity.ExternalMovieId
-import vault.medialibrary.catalog.identity.MovieIdentityConflictException
-import vault.medialibrary.catalog.identity.MovieWatchConflictException
-import vault.medialibrary.catalog.metadata.MovieMetadata
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.CountDownLatch

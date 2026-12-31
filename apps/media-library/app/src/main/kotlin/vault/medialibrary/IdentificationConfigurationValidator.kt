@@ -1,4 +1,4 @@
-package vault.medialibrary.identification.configuration
+package vault.medialibrary
 
 import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatProperties
 import org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiConnectionProperties
@@ -11,11 +11,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.diagnostics.AbstractFailureAnalyzer
 import org.springframework.boot.diagnostics.FailureAnalysis
 import org.springframework.stereotype.Component
-import vault.medialibrary.identification.IDENTIFICATION_PROMPT_VERSION
-import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.providers.GeminiClientProperties
-import vault.medialibrary.identification.providers.GeminiServiceTier
-
 /** Raised at startup when the active AI provider configuration cannot execute safely at runtime. */
 class IdentificationConfigurationException(
     message: String,

@@ -1,8 +1,6 @@
-package vault.medialibrary.integrations.media
+package vault.medialibrary
 
 import org.springframework.stereotype.Component
-import vault.medialibrary.playback.PlaybackCheckin
-import vault.medialibrary.watchlist.simkl.WatchStatusWriter
 import java.util.UUID
 
 @Component

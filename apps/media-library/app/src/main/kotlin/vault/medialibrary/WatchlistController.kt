@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist
+package vault.medialibrary
 
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -12,13 +12,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import vault.medialibrary.connection.ProviderNotConfiguredException
-import vault.medialibrary.connection.provider.ProviderCapability
-import vault.medialibrary.connection.provider.ServiceCatalog
-import vault.medialibrary.identity.AppPrincipal
-import vault.medialibrary.watchlist.enrichment.SimklMovieEnrichment
-import vault.medialibrary.watchlist.query.WatchlistReader
-import vault.medialibrary.watchlist.sync.SimklRefreshCoordinator
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import org.springframework.http.MediaType as HttpMediaType

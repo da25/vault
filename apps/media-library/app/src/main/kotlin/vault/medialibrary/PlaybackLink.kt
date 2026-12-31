@@ -1,6 +1,5 @@
-package vault.medialibrary.playback.api
+package vault.medialibrary
 
-import vault.medialibrary.playback.PlaybackIntent
 import java.net.URI
 import java.time.Instant
 import java.util.UUID

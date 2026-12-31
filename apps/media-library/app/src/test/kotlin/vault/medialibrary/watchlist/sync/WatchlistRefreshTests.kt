@@ -1,4 +1,4 @@
-package vault.medialibrary.watchlist.sync
+package vault.medialibrary
 
 import io.mockk.every
 import io.mockk.justRun
@@ -7,25 +7,6 @@ import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.core.task.support.TaskExecutorAdapter
-import vault.medialibrary.catalog.MovieCatalog
-import vault.medialibrary.simkl.SimklRateLimitException
-import vault.medialibrary.simkl.SimklUnauthorizedException
-import vault.medialibrary.simkl.SimklUpstreamException
-import vault.medialibrary.simkl.catalog.SimklCatalogClient
-import vault.medialibrary.simkl.catalog.SimklMovieDetail
-import vault.medialibrary.simkl.sync.SimklActivities
-import vault.medialibrary.simkl.sync.SimklCredentials
-import vault.medialibrary.simkl.sync.SimklMovieListItem
-import vault.medialibrary.simkl.sync.SimklMovieStatus
-import vault.medialibrary.simkl.sync.SimklSyncClient
-import vault.medialibrary.watchlist.WatchlistProperties
-import vault.medialibrary.watchlist.WatchlistSort
-import vault.medialibrary.watchlist.WatchlistState
-import vault.medialibrary.watchlist.enrichment.SimklMovieEnrichment
-import vault.medialibrary.watchlist.query.WatchlistQueries
-import vault.medialibrary.watchlist.query.WatchlistReader
-import vault.medialibrary.watchlist.query.WatchlistRow
-import vault.medialibrary.web.CursorPage
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
