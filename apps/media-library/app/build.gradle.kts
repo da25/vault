@@ -7,8 +7,13 @@ plugins {
 
 dependencies {
     implementation(libs.kotlin.logging.jvm)
-    implementation(project(":platform:infrastructure"))
     implementation(project(":platform:persistence"))
+    implementation(libs.spring.web)
+    implementation(libs.tink)
+    implementation(libs.resilience4j.micrometer)
+    implementation(libs.spring.boot.starter)
+    implementation(libs.spring.boot.starter.webclient)
+    implementation(libs.micrometer.core)
     implementation(libs.nimbus.oauth2)
     implementation(libs.jackson.databind)
     implementation(libs.spring.context)
@@ -77,6 +82,7 @@ dependencies {
     testImplementation(libs.assertj.core)
     testImplementation(libs.junit.jupiter.params)
     testImplementation(libs.temporal.sdk)
+    testImplementation(libs.spring.test)
 }
 
 tasks.named<BootRun>("bootRun") {
