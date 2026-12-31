@@ -33,9 +33,6 @@ subprojects {
     }
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
-    if (name != "app") {
-        apply(plugin = "java-library")
-    }
 
     extensions.configure<JavaPluginExtension> {
         toolchain {
@@ -85,17 +82,11 @@ subprojects {
 spotless {
     val ktlintVersion = libs.versions.ktlint.get()
     kotlin {
-        target("app/src/**/*.kt", "platform/*/src/**/*.kt", "connectors/*/src/**/*.kt", "features/*/src/**/*.kt")
+        target("app/src/**/*.kt")
         ktlint(ktlintVersion).setEditorConfigPath("$projectDir/.editorconfig")
     }
     kotlinGradle {
-        target(
-            "*.gradle.kts",
-            "app/*.gradle.kts",
-            "platform/*/*.gradle.kts",
-            "connectors/*/*.gradle.kts",
-            "features/*/*.gradle.kts",
-        )
+        target("*.gradle.kts", "app/*.gradle.kts")
         ktlint(ktlintVersion).setEditorConfigPath("$projectDir/.editorconfig")
     }
 }
@@ -109,11 +100,6 @@ detekt {
         "app/build.gradle.kts",
         "app/src/main/kotlin",
         "app/src/test/kotlin",
-        fileTree(projectDir) {
-            for (group in listOf("platform", "connectors", "features")) {
-                include("$group/*/build.gradle.kts", "$group/*/src/*/kotlin/**/*.kt")
-            }
-        },
     )
 }
 
