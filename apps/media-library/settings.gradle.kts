@@ -7,6 +7,5 @@ include(
     ":connectors:tmdb",
     ":features:catalog",
     ":features:identity",
-    ":features:connections",
     ":app",
 )

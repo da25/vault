@@ -13,7 +13,6 @@ dependencies {
     implementation(project(":connectors:simkl"))
     implementation(project(":connectors:tmdb"))
     implementation(project(":features:identity"))
-    implementation(project(":features:connections"))
     implementation(libs.spring.boot.starter.restclient)
     implementation(libs.resilience4j.ratelimiter)
     implementation(libs.spring.ai.starter.model.openai)
