@@ -817,7 +817,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
                   {/* 3. SYNOPSIS + DIRECTOR */}
                   {(movie.overview || movie.director) && (
-                    <section className={entriesWithBadges.length > 0 ? "min-w-0 lg:pt-1" : "min-w-0"}>
+                    <section
+                      className={entriesWithBadges.length > 0 ? "min-w-0 lg:pt-1" : "min-w-0"}
+                    >
                       {movie.overview && (
                         <p className="text-pretty text-[15px] leading-[1.7] text-white/72">
                           {movie.overview}
