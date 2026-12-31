@@ -10,17 +10,19 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.queryForObject
-import vault.medialibrary.inventory.InventoryRepository
+import vault.medialibrary.inventory.InventoryItem
+import vault.medialibrary.inventory.ScanAttempt
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.inventory.StaleInventoryScan
+import vault.medialibrary.inventory.StaleInventoryScanException
+import vault.medialibrary.inventory.persistence.InventoryScanRepository
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
-import kotlin.test.assertNotNull
+import kotlin.test.assertIs
 
 internal class InventoryPropertyTests : ApplicationIntegrationTest() {
-    @Autowired lateinit var inventory: InventoryRepository
+    @Autowired lateinit var inventory: InventoryScanRepository
 
     @Test
     fun `newer attempts always fence older writes while preserving the complete source name`() {
@@ -40,23 +42,23 @@ internal class InventoryPropertyTests : ApplicationIntegrationTest() {
                 val scope = ScanScope(request, inventory.allocateEpoch())
                 inventory.initialize(scope)
                 val deadline = Instant.now().plusSeconds(60)
-                val old = assertNotNull(inventory.begin(scope, 1, deadline))
-                val current = assertNotNull(inventory.begin(scope, number, deadline))
+                val old = assertIs<ScanAttempt>(inventory.begin(scope, 1, deadline))
+                val current = assertIs<ScanAttempt>(inventory.begin(scope, number, deadline))
                 val name = "原始 [$suffix] 狂野时代"
                 val source =
-                    DebridInventoryEntry(
+                    InventoryItem(
                         sourceId = UUID.randomUUID().toString(),
                         name = name,
-                        hash = "synthetic-hash",
+                        infoHash = "synthetic-hash",
                         sizeBytes = 1,
-                        status = "downloaded",
+                        available = true,
                         addedAt = Instant.parse("2025-01-01T00:00:00Z"),
                     )
-                inventory.savePage(current, listOf(source))
+                inventory.stagePage(current, listOf(source))
                 assertThatThrownBy {
-                    inventory.savePage(old, listOf(source))
-                }.isInstanceOf(StaleInventoryScan::class.java)
-                inventory.finish(current)
+                    inventory.stagePage(old, listOf(source))
+                }.isInstanceOf(StaleInventoryScanException::class.java)
+                inventory.publish(current, expectedDownloads = 1)
                 inventory.close(scope)
                 assertThat(
                     jdbc.queryForObject<String>(

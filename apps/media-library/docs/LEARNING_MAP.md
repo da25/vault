@@ -1,5 +1,7 @@
 # Learning Map — start here
 
+The lessons cite specific revisions of the source files. Some paths and names have changed since those revisions. Use the [current implementation map](ARCHITECTURE.md#implementation-map-and-review-order) to locate their equivalents and the [naming conventions](ARCHITECTURE.md#naming-and-ownership) to interpret the current code.
+
 > **What this is:** a teacher's syllabus for understanding this codebase from the ground up, built
 > for Socratic/axiomatic learning — start from base layers that carry *no* prior baggage, then stack.
 > Each **thread** is as isolated as possible and lists its prerequisites, so you never have to
@@ -116,7 +118,7 @@ flowchart TD
 | **[T2](lessons/T2-identity-and-security.md)** | **Identity & security** | "Who is making this request, and are they allowed?" | `features/identity` (`security/`, `identity/`, `web/AuthController`) — **Google OIDC** | T1, B4 |
 | **[T3](lessons/T3-connect-an-account.md)** | **Connect an account (device grant)** | "How does a signed-in user link a Real-Debrid account without us seeing a password?" | `connectors/real-debrid/authorization/*` + `real_debrid_device_authorization` 🔑 impossible-states | T1, T2 |
 | **[T4](lessons/T4-credentials-and-encryption.md)** | **Credentials & encryption** | "How is a secret stored so a DB leak is useless, and refreshed safely?" | `platform/crypto` (`CredentialCodec` **Tink AEAD**, `CryptoConfiguration`), `authorization_generation` + refresh lease | T1 |
-| **[T5](lessons/T5-provider-adapters.md)** | **Provider adapters & capability ports** | "How do we talk to an untrusted external API without its shape leaking in — and make RD one provider among many?" | `connectors/{http,real-debrid,tmdb}`, ports in `platform/common` + `features/connections` 🔑 anti-corruption, capability ports | A1 |
+| **[T5](lessons/T5-provider-adapters.md)** | **Provider adapters & capability ports** | "How do we talk to an untrusted external API without its shape leaking in — and make RD one provider among many?" | `connectors/{real-debrid,simkl,tmdb}`, HTTP in `platform/infrastructure`, ports in `features/{connections,inventory,playback}` 🔑 anti-corruption, capability ports | A1 |
 | **[T6](lessons/T6-connections-and-reads.md)** | **Connections & reads** | "A generic connection vs its provider adapter; how a torrent read refreshes a token under contention." | `features/connections` (`CapabilityPorts`, `CapabilityRouting`, `ConnectionController`) + `connectors/real-debrid/connection/*` | T3, T4, T5 |
 | **[T7](lessons/T7-temporal-foundations.md)** | **Temporal foundations** | "Why split code into deterministic *workflow* vs I/O *activity*? (+ scheduled maintenance)" | `features/sync/*` workflows/activities + the maintenance trio 🔑 determinism | B4 |
 | **[T8](lessons/T8-the-scan.md)** | **The scan (inventory sync)** | "How do we mirror inventory safely under retries, and delete only what truly vanished?" | `features/sync` (`SyncWorkflow`, `ConnectionScanWorkflow`, `InventoryActivities`) + `features/inventory/*` 🔑 fencing, successful-scan-only deletion — see `SYNC_EXPLAINER.md` | T6, T7 |

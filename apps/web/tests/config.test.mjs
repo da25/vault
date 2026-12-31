@@ -48,3 +48,29 @@ test("proxy rejects invalid TCP ports", () => {
     assert.throws(() => proxyRewrites({ SERVER_PORT: port }));
   }
 });
+
+test("proxy accepts only a bare origin and reserves remote HTTPS for production", () => {
+  const production = (url) => proxyRewrites({ NODE_ENV: "production", VAULT_BACKEND_URL: url });
+  assert.equal(
+    production("https://api.example.test/")[0].destination,
+    "https://api.example.test/api/:path*",
+  );
+  assert.equal(
+    production("http://localhost:8080")[0].destination,
+    "http://localhost:8080/api/:path*",
+  );
+  assert.throws(() =>
+    proxyRewrites({ NODE_ENV: "development", VAULT_BACKEND_URL: "https://api.example.test" }),
+  );
+  for (const url of [
+    "ftp://localhost",
+    "http://api.example.test",
+    "https://api.example.test:0",
+    "https://user:pass@api.example.test",
+    "https://api.example.test/backend",
+    "https://api.example.test/?query",
+    "https://api.example.test/#fragment",
+  ]) {
+    assert.throws(() => production(url), /VAULT_BACKEND_URL/);
+  }
+});

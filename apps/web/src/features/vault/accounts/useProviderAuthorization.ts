@@ -2,19 +2,20 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { VaultError, vaultFetchWithResponse } from "@/lib/http";
+import { isTerminalPollError, pollAuthorization } from "./pollAuthorization";
 import {
   createSync,
-  getCompleteConnectionAuthorizationUrl,
+  refreshWatchlist,
   useCancelConnectionAuthorization,
   useCreateConnectionAuthorization,
-  useListProviders,
 } from "@/lib/api/vault";
 import type { ConnectionAuthorization, Provider, Sync } from "@/lib/api/vault.schemas";
 import { watchlistInfiniteQueryOptions } from "../lib/watchlist";
 import type { DevicePrompt, ManagedAccount } from "./ConnectGate";
 
-const PROVIDERS_STALE_TIME_MS = 5 * 60_000;
+import { useVaultShell } from "../shell/VaultShellContext";
+import { canLink } from "../lib/linkedAccounts";
+
 const DEFAULT_AUTH_TTL_MS = 10 * 60_000;
 const PENDING_AUTH_STATUS = "PENDING";
 
@@ -33,7 +34,7 @@ export interface PendingAuthTarget {
 
 /**
  * Shared device-code authorization lifecycle for both inline shelf gates (`ConnectFlow`)
- * and the `/accounts` pairing modal (`AccountsPage`).
+ * and the `/account` pairing modal (`AccountsPage`).
  */
 export function useProviderAuthorization({
   capability,
@@ -48,16 +49,9 @@ export function useProviderAuthorization({
   const [problem, setProblem] = useState<string>();
   const [target, setTarget] = useState<PendingAuthTarget | null>(null);
 
-  const providersQuery = useListProviders({
-    query: {
-      staleTime: PROVIDERS_STALE_TIME_MS,
-      select: (res) => res.items,
-    },
-  });
-
-  const allProviders = providersQuery.data ?? [];
+  const { providers: allProviders, allAccounts } = useVaultShell();
   const filteredProviders = allProviders.filter(
-    (p) => !capability || p.capabilities.includes(capability),
+    (p) => (!capability || p.capabilities.includes(capability)) && canLink(p, allAccounts),
   );
 
   const start = useCreateConnectionAuthorization({
@@ -76,11 +70,8 @@ export function useProviderAuthorization({
   const activeAuthProvider = authorization
     ? allProviders.find((p) => p.id === authorization.provider)
     : undefined;
-  const supportsInventory =
-    activeAuthProvider?.capabilities.includes("INVENTORY") ??
-    authorization?.provider === "real_debrid";
-  const supportsWatchlist =
-    activeAuthProvider?.capabilities.includes("WATCHLIST") ?? authorization?.provider === "simkl";
+  const supportsInventory = activeAuthProvider?.capabilities.includes("INVENTORY");
+  const supportsWatchlist = activeAuthProvider?.capabilities.includes("WATCHLIST");
 
   const notifyConnected = useEffectEvent((startedSyncs?: Sync[]) => {
     setAuthorization(undefined);
@@ -102,23 +93,12 @@ export function useProviderAuthorization({
       }
       let nextDelay = defaultDelay;
       try {
-        const result = await vaultFetchWithResponse<ConnectionAuthorization>(
-          getCompleteConnectionAuthorizationUrl(authorization.id),
-          {
-            method: "POST",
-            signal: controller.signal,
-          },
-        );
+        const completed = await pollAuthorization(authorization, controller.signal);
         if (controller.signal.aborted) return;
-
-        if (result.response.status === 202) {
-          const retryAfter = Number(result.response.headers.get("Retry-After"));
-          if (Number.isFinite(retryAfter) && retryAfter > 0) {
-            nextDelay = retryAfter * 1000;
-          }
+        if (completed.status === "PENDING") {
+          nextDelay = Math.max(defaultDelay, completed.retryAfterSeconds * 1000);
           setProblem(undefined);
         } else {
-          const completed = result.data;
           let startedSyncs: Sync[] | undefined;
           if (completed.status === "COMPLETED" && supportsInventory) {
             try {
@@ -132,12 +112,14 @@ export function useProviderAuthorization({
             }
           }
           if (completed.status === "COMPLETED" && supportsWatchlist) {
-            // Non-blocking pre-warm: triggers initial Simkl sync on Cloud Run and populates
-            // the browser's Watchlist cache so opening /watchlist renders immediately.
-            void queryClient.prefetchInfiniteQuery({
-              ...watchlistInfiniteQueryOptions({ sort: "RELEASED", search: "" }),
-              staleTime: 0,
-            });
+            void refreshWatchlist({ force: false })
+              .then(() =>
+                queryClient.prefetchInfiniteQuery({
+                  ...watchlistInfiniteQueryOptions({ sort: "RELEASED", search: "" }),
+                  staleTime: 0,
+                }),
+              )
+              .catch(() => undefined);
           }
           if (!controller.signal.aborted) {
             notifyConnected(startedSyncs);
@@ -146,8 +128,8 @@ export function useProviderAuthorization({
         }
       } catch (err) {
         if (controller.signal.aborted) return;
-        if (err instanceof VaultError && err.status === 410) {
-          setProblem("Code expired. Start again.");
+        if (isTerminalPollError(err)) {
+          setProblem(err.status === 410 ? "Code expired. Start again." : err.message);
           setAuthorization(undefined);
           return;
         }
@@ -166,8 +148,7 @@ export function useProviderAuthorization({
   const error =
     problem ??
     (start.error instanceof Error ? start.error.message : undefined) ??
-    (cancel.error instanceof Error ? cancel.error.message : undefined) ??
-    (providersQuery.error instanceof Error ? providersQuery.error.message : undefined);
+    (cancel.error instanceof Error ? cancel.error.message : undefined);
 
   const flow = authorization?.status === PENDING_AUTH_STATUS ? authorization.flow : undefined;
   const providerLabel = activeAuthProvider?.displayName ?? authorization?.provider ?? "Provider";
@@ -184,12 +165,16 @@ export function useProviderAuthorization({
     : undefined;
 
   function startConnect(providerId: Provider["id"]) {
-    const provider = allProviders.find((p) => p.id === providerId);
+    const provider = filteredProviders.find((p) => p.id === providerId);
+    if (!provider) {
+      setProblem("This account cannot be added right now.");
+      return;
+    }
     setProblem(undefined);
     setTarget({
       providerId,
-      providerLabel: provider?.displayName ?? providerId,
-      logoUrl: provider?.logoUrl,
+      providerLabel: provider.displayName,
+      logoUrl: provider.logoUrl,
     });
     start.mutate({
       data: {
@@ -229,11 +214,10 @@ export function useProviderAuthorization({
 
   return {
     providers: filteredProviders,
-    allProviders,
     device,
     target,
     isStarting: start.isPending,
-    isPending: start.isPending || cancel.isPending || providersQuery.isPending,
+    isPending: start.isPending || cancel.isPending,
     error,
     startConnect,
     startReconnect,

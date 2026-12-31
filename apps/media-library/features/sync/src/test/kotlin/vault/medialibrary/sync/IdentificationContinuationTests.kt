@@ -15,6 +15,10 @@ import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
+import vault.medialibrary.sync.activities.IdentificationActivities
+import vault.medialibrary.sync.workflows.IdentificationBatch
+import vault.medialibrary.sync.workflows.IdentificationWorkflow
+import vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList

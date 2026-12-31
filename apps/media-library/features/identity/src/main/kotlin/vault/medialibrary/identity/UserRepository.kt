@@ -10,57 +10,60 @@ import java.util.UUID
 @Repository
 class UserRepository(private val dsl: DSLContext) {
     @Transactional
-    fun upsert(issuer: String, subject: String, email: String, displayName: String?): AppUser {
-        val existing =
-            dsl
-                .select(LOGIN_IDENTITY.USER_ID)
-                .from(LOGIN_IDENTITY)
-                .where(
-                    LOGIN_IDENTITY.ISSUER
-                        .eq(issuer)
-                        .and(LOGIN_IDENTITY.SUBJECT.eq(subject)),
-                ).fetchOne(LOGIN_IDENTITY.USER_ID)
-        val candidate =
-            existing ?: dsl
-                .insertInto(APP_USER)
-                .set(APP_USER.EMAIL, email)
-                .set(APP_USER.DISPLAY_NAME, displayName)
-                .returningResult(APP_USER.ID)
-                .fetchSingle(APP_USER.ID)!!
-        val id =
-            dsl
-                .insertInto(LOGIN_IDENTITY)
-                .set(LOGIN_IDENTITY.USER_ID, candidate)
-                .set(LOGIN_IDENTITY.ISSUER, issuer)
-                .set(LOGIN_IDENTITY.SUBJECT, subject)
-                .set(LOGIN_IDENTITY.EMAIL, email)
-                .onConflict(LOGIN_IDENTITY.ISSUER, LOGIN_IDENTITY.SUBJECT)
-                .doUpdate()
-                .set(LOGIN_IDENTITY.EMAIL, email)
-                .returningResult(LOGIN_IDENTITY.USER_ID)
-                .fetchSingle(LOGIN_IDENTITY.USER_ID)!!
-        // The unique identity chooses the winner of concurrent first sign-ins. Remove only our unused candidate.
-        if (existing == null && id != candidate) {
-            dsl
-                .deleteFrom(APP_USER)
-                .where(APP_USER.ID.eq(candidate))
-                .execute()
+    fun recordSignIn(identity: LoginIdentity, email: String, displayName: String?): AppUser {
+        val existing = dsl
+            .select(APP_USER.ID, APP_USER.EMAIL, APP_USER.DISPLAY_NAME, LOGIN_IDENTITY.EMAIL)
+            .from(LOGIN_IDENTITY)
+            .join(APP_USER)
+            .on(APP_USER.ID.eq(LOGIN_IDENTITY.USER_ID))
+            .where(LOGIN_IDENTITY.ISSUER.eq(identity.issuer))
+            .and(LOGIN_IDENTITY.SUBJECT.eq(identity.subject))
+            .fetchOne()
+
+        val currentId = existing?.get(APP_USER.ID)
+        if (existing != null && existing[LOGIN_IDENTITY.EMAIL] == email &&
+            existing[APP_USER.EMAIL] == email && existing[APP_USER.DISPLAY_NAME] == displayName
+        ) {
+            return AppUser(requireNotNull(currentId), email, displayName)
         }
-        // Refresh the profile from the identity provider without merging accounts by email.
-        return dsl
+
+        val candidate = currentId ?: createUser(email, displayName)
+        val owner = claimIdentity(identity, candidate, email)
+        if (currentId == null) {
+            if (owner == candidate) {
+                return AppUser(owner, email, displayName)
+            }
+            // Another first sign-in won the unique (issuer, subject) constraint.
+            dsl.deleteFrom(APP_USER).where(APP_USER.ID.eq(candidate)).execute()
+        }
+
+        dsl
             .update(APP_USER)
             .set(APP_USER.EMAIL, email)
             .set(APP_USER.DISPLAY_NAME, displayName)
-            .where(APP_USER.ID.eq(id))
-            .returningResult(APP_USER.ID, APP_USER.EMAIL, APP_USER.DISPLAY_NAME)
-            .fetchSingle { row ->
-                AppUser(
-                    id = requireNotNull(row[APP_USER.ID]),
-                    email = requireNotNull(row[APP_USER.EMAIL]),
-                    displayName = row[APP_USER.DISPLAY_NAME],
-                )
-            }
+            .where(APP_USER.ID.eq(owner))
+            .execute()
+        return AppUser(owner, email, displayName)
     }
+
+    private fun createUser(email: String, displayName: String?): UUID = dsl
+        .insertInto(APP_USER)
+        .set(APP_USER.EMAIL, email)
+        .set(APP_USER.DISPLAY_NAME, displayName)
+        .returningResult(APP_USER.ID)
+        .fetchSingle { requireNotNull(it.value1()) }
+
+    private fun claimIdentity(identity: LoginIdentity, candidate: UUID, email: String): UUID = dsl
+        .insertInto(LOGIN_IDENTITY)
+        .set(LOGIN_IDENTITY.USER_ID, candidate)
+        .set(LOGIN_IDENTITY.ISSUER, identity.issuer)
+        .set(LOGIN_IDENTITY.SUBJECT, identity.subject)
+        .set(LOGIN_IDENTITY.EMAIL, email)
+        .onConflict(LOGIN_IDENTITY.ISSUER, LOGIN_IDENTITY.SUBJECT)
+        .doUpdate()
+        .set(LOGIN_IDENTITY.EMAIL, email)
+        .returningResult(LOGIN_IDENTITY.USER_ID)
+        .fetchSingle { requireNotNull(it.value1()) }
 
     fun find(id: UUID): AppUser? = dsl
         .select(APP_USER.ID, APP_USER.EMAIL, APP_USER.DISPLAY_NAME)

@@ -5,25 +5,142 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
+import org.springframework.test.context.TestPropertySource
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.web.client.RestClientException
 import tools.jackson.databind.JsonNode
-import vault.medialibrary.connection.ConnectionBusy
-import vault.medialibrary.connection.ConnectionNotFound
-import vault.medialibrary.connection.ConnectionReauthorizationRequired
-import vault.medialibrary.connection.ServiceProviderSchemaVerifier
-import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
+import vault.medialibrary.connection.AccountDisconnectionService
+import vault.medialibrary.connection.AccountLimitException
+import vault.medialibrary.connection.ConnectionBusyException
+import vault.medialibrary.connection.ConnectionNotFoundException
+import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
+import vault.medialibrary.connection.LinkedAccount
+import vault.medialibrary.connection.ProviderConnectionRevoker
+import vault.medialibrary.connection.provider.ServiceProviderSchemaVerifier
+import vault.medialibrary.crypto.EncryptionContext
+import vault.medialibrary.jooq.enums.ServiceProvider
 import vault.medialibrary.realdebrid.RealDebridCredentials
-import vault.medialibrary.realdebrid.RealDebridFailure
+import vault.medialibrary.realdebrid.client.RealDebridException
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.test.assertFailsWith
 
+@TestPropertySource(properties = ["app.simkl.client-id="])
 internal class ConnectionTests : ApplicationIntegrationTest() {
     @Autowired
     private lateinit var providerSchemaVerifier: ServiceProviderSchemaVerifier
+
+    @Test
+    fun `disconnect cannot delete a replacement grant issued during remote revocation`() {
+        val owner = Browser().signIn().id
+        val id = connections.linkAccount(ServiceProvider.simkl, owner, "first", byteArrayOf(1))
+        val replacement = byteArrayOf(2)
+        val revoker = object : ProviderConnectionRevoker {
+            override val provider = ServiceProvider.simkl
+
+            override fun revoke(account: LinkedAccount) {
+                assertThat(account.id).isEqualTo(id)
+                connections.linkAccount(provider, owner, account.externalAccountId, replacement)
+            }
+        }
+        val service = AccountDisconnectionService(connections, listOf(revoker))
+
+        assertFailsWith<ConnectionNotFoundException> { service.disconnect(owner, id) }
+        assertThat(connections.findOwned(owner, id)?.credentials).isEqualTo(replacement)
+    }
+
+    @Test
+    fun `an unconfigured service leaves saved links readable and locally removable`() {
+        val browser = Browser()
+        val owner = browser.signIn().id
+        browser.csrf()
+        val id = connections.linkAccount(ServiceProvider.simkl, owner, "saved", byteArrayOf(1))
+        val providers = browser.request(get("/api/providers"))
+        assertThat(providers).hasStatus(200)
+        assertThat(providers.response.contentAsString).doesNotContain("simkl")
+        assertThat(browser.request(get("/api/connections/$id"))).hasStatusOk()
+        assertThat(browser.request(get("/api/watchlist"))).hasStatusOk()
+        val refresh = browser.request(post("/api/watchlist/refresh").param("force", "true"))
+        assertThat(refresh).hasStatus(503)
+        assertThat(json.readTree(refresh.response.contentAsString)["type"].asString())
+            .isEqualTo("urn:media-library:provider-not-configured")
+        val details = browser.request(
+            post("/api/watchlist/details")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"ids":["00000000-0000-0000-0000-000000000123"]}"""),
+        )
+        assertThat(details).hasStatus(503)
+        assertThat(connections.findOwned(owner, id)?.reauthorizationRequired).isFalse()
+        assertThat(browser.request(delete("/api/connections/$id"))).hasStatus(204)
+        assertThat(connections.findOwned(owner, id)).isNull()
+    }
+
+    @Test
+    fun `single watchlist account per user allows reauthorization and multiple inventory accounts`() {
+        val browser = Browser()
+        val owner = browser.signIn().id
+        val other = Browser().signIn("other").id
+        fun link(user: UUID, externalId: String) =
+            connections.linkAccount(ServiceProvider.simkl, user, externalId, byteArrayOf(1))
+
+        val original = link(owner, "first")
+        assertThat(link(owner, "first")).isEqualTo(original)
+        assertFailsWith<AccountLimitException> { link(owner, "second") }
+        assertThat(link(other, "second")).isNotEqualTo(original)
+        assertThat(connections.findSingleAccount(owner, ServiceProvider.simkl)?.id).isEqualTo(original)
+        assertThat(browser.connect(42)).hasStatus(200)
+        assertThat(browser.connect(84)).hasStatus(200)
+        assertThat(connections.listSummaries(owner)).hasSize(3)
+        val read = browser.request(get("/api/watchlist"))
+        assertThat(read).hasStatus(200)
+        assertThat(json.readTree(read.response.contentAsString)["state"].asString()).isEqualTo("PENDING")
+        assertThat(connections.findOwned(owner, original)?.reauthorizationRequired).isFalse()
+        assertThat(
+            browser.request(
+                post("/api/connection-authorizations")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"provider":"simkl"}"""),
+            ),
+        ).hasStatus(409)
+    }
+
+    @Test
+    fun `batch requests reject null identifiers before invoking services`() {
+        val browser = Browser()
+        browser.login(42)
+        for ((path, field) in listOf("/api/watchlist/details" to "ids", "/api/syncs" to "connectionIds")) {
+            val result = browser.request(
+                post(path)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"$field":[null]}"""),
+            )
+            assertThat(result).hasStatus(400)
+        }
+    }
+
+    @Test
+    fun `copied credentials cannot authorize a second account`() {
+        val browser = Browser()
+        assertThat(browser.login(42)).hasStatus(200)
+        val user = browser.user!!.id
+        assertThat(browser.connect(84)).hasStatus(200)
+        val target = connectionIdForUser(user, 84)
+        jdbc.update(
+            "UPDATE linked_account SET credentials = (SELECT credentials FROM linked_account WHERE id = ?) WHERE id = ?",
+            connectionIdForUser(user, 42),
+            target,
+        )
+
+        assertFailsWith<ConnectionReauthorizationRequiredException> {
+            torrents.listPage(user, target, page = 1, limit = 100)
+        }
+        assertThat(provider.torrentCalls.get()).isZero()
+        assertThat(provider.refreshCalls.get()).isZero()
+        assertThat(connections.findOwned(user, target)!!.reauthorizationRequired).isTrue()
+    }
 
     @Test
     fun `service provider database enum matches Kotlin ServiceProvider entries`() {
@@ -51,9 +168,9 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
             ),
         ).hasStatus(400)
 
-        assertThat(browser.request(get("/api/media").param("type", "tv"))).hasStatus(400)
-        assertThat(browser.request(get("/api/media").param("limit", "0"))).hasStatus(400)
-        assertThat(browser.request(get("/api/media").param("limit", "101"))).hasStatus(400)
+        assertThat(browser.request(get("/api/library/movies").param("type", "tv"))).hasStatus(400)
+        assertThat(browser.request(get("/api/library/movies").param("limit", "0"))).hasStatus(400)
+        assertThat(browser.request(get("/api/library/movies").param("limit", "101"))).hasStatus(400)
         assertThat(browser.request(get("/api/connections/not-a-uuid"))).hasStatus(400)
     }
 
@@ -114,7 +231,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(browser.login()).hasStatus(200)
         val userId = browser.user!!.id
         val id = connectionId()
-        val page = torrents.torrents(userId, id, page = 2, limit = 1)
+        val page = torrents.listPage(userId, id, page = 2, limit = 1)
         assertThat(page.totalCount).isEqualTo(3)
         assertThat(page.entries).hasSize(1)
         assertThat(page.entries[0].sourceId).isEqualTo("42-torrent-2")
@@ -123,7 +240,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(provider.torrentCalls.get()).isEqualTo(1)
         assertThat(provider.refreshCalls.get()).isEqualTo(0)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM media")).isEqualTo(0)
-        val empty = torrents.torrents(userId, id, page = 4, limit = 1)
+        val empty = torrents.listPage(userId, id, page = 4, limit = 1)
         assertThat(empty.entries).isEmpty()
     }
 
@@ -134,13 +251,20 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(owner.login(42)).hasStatus(200)
         val id = connectionId(42)
         assertThat(stranger.login(84)).hasStatus(200)
-        assertFailsWith<ConnectionNotFound> { torrents.torrents(stranger.user!!.id, id, page = 1, limit = 100) }
-        assertFailsWith<ConnectionNotFound> {
-            torrents.torrents(owner.user!!.id, UUID.randomUUID(), page = 1, limit = 100)
+        assertFailsWith<ConnectionNotFoundException> {
+            torrents.listPage(
+                stranger.user!!.id,
+                id,
+                page = 1,
+                limit = 100,
+            )
         }
-        assertFailsWith<IllegalArgumentException> { torrents.torrents(owner.user!!.id, id, page = 0, limit = 100) }
-        assertFailsWith<IllegalArgumentException> { torrents.torrents(owner.user!!.id, id, page = 1, limit = 0) }
-        assertFailsWith<IllegalArgumentException> { torrents.torrents(owner.user!!.id, id, page = 1, limit = 5001) }
+        assertFailsWith<ConnectionNotFoundException> {
+            torrents.listPage(owner.user!!.id, UUID.randomUUID(), page = 1, limit = 100)
+        }
+        assertFailsWith<IllegalArgumentException> { torrents.listPage(owner.user!!.id, id, page = 0, limit = 100) }
+        assertFailsWith<IllegalArgumentException> { torrents.listPage(owner.user!!.id, id, page = 1, limit = 0) }
+        assertFailsWith<IllegalArgumentException> { torrents.listPage(owner.user!!.id, id, page = 1, limit = 5001) }
         assertThat(provider.torrentCalls.get()).isEqualTo(0)
         assertThat(provider.refreshCalls.get()).isEqualTo(0)
     }
@@ -152,19 +276,19 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         val userId = browser.user!!.id
         val id = connectionId()
         val old = expireConnection(id)
-        assertThat(torrents.torrents(userId, id, page = 1, limit = 100).entries).hasSize(3)
+        assertThat(torrents.listPage(userId, id, page = 1, limit = 100).entries).hasSize(3)
         val ciphertext =
             jdbc.queryForObject<ByteArray>(
                 "SELECT credentials FROM linked_account WHERE id = ?",
                 id,
             )!!
-        val refreshed = codec.decode(ciphertext, RealDebridCredentials::class.java)
+        val refreshed = codec.decrypt<RealDebridCredentials>(ciphertext, contextFor(id))
         assertThat(refreshed.tokens.accessToken).isNotEqualTo(old.tokens.accessToken)
         assertThat(refreshed.tokens.refreshToken).isNotEqualTo(old.tokens.refreshToken)
         assertThat(refreshed.expiresAt.isAfter(Instant.now())).isTrue()
         assertThat(ciphertext.toString(Charsets.UTF_8).contains(refreshed.tokens.accessToken)).isFalse()
         assertThat(provider.refreshCalls.get()).isEqualTo(1)
-        assertThat(torrents.torrents(userId, id, page = 1, limit = 100).entries).hasSize(3)
+        assertThat(torrents.listPage(userId, id, page = 1, limit = 100).entries).hasSize(3)
         assertThat(provider.refreshCalls.get()).isEqualTo(1)
         assertThat(connections.findOwned(userId, id)!!.refreshLeaseId).isNull()
     }
@@ -176,43 +300,65 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         val userId = browser.user!!.id
         val id = connectionId()
         provider.rejectedAccessTokens += connectionCredentials(id).tokens.accessToken
-        assertThat(torrents.torrents(userId, id, page = 1, limit = 100).entries).hasSize(3)
+        assertThat(torrents.listPage(userId, id, page = 1, limit = 100).entries).hasSize(3)
         assertThat(provider.refreshCalls.get()).isEqualTo(1)
         assertThat(provider.torrentCalls.get()).isEqualTo(2)
         provider.rejectAllAccess = true
-        assertFailsWith<ConnectionReauthorizationRequired> {
-            torrents.torrents(userId, id, page = 1, limit = 100)
+        assertFailsWith<ConnectionReauthorizationRequiredException> {
+            torrents.listPage(userId, id, page = 1, limit = 100)
         }
         assertThat(provider.refreshCalls.get()).isEqualTo(2)
         assertThat(provider.torrentCalls.get()).isEqualTo(4)
     }
 
     @Test
-    fun `refresh failures release the lease and retain credentials`() {
+    fun `temporary refresh failures release the lease and allow automatic recovery`() {
         val browser = Browser()
         assertThat(browser.login()).hasStatus(200)
         val userId = browser.user!!.id
         val id = connectionId()
         expireConnection(id)
-        val original = connections.findOwned(userId, id)!!.credentials!!
+        val original = connections.findOwned(userId, id)!!.credentials
         for (upstream in listOf(503, 429)) {
             provider.refreshStatus = upstream
-            assertFailsWith<RestClientException> { torrents.torrents(userId, id, page = 1, limit = 100) }
-            val row = connections.findOwned(userId, id)!!
-            assertThat(row.credentials).isEqualTo(original)
-            assertThat(row.refreshLeaseId).isNull()
-        }
-        for (upstream in listOf(400, 401, 403)) {
-            provider.refreshStatus = upstream
-            assertFailsWith<ConnectionReauthorizationRequired> {
-                torrents.torrents(userId, id, page = 1, limit = 100)
-            }
+            assertFailsWith<RestClientException> { torrents.listPage(userId, id, page = 1, limit = 100) }
             val row = connections.findOwned(userId, id)!!
             assertThat(row.credentials).isEqualTo(original)
             assertThat(row.refreshLeaseId).isNull()
         }
         provider.refreshStatus = 200
-        assertThat(torrents.torrents(userId, id, page = 1, limit = 100).entries).hasSize(3)
+        assertThat(torrents.listPage(userId, id, page = 1, limit = 100).entries).hasSize(3)
+    }
+
+    @Test
+    fun `rejected refresh blocks further calls and stale claims until the user reconnects`() {
+        val browser = Browser()
+        assertThat(browser.login()).hasStatus(200)
+        val userId = browser.user!!.id
+        val id = connectionId()
+        for (upstream in listOf(400, 401, 403)) {
+            expireConnection(id)
+            val before = connections.findOwned(userId, id)!!
+            val calls = provider.refreshCalls.get()
+            provider.refreshStatus = upstream
+            assertFailsWith<ConnectionReauthorizationRequiredException> {
+                torrents.listPage(userId, id, page = 1, limit = 100)
+            }
+            val row = connections.findOwned(userId, id)!!
+            assertThat(row.credentials).isEqualTo(before.credentials)
+            assertThat(row.refreshLeaseId).isNull()
+            assertThat(row.reauthorizationRequired).isTrue()
+            assertThat(connections.claimRefresh(before)).isNull()
+
+            provider.refreshStatus = 200
+            assertFailsWith<ConnectionReauthorizationRequiredException> {
+                torrents.listPage(userId, id, page = 1, limit = 100)
+            }
+            assertThat(provider.refreshCalls.get()).isEqualTo(calls + 1)
+            assertThat(browser.connect()).hasStatus(200)
+            assertThat(connections.findOwned(userId, id)!!.reauthorizationRequired).isFalse()
+            assertThat(torrents.listPage(userId, id, page = 1, limit = 100).entries).hasSize(3)
+        }
     }
 
     @Test
@@ -221,11 +367,17 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(browser.login()).hasStatus(200)
         val userId = browser.user!!.id
         val id = connectionId()
+        for (status in listOf(451, 509)) {
+            provider.torrentStatus = status
+            val refusal = assertFailsWith<RealDebridException> { torrents.listPage(userId, id, page = 1, limit = 100) }
+            assertThat(refusal.retryable).isFalse()
+        }
+        assertThat(provider.torrentCalls.get()).isEqualTo(2)
         provider.torrentStatus = 503
-        assertFailsWith<RestClientException> { torrents.torrents(userId, id, page = 1, limit = 100) }
+        assertFailsWith<RestClientException> { torrents.listPage(userId, id, page = 1, limit = 100) }
         provider.torrentStatus = 200
         provider.invalidTorrent = true
-        assertFailsWith<RealDebridFailure> { torrents.torrents(userId, id, page = 1, limit = 100) }
+        assertFailsWith<RealDebridException> { torrents.listPage(userId, id, page = 1, limit = 100) }
         assertThat(provider.refreshCalls.get()).isEqualTo(0)
     }
 
@@ -242,14 +394,14 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
                 val claims =
                     (1..8)
                         .map {
-                            executor.submit<LinkedAccountRecord?> {
+                            executor.submit<LinkedAccount?> {
                                 connections.claimRefresh(row)
                             }
                         }.mapNotNull { it.get() }
                 assertThat(claims.size).isEqualTo(1)
                 claims.single()
             }
-        assertFailsWith<ConnectionBusy> { torrents.torrents(userId, id, page = 1, limit = 100) }
+        assertFailsWith<ConnectionBusyException> { torrents.listPage(userId, id, page = 1, limit = 100) }
         assertThat(provider.refreshCalls.get()).isEqualTo(0)
         jdbc.update(
             """
@@ -261,29 +413,39 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         )
         val newer = connections.claimRefresh(row)!!
         assertThat(newer.refreshLeaseId).isNotEqualTo(claim.refreshLeaseId)
-        assertFailsWith<ConnectionBusy> { connections.saveRefreshed(claim, row.credentials!!) }
+        assertFailsWith<ConnectionBusyException> { connections.saveRefreshed(claim, row.credentials) }
+        assertFailsWith<ConnectionBusyException> {
+            connections.markReauthorizationRequired(
+                claim,
+                claim.refreshLeaseId,
+            )
+        }
         connections.releaseRefresh(claim)
         assertThat(connections.findOwned(userId, id)!!.refreshLeaseId).isEqualTo(newer.refreshLeaseId)
-        // A concurrent reauthorization changes the ciphertext without changing the connection ID.
-        val replacement = codec.encode(connectionCredentials(id))
-        jdbc.update("UPDATE linked_account SET credentials = ? WHERE id = ?", replacement, id)
-        assertFailsWith<ConnectionBusy> { connections.saveRefreshed(newer, row.credentials!!) }
+        // Rotate the grant through the same operation used by a successful reconnect.
+        val replacement = codec.encrypt(connectionCredentials(id), contextFor(id))
+        assertThat(
+            connections.linkInventoryAccount(ServiceProvider.real_debrid, userId, "42", replacement),
+        ).isEqualTo(id)
+        assertFailsWith<ConnectionBusyException> { connections.saveRefreshed(newer, row.credentials) }
         assertThat(connections.findOwned(userId, id)!!.credentials).isEqualTo(replacement)
         connections.releaseRefresh(newer)
+        assertFailsWith<ConnectionBusyException> { connections.markReauthorizationRequired(row) }
+        assertThat(connections.findOwned(userId, id)!!.reauthorizationRequired).isFalse()
     }
 
     @Test
     fun `saved connection logs never include tokens private titles or upstream bodies`() {
-        withCapturedLogs("vault.medialibrary.realdebrid") { events ->
+        withCapturedLogs("vault.medialibrary") { events ->
             val browser = Browser()
             assertThat(browser.login()).hasStatus(200)
             val userId = browser.user!!.id
             val id = connectionId()
             val old = expireConnection(id)
             provider.refreshStatus = 503
-            assertFailsWith<RestClientException> { torrents.torrents(userId, id, page = 1, limit = 100) }
+            assertFailsWith<RestClientException> { torrents.listPage(userId, id, page = 1, limit = 100) }
             provider.refreshStatus = 200
-            assertThat(torrents.torrents(userId, id, page = 1, limit = 100).entries).hasSize(3)
+            assertThat(torrents.listPage(userId, id, page = 1, limit = 100).entries).hasSize(3)
             val current = connectionCredentials(id)
             assertThat(events.map { it.message }).contains(
                 "Real-Debrid credential refresh failed",
@@ -315,7 +477,7 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         assertThat(browser.login()).hasStatus(200)
         provider.redirectTorrents = true
         assertFailsWith<RestClientException> {
-            torrents.torrents(
+            torrents.listPage(
                 browser.user!!.id,
                 connectionId(),
                 page = 1,
@@ -332,11 +494,11 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
         val userId = browser.user!!.id
         val id = connectionId()
         provider.totalCountHeader = null
-        val unknown = torrents.torrents(userId, id, page = 1, limit = 100)
+        val unknown = torrents.listPage(userId, id, page = 1, limit = 100)
         assertThat(unknown.totalCount).isNull()
         for (invalid in listOf("not-a-number", "-1")) {
             provider.totalCountHeader = invalid
-            assertFailsWith<RealDebridFailure> { torrents.torrents(userId, id, page = 1, limit = 100) }
+            assertFailsWith<RealDebridException> { torrents.listPage(userId, id, page = 1, limit = 100) }
         }
     }
 
@@ -356,14 +518,17 @@ internal class ConnectionTests : ApplicationIntegrationTest() {
                 "expiresAt" to expiry,
             )
         val restored =
-            codec.decode(
-                codec.encode(original),
-                RealDebridCredentials::class.java,
+            codec.decrypt<RealDebridCredentials>(
+                codec.encrypt(original, EncryptionContext("test")),
+                EncryptionContext("test"),
             )
         assertThat(restored.client.clientId).isEqualTo("synthetic-client")
         assertThat(restored.tokens.accessToken).isEqualTo("synthetic-access")
         assertThat(restored.expiresAt).isEqualTo(Instant.parse(expiry))
-        val encoded = codec.decode(codec.encode(restored), JsonNode::class.java)
+        val encoded = codec.decrypt<JsonNode>(
+            codec.encrypt(restored, EncryptionContext("test")),
+            EncryptionContext("test"),
+        )
         assertThat(encoded["client"]["client_id"].asString()).isEqualTo("synthetic-client")
         assertThat(encoded.has("@class")).isFalse()
     }

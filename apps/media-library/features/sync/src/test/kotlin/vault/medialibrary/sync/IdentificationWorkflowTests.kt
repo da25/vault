@@ -1,13 +1,17 @@
 package vault.medialibrary.sync
 
 import io.temporal.activity.Activity
+import io.temporal.client.WorkflowClient
+import io.temporal.client.WorkflowFailedException
 import io.temporal.client.WorkflowOptions
 import io.temporal.client.WorkflowStub
 import io.temporal.failure.ApplicationFailure
+import io.temporal.failure.CanceledFailure
 import io.temporal.testing.TestWorkflowEnvironment
 import io.temporal.testing.TestWorkflowExtension
 import io.temporal.testing.WorkflowReplayer
 import io.temporal.worker.Worker
+import io.temporal.worker.WorkerOptions
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -19,9 +23,16 @@ import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
+import vault.medialibrary.sync.activities.IdentificationActivities
+import vault.medialibrary.sync.workflows.IdentificationBatch
+import vault.medialibrary.sync.workflows.IdentificationWorkflow
+import vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertFailsWith
 
 @Timeout(60)
 internal class IdentificationWorkflowTests {
@@ -30,7 +41,9 @@ internal class IdentificationWorkflowTests {
     val temporal: TestWorkflowExtension =
         TestWorkflowExtension
             .newBuilder()
-            .registerWorkflowImplementationTypes(IdentificationWorkflowImpl::class.java)
+            .setWorkerOptions(
+                WorkerOptions.newBuilder().setMaxHeartbeatThrottleInterval(Duration.ofMillis(100)).build(),
+            ).registerWorkflowImplementationTypes(IdentificationWorkflowImpl::class.java)
             .setDoNotStart(true)
             .build()
 
@@ -72,6 +85,74 @@ internal class IdentificationWorkflowTests {
             },
         )
         environment.start()
+        val (workflow, batch) = setup(environment, worker)
+        val carried = SyncResult(identified = 5, unresolved = 2, failed = 3, skipped = 4)
+        val result = workflow.identify(batch.copy(summary = carried))
+        assertThat(result).isEqualTo(SyncResult(identified = 8, unresolved = 2, failed = 4, skipped = 4))
+        assertThat(attempts.count { it.first == ids[0] }).isEqualTo(2)
+        assertThat(attempts.count { it.first == ids[1] }).isEqualTo(1)
+        assertThat(attempts.map { it.first }).containsAll(ids)
+        WorkflowReplayer.replayWorkflowExecution(
+            environment.workflowClient.fetchHistory(
+                requireNotNull(WorkflowStub.fromTyped(workflow).execution).workflowId,
+            ),
+            IdentificationWorkflowImpl::class.java,
+        )
+        assertThat(attempts.size).isEqualTo(5)
+    }
+
+    @Test
+    fun `cancel drains concurrent identifications without recording item failures`(
+        environment: TestWorkflowEnvironment,
+        worker: Worker,
+    ) {
+        val started = CountDownLatch(2)
+        val stopped = CountDownLatch(2)
+        val failures = CopyOnWriteArrayList<UUID>()
+        worker.registerActivitiesImplementations(
+            object : IdentificationActivities {
+                override fun select(
+                    scope: ScanScope,
+                    after: UUID?,
+                    limit: Int,
+                    identificationVersion: Int,
+                ): List<UUID> = listOf(UUID(0, 1), UUID(0, 2))
+
+                override fun recordFailure(command: IdentificationCommand): IdentificationOutcome {
+                    failures.add(command.entryId)
+                    return IdentificationOutcome.FAILED
+                }
+
+                override fun identify(command: IdentificationCommand): IdentificationOutcome {
+                    started.countDown()
+                    try {
+                        while (true) {
+                            Activity.getExecutionContext().heartbeat("identifying")
+                            Thread.sleep(50)
+                        }
+                    } finally {
+                        stopped.countDown()
+                    }
+                }
+            },
+        )
+        environment.start()
+        val (workflow, batch) = setup(environment, worker)
+        WorkflowClient.start(workflow::identify, batch)
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue()
+        val handle = WorkflowStub.fromTyped(workflow)
+        handle.cancel()
+        val error =
+            assertFailsWith<WorkflowFailedException> { handle.getResult(20, TimeUnit.SECONDS, Void::class.java) }
+        assertThat(error.cause).isInstanceOf(CanceledFailure::class.java)
+        assertThat(stopped.count).isZero()
+        assertThat(failures).isEmpty()
+    }
+
+    private fun setup(
+        environment: TestWorkflowEnvironment,
+        worker: Worker,
+    ): Pair<IdentificationWorkflow, IdentificationBatch> {
         val policy =
             IdentificationPolicy(
                 "test-model",
@@ -102,18 +183,6 @@ internal class IdentificationWorkflowTests {
                     .setTaskQueue(worker.taskQueue)
                     .build(),
             )
-        val carried = SyncResult(identified = 5, unresolved = 2, failed = 3, skipped = 4)
-        val result = workflow.identify(IdentificationBatch(scope, policy, summary = carried))
-        assertThat(result).isEqualTo(SyncResult(identified = 8, unresolved = 2, failed = 4, skipped = 4))
-        assertThat(attempts.count { it.first == ids[0] }).isEqualTo(2)
-        assertThat(attempts.count { it.first == ids[1] }).isEqualTo(1)
-        assertThat(attempts.map { it.first }).containsAll(ids)
-        WorkflowReplayer.replayWorkflowExecution(
-            environment.workflowClient.fetchHistory(
-                requireNotNull(WorkflowStub.fromTyped(workflow).execution).workflowId,
-            ),
-            IdentificationWorkflowImpl::class.java,
-        )
-        assertThat(attempts.size).isEqualTo(5)
+        return workflow to IdentificationBatch(scope, policy)
     }
 }

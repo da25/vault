@@ -19,6 +19,10 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
+import vault.medialibrary.sync.activities.InventoryActivities
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflow
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
+import vault.medialibrary.sync.workflows.SyncPass
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -101,7 +105,8 @@ internal class ScanCleanupTests {
         val closes = AtomicInteger()
         val entered = CountDownLatch(1)
 
-        override fun allocateEpoch(): Long = 1
+        override fun preparePass(userId: UUID, connectionId: UUID): SyncPass =
+            error("Scan child does not prepare passes")
 
         override fun initialize(scope: ScanScope) = Unit
 

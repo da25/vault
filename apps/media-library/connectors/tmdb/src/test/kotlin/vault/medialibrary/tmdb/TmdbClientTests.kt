@@ -3,7 +3,9 @@ package vault.medialibrary.tmdb
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.notFound
 import com.github.tomakehurst.wiremock.client.WireMock.okJson
+import com.github.tomakehurst.wiremock.client.WireMock.serverError
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension
@@ -24,8 +26,8 @@ internal class TmdbClientTests {
             .options(wireMockConfig().bindAddress("127.0.0.1").dynamicPort())
             .build()
 
-    private fun client(): TmdbClient =
-        TmdbClient(RestClient.builder(), TmdbSettings(URI(server.baseUrl() + "/3/"), "synthetic-key"))
+    private fun client() =
+        TmdbClient(RestClient.builder(), TmdbProperties(URI(server.baseUrl() + "/3/"), "synthetic-key"))
 
     @Test
     fun `reserved characters and original Unicode reach provider verbatim and unknown response fields survive`() {
@@ -36,17 +38,7 @@ internal class TmdbClientTests {
                 .withQueryParam("api_key", equalTo("synthetic-key"))
                 .willReturn(okJson("""{"results":[{"id":7,"unknown":"retained"}],"extra":42}""")),
         )
-        val response =
-            client().get(
-                "search/movie",
-                mapOf(
-                    "query" to
-                        JsonMapper
-                            .builder()
-                            .build()
-                            .valueToTree(query),
-                ),
-            )
+        val response = client().searchMovies(query)
         assertThat(response.path("extra").asInt()).isEqualTo(42)
         assertThat(
             response
@@ -62,29 +54,28 @@ internal class TmdbClientTests {
     fun `malformed provider results never become empty successful search evidence`() {
         for (body in listOf("[]", "{}", """{"results":{}}""", """{"results":[{"id":"7"}]}""")) {
             server.stubFor(get(urlPathEqualTo("/3/search/movie")).willReturn(okJson(body)))
-            assertThatThrownBy { client().get("search/movie") }.isInstanceOf(TmdbInvalidResponse::class.java)
+            assertThatThrownBy { client().searchMovies("Film") }.isInstanceOf(TmdbInvalidResponseException::class.java)
         }
     }
 
     @Test
-    fun `canonical details reject coerced title ID and date and accept unknown release date`() {
+    fun `reject invalid identity and title while allowing missing release date`() {
         for (body in listOf(
             """{"id":"7","title":"Title"}""",
             """{"id":7,"title":42}""",
-            """{"id":7,"title":"Title","release_date":"bad"}""",
         )) {
             server.stubFor(get(urlPathEqualTo("/3/movie/7")).willReturn(okJson(body)))
-            assertThatThrownBy { client().canonicalMovie(7) }.isInstanceOf(TmdbInvalidResponse::class.java)
+            assertThatThrownBy { client().movie(7) }.isInstanceOf(TmdbInvalidResponseException::class.java)
         }
         server.stubFor(
             get(urlPathEqualTo("/3/movie/7"))
                 .willReturn(okJson("""{"id":7,"title":"Title","release_date":""}""")),
         )
-        assertThat(client().canonicalMovie(7).year).isNull()
+        assertThat(client().movie(7).releasedDate).isNull()
     }
 
     @Test
-    fun `canonical details select textless TMDB backdrop and official English trailer`() {
+    fun `movie selects English backdrop and official trailer`() {
         val tmdbPayload =
             """
             {
@@ -92,6 +83,16 @@ internal class TmdbClientTests {
               "title": "Dune: Part Two",
               "release_date": "2024-02-28",
               "backdrop_path": "/default.jpg",
+              "poster_path": "/title.jpg",
+              "genres": [{"id": 12, "name": "Adventure"}],
+              "runtime": 166,
+              "images": {
+                "backdrops": [
+                  {"iso_639_1": null, "file_path": "/textless.jpg", "vote_count": 99, "vote_average": 9.0},
+                  {"iso_639_1": "en", "file_path": "/en-low.jpg", "vote_count": 2, "vote_average": 7.0},
+                  {"iso_639_1": "en", "file_path": "/en-top.jpg", "vote_count": 12, "vote_average": 8.4}
+                ]
+              },
               "videos": {
                 "results": [
                   {"site": "YouTube", "type": "Trailer", "official": false, "iso_639_1": "en", "key": "unofficial"},
@@ -103,12 +104,54 @@ internal class TmdbClientTests {
             """.trimIndent()
         server.stubFor(
             get(urlPathEqualTo("/3/movie/42"))
-                .withQueryParam("append_to_response", equalTo("videos"))
+                .withQueryParam("append_to_response", equalTo("videos,images"))
+                .withQueryParam("include_image_language", equalTo("en,null"))
                 .willReturn(okJson(tmdbPayload)),
         )
 
-        val canonical = client().canonicalMovie(42)
-        assertThat(canonical.backdropUrl).isEqualTo("https://image.tmdb.org/t/p/w1280/default.jpg")
-        assertThat(canonical.youtubeTrailerKey).isEqualTo("official-en")
+        val movie = client().movie(42)
+        assertThat(movie.backdropUrl).isEqualTo("https://image.tmdb.org/t/p/w1280/en-top.jpg")
+        assertThat(movie.imdbId).isNull()
+        assertThat(movie.releasedDate.toString()).isEqualTo("2024-02-28")
+        assertThat(movie.genres).containsExactly("Adventure")
+        assertThat(movie.runtimeMinutes).isEqualTo(166)
+        assertThat(movie.posterUrl).isEqualTo("https://image.tmdb.org/t/p/w500/title.jpg")
+        assertThat(movie.youtubeTrailerKey).isEqualTo("official-en")
+    }
+
+    @Test
+    fun `malformed optional resources do not invalidate a movie`() {
+        server.stubFor(
+            get(urlPathEqualTo("/3/movie/7")).willReturn(
+                okJson(
+                    """{"id":7,"title":"Film","videos":{"results":[42,{"site":1}]},"images":[],"genres":[false],"release_date":"bad","poster_path":"//invalid"}""",
+                ),
+            ),
+        )
+        val movie = client().movie(7)
+        assertThat(movie.title).isEqualTo("Film")
+        assertThat(movie.youtubeTrailerKey).isNull()
+        assertThat(movie.posterUrl).isNull()
+        assertThat(movie.releasedDate).isNull()
+    }
+
+    @Test
+    fun `evidence requires a matching numeric identity`() {
+        for (id in listOf("8", "\"7\"")) {
+            server.stubFor(get(urlPathEqualTo("/3/movie/7")).willReturn(okJson("""{"id":$id,"title":"Film"}""")))
+            assertThatThrownBy { client().movieEvidence(7) }.isInstanceOf(TmdbInvalidResponseException::class.java)
+        }
+    }
+
+    @Test
+    fun `neutral backdrop precedes default and invalid paths are ignored`() {
+        val images = TmdbImages(URI("https://images.invalid/"), "w1280")
+        val mapper = JsonMapper.builder().build()
+        val movie = mapper.readTree(
+            """{"backdrop_path":"/default.jpg","images":{"backdrops":[{"iso_639_1":null,"file_path":"/neutral.jpg"}]}}""",
+        )
+        assertThat(images.backdrop(movie)).endsWith("/neutral.jpg")
+        assertThat(images.backdrop(mapper.readTree("""{"backdrop_path":"/default.jpg"}"""))).endsWith("/default.jpg")
+        assertThat(images.backdrop(mapper.readTree("""{"backdrop_path":"/../unsafe.jpg"}"""))).isNull()
     }
 }

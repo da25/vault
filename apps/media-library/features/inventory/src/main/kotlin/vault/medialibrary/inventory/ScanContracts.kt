@@ -8,7 +8,9 @@ import jakarta.validation.constraints.Min
 import org.hibernate.validator.constraints.time.DurationMin
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.validation.annotation.Validated
-import vault.medialibrary.ConnectionRef
+import vault.medialibrary.connection.AuthorizedAccount
+import vault.medialibrary.connection.LinkedAccountId
+import vault.medialibrary.connection.OwnerId
 import java.time.Duration
 import java.util.UUID
 
@@ -26,8 +28,8 @@ constructor(
     val policy: ScanPolicy,
 ) {
     @get:JsonIgnore
-    val connection: ConnectionRef
-        get() = ConnectionRef(userId, connectionId, authorizationGeneration)
+    val connection: AuthorizedAccount
+        get() = AuthorizedAccount(OwnerId(userId), LinkedAccountId(connectionId), authorizationGeneration)
 }
 
 @Validated
@@ -77,18 +79,21 @@ constructor(
     }
 }
 
+sealed interface ScanStart {
+    data class Published(val removed: Long) : ScanStart
+}
+
 data class ScanAttempt(
     val scope: ScanScope,
     val id: UUID,
     val number: Int,
-) {
+) : ScanStart {
     init {
         require(number > 0) { "ScanAttempt number must be positive" }
     }
 }
 
-class StaleInventoryScan : RuntimeException("Inventory scan no longer has write permission")
+class StaleInventoryScanException : RuntimeException("Inventory scan no longer has write permission")
 
-class UnstableInventory : RuntimeException("Provider inventory changed or repeated entries; retry the full scan")
-
-class InventoryNotDownloaded : RuntimeException("Inventory import requires every entry to be downloaded")
+class UnstableInventoryException :
+    RuntimeException("Provider inventory changed or repeated entries; retry the full scan")

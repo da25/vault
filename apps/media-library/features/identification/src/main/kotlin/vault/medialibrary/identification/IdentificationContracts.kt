@@ -6,7 +6,7 @@ import vault.medialibrary.inventory.ScanScope
 import java.time.Instant
 import java.util.UUID
 
-const val IDENTIFICATION_PROMPT_VERSION = "entry-identification-v4"
+const val IDENTIFICATION_PROMPT_VERSION = "entry-identification-v5"
 
 data class IdentificationCommand
 @JsonCreator
@@ -29,27 +29,8 @@ data class EntrySnapshot(
     val deadline: Instant,
 )
 
-sealed interface Identification {
-    data class Identified(
-        val tmdbId: Long,
-        val evidenceSummary: String,
-        val resolution: String?,
-    ) : Identification {
-        init {
-            require(tmdbId > 0) { "Identified tmdbId must be positive" }
-            require(evidenceSummary.isNotBlank()) { "Identified evidenceSummary must be nonblank" }
-        }
-    }
-
-    data class Unresolved(val reason: String) : Identification {
-        init {
-            require(reason.isNotBlank()) { "Unresolved reason must be nonblank" }
-        }
-    }
-}
-
 enum class IdentificationOutcome { IDENTIFIED, UNRESOLVED, FAILED, SKIPPED }
 
-class IdentificationRejected(message: String) : RuntimeException(message)
+class IdentificationRejectedException(message: String) : RuntimeException(message)
 
-class IdentificationWriteRejected : RuntimeException("Identification no longer has write permission")
+class IdentificationWriteRejectedException : RuntimeException("Identification no longer has write permission")

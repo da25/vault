@@ -22,6 +22,15 @@ import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
+import vault.medialibrary.sync.activities.IdentificationActivities
+import vault.medialibrary.sync.activities.InventoryActivities
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
+import vault.medialibrary.sync.workflows.ConnectionSyncCommand
+import vault.medialibrary.sync.workflows.ConnectionSyncWorkflow
+import vault.medialibrary.sync.workflows.ConnectionSyncWorkflowImpl
+import vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
+import vault.medialibrary.sync.workflows.SyncPass
+import vault.medialibrary.sync.workflows.connectionSyncWorkflowId
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -98,6 +107,7 @@ internal class SyncWorkflowTests {
         assertThat(fixture.epochs.get()).isEqualTo(2L)
         assertThat(fixture.scanned).hasSize(2)
         assertThat(fixture.selected).hasSize(2)
+        assertThat(fixture.selected.map { it.request.authorizationGeneration }).doesNotHaveDuplicates()
     }
 
     @Test
@@ -135,6 +145,17 @@ internal class SyncWorkflowTests {
         assertThat(fixture.selected).isEmpty()
     }
 
+    @Test
+    fun `pass totals compose and keep a recovered failure in the attempt counts`() {
+        val first = SyncResult(failed = 1, removed = 2)
+        val retry = SyncResult(identified = 1)
+        val last = SyncResult(unresolved = 3, skipped = 1)
+        assertThat(SyncResult() + first).isEqualTo(first)
+        assertThat(first + SyncResult()).isEqualTo(first)
+        assertThat((first + retry) + last).isEqualTo(first + (retry + last))
+        assertThat(first + retry).isEqualTo(SyncResult(identified = 1, failed = 1, removed = 2))
+    }
+
     class Fixture(
         val failed: UUID? = null,
         val block: Boolean = false,
@@ -160,7 +181,35 @@ internal class SyncWorkflowTests {
 
         override fun identify(command: IdentificationCommand): IdentificationOutcome = error("No entries")
 
-        override fun allocateEpoch(): Long = epochs.incrementAndGet()
+        override fun preparePass(userId: UUID, connectionId: UUID): SyncPass {
+            val policy =
+                ScanPolicy(
+                    1,
+                    Duration.ofSeconds(30),
+                    Duration.ofMinutes(2),
+                    Duration.ofSeconds(1),
+                    1,
+                    Duration.ofMinutes(2),
+                )
+            return SyncPass(
+                scope = ScanScope(
+                    ScanRequest(userId, connectionId, UUID.randomUUID(), policy),
+                    epochs.incrementAndGet(),
+                ),
+                identification =
+                IdentificationPolicy(
+                    "test",
+                    IDENTIFICATION_PROMPT_VERSION,
+                    100,
+                    4,
+                    16,
+                    Duration.ofMinutes(10),
+                    Duration.ofMinutes(30),
+                    Duration.ofMinutes(2),
+                    3,
+                ),
+            )
+        }
 
         override fun initialize(scope: ScanScope) = Unit
 
@@ -194,33 +243,8 @@ internal class SyncWorkflowTests {
         }
     }
 
-    private fun command(userId: UUID, connectionId: UUID, identificationTaskQueue: String): ConnectionSyncCommand {
-        val policy =
-            ScanPolicy(
-                1,
-                Duration.ofSeconds(30),
-                Duration.ofMinutes(2),
-                Duration.ofSeconds(1),
-                1,
-                Duration.ofMinutes(2),
-            )
-        return ConnectionSyncCommand(
-            request = ScanRequest(userId, connectionId, UUID.randomUUID(), policy),
-            identification =
-            IdentificationPolicy(
-                "test",
-                IDENTIFICATION_PROMPT_VERSION,
-                100,
-                4,
-                16,
-                Duration.ofMinutes(10),
-                Duration.ofMinutes(30),
-                Duration.ofMinutes(2),
-                3,
-            ),
-            identificationTaskQueue = identificationTaskQueue,
-        )
-    }
+    private fun command(userId: UUID, connectionId: UUID, identificationTaskQueue: String): ConnectionSyncCommand =
+        ConnectionSyncCommand(userId, connectionId, identificationTaskQueue)
 
     private fun startWorker(environment: TestWorkflowEnvironment, worker: Worker, operations: InventoryActivities) {
         worker.registerActivitiesImplementations(operations)

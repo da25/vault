@@ -3,23 +3,28 @@ package vault.medialibrary
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.queryForObject
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import vault.medialibrary.connection.AccountAuthorizationRepository
+import org.springframework.transaction.support.TransactionTemplate
+import vault.medialibrary.connection.ConnectionBusyException
+import vault.medialibrary.connection.ReconnectMismatchException
+import vault.medialibrary.connection.authorization.AccountAuthorizationRepository
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.ClaimedDeviceAuthorizationAttempt
-import vault.medialibrary.realdebrid.DeviceAuthorizationAttempt
-import vault.medialibrary.realdebrid.DeviceAuthorizationConflict
-import vault.medialibrary.realdebrid.DeviceAuthorizationService
-import vault.medialibrary.realdebrid.DeviceAuthorizationState
-import vault.medialibrary.realdebrid.DeviceAuthorizationState.Approved
-import vault.medialibrary.realdebrid.DeviceAuthorizationState.Authorized
-import vault.medialibrary.realdebrid.DeviceAuthorizationState.AwaitingApproval
-import vault.medialibrary.realdebrid.DeviceCredentials
 import vault.medialibrary.realdebrid.RealDebridCredentials
-import vault.medialibrary.realdebrid.RealDebridTokens
+import vault.medialibrary.realdebrid.authorization.ClaimedDeviceAuthorizationAttempt
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationAttempt
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationConflictException
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationExpiredException
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationService
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.Approved
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.Authorized
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.AwaitingApproval
+import vault.medialibrary.realdebrid.authorization.approvalContext
+import vault.medialibrary.realdebrid.client.DeviceCredentials
+import vault.medialibrary.realdebrid.client.RealDebridTokens
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -32,14 +37,53 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
     private lateinit var accountAuthorizations: AccountAuthorizationRepository
 
     @Test
+    fun `reconnect rejects a foreign owner or wrong provider before issuing a device code`() {
+        val browser = Browser()
+        val owner = browser.signIn().id
+        assertThat(browser.connect(42)).hasStatus(200)
+        val id = connectionIdForUser(owner)
+        val other = Browser()
+        other.signIn("other")
+
+        fun reconnect(caller: Browser, provider: String) {
+            caller.csrf()
+            val result = caller.request(
+                post("/api/connection-authorizations")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"provider":"$provider","connectionId":"$id"}"""),
+            )
+            assertThat(result).hasStatus(404)
+        }
+
+        reconnect(browser, "simkl")
+        reconnect(other, "real_debrid")
+    }
+
+    @Test
+    fun `a device code issued during grant rotation cannot target the replacement grant`() {
+        val user = Browser().signIn().id
+        val provider = ServiceProvider.real_debrid
+        val id = connections.linkInventoryAccount(provider, user, "42", byteArrayOf(1))
+        val original = connections.reconnectTarget(user, provider, id)
+        connections.linkInventoryAccount(provider, user, "42", byteArrayOf(2))
+        val attempt = UUID.randomUUID()
+
+        assertFailsWith<ReconnectMismatchException> {
+            accountAuthorizations.create(provider, user, byteArrayOf(3), attempt, 600, 5, original)
+        }
+        assertThat(accountAuthorizations.find(provider, user, attempt)).isNull()
+    }
+
+    @Test
     fun `only health and CSRF bootstrap are public`() {
         val health = mvc.perform(get("/actuator/health"))
         assertThat(health).hasStatus(200)
         assertThat(health.response.getHeader("X-Vault-Build")).isEqualTo("dev")
         for (path in listOf("/api/me", "/api/connections", "/media", "/v3/api-docs", "/actuator/info")) {
-            val result = mvc.perform(get(path))
+            val result = mvc.perform(get(path).header("X-Request-ID", "caller"))
             assertThat(result).hasStatus(401)
             assertThat(result.response.getHeader("X-Vault-Build")).isEqualTo("dev")
+            assertThat(result.response.getHeader("X-Request-ID")).matches("[0-9a-f]{16}")
         }
         assertThat(Browser().csrf()).hasStatus(200)
         assertThat(mvc.perform(post("/api/connection-authorizations"))).hasStatus(403)
@@ -78,6 +122,12 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         assertThat(completeBody["status"].asString()).isEqualTo("COMPLETED")
         val connId = UUID.fromString(completeBody["connectionId"].asString())
         assertThat(connId.version()).isEqualTo(7)
+        val generation = connections.findOwned(signedIn.id, connId)!!.authorizationGeneration
+        val replay = browser.completeAuthorization(attemptId)
+        assertThat(replay).hasStatus(200)
+        assertThat(json.readTree(replay.response.contentAsString)).isEqualTo(completeBody)
+        assertThat(connections.findOwned(signedIn.id, connId)!!.authorizationGeneration).isEqualTo(generation)
+        assertThat(provider.tokenCalls.get()).isEqualTo(1)
 
         val me = browser.request(get("/api/me"))
         assertThat(me).hasStatus(200)
@@ -85,7 +135,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
 
         val cipher = jdbc.queryForObject<ByteArray>("SELECT credentials FROM linked_account WHERE id = ?", connId)!!
         assertThat(cipher.toString(Charsets.UTF_8).contains("access-")).isFalse()
-        val credentials = codec.decode(cipher, RealDebridCredentials::class.java)
+        val credentials = codec.decrypt<RealDebridCredentials>(cipher, contextFor(connId))
         assertThat(credentials.tokens.accessToken.startsWith("access-")).isTrue()
         assertThat(credentials.tokens.refreshToken.startsWith("refresh-")).isTrue()
         assertNotNull(credentials.expiresAt)
@@ -107,13 +157,24 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         val browser = Browser()
         browser.signIn("google-42")
         val attemptId = json.readTree(browser.startAuthorization().response.contentAsString)["id"].asString()
-        assertThat(browser.completeAuthorization(attemptId)).hasStatus(202)
+        val pending = browser.completeAuthorization(attemptId)
+        assertThat(pending).hasStatus(202)
+        val body = json.readTree(pending.response.contentAsString)
+        assertThat(body["status"].asString()).isEqualTo("PENDING")
+        assertThat(pending.response.getHeader("Retry-After")).isEqualTo(body["flow"]["pollIntervalSeconds"].asString())
         assertThat(provider.credentialsCalls.get()).isEqualTo(0)
+        provider.throttleApproval = true
+        ready()
+        val throttled = browser.completeAuthorization(attemptId)
+        assertThat(throttled).hasStatus(429)
+        assertThat(throttled.response.getHeader("Retry-After")).isEqualTo("7")
+        assertThat(throttled.response.contentAsString).doesNotContain("PRIVATE_UPSTREAM_BODY")
+        provider.throttleApproval = false
         ready()
         assertThat(browser.completeAuthorization(attemptId)).hasStatus(202)
-        assertThat(provider.credentialsCalls.get()).isEqualTo(1)
+        assertThat(provider.credentialsCalls.get()).isEqualTo(2)
         assertThat(browser.completeAuthorization(attemptId)).hasStatus(202)
-        assertThat(provider.credentialsCalls.get()).isEqualTo(1)
+        assertThat(provider.credentialsCalls.get()).isEqualTo(2)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(0)
     }
 
@@ -138,13 +199,22 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         val start = json.readTree(browser.startAuthorization().response.contentAsString)
         val attemptId = start["id"].asString()
         provider.approve(start["flow"]["userCode"].asString(), 42)
-        provider.userFailure = true
+        provider.userFailureStatus = 429
+        ready()
+        val throttled = browser.completeAuthorization(attemptId)
+        assertThat(throttled).hasStatus(429)
+        assertThat(throttled.response.getHeader("Retry-After")).isEqualTo("12")
+        assertThat(throttled.response.contentAsString)
+            .contains("urn:media-library:provider-rate-limited")
+            .doesNotContain("PRIVATE_UPSTREAM_BODY")
+        provider.userFailureStatus = 503
         ready()
         val failure = browser.completeAuthorization(attemptId)
         assertThat(failure).hasStatus(502)
+        assertThat(failure.response.getHeader("Retry-After")).isEqualTo("12")
         assertThat(failure.response.contentAsString.contains("PRIVATE_UPSTREAM_BODY")).isFalse()
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM linked_account")).isEqualTo(0)
-        provider.userFailure = false
+        provider.userFailureStatus = null
         ready()
         assertThat(browser.completeAuthorization(attemptId)).hasStatus(200)
         assertThat(provider.tokenCalls.get()).isEqualTo(1)
@@ -219,8 +289,12 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         )
         val current = assertNotNull(attempts.claim(id, user.id))
         assertThat(current.leaseId).isNotEqualTo(old.leaseId)
-        val state = codec.decode(old.state, DeviceAuthorizationState::class.java)
-        assertFailsWith<DeviceAuthorizationConflict> { attempts.checkpoint(old, state) }
+        val state = loginStates.decode(old.state, user.id, old.id)
+        assertFailsWith<DeviceAuthorizationConflictException> { attempts.checkpoint(old, state) }
+        assertThat(accountAuthorizations.terminatePoll(id, requireNotNull(old.leaseId))).isFalse()
+        assertFailsWith<ConnectionBusyException> {
+            accountAuthorizations.updateNextPoll(id, requireNotNull(old.leaseId), 5)
+        }
         attempts.release(old)
         assertThat(
             jdbc.queryForObject<UUID>("SELECT lease_id FROM account_authorization WHERE id = ?", id),
@@ -234,7 +308,21 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         val attemptId = json.readTree(browser.startAuthorization().response.contentAsString)["id"].asString()
         val id = UUID.fromString(attemptId)
         val pending = attempts.find(id, user.id) as DeviceAuthorizationAttempt.Pending
-        val waiting = loginStates.decode(pending.state) as AwaitingApproval
+        assertFailsWith<DeviceAuthorizationExpiredException> {
+            loginStates.decode(
+                pending.state,
+                UUID.randomUUID(),
+                id,
+            )
+        }
+        assertFailsWith<DeviceAuthorizationExpiredException> {
+            loginStates.decode(
+                pending.state,
+                user.id,
+                UUID.randomUUID(),
+            )
+        }
+        val waiting = loginStates.decode(pending.state, user.id, id) as AwaitingApproval
         val credentials = DeviceCredentials("synthetic-client", "synthetic-secret")
         val tokens = RealDebridTokens("synthetic-access", "synthetic-refresh", 3600, "Bearer")
         val expiry =
@@ -246,7 +334,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
             Approved(waiting.device, credentials) to "approved",
             Authorized(waiting.device, credentials, tokens, expiry) to "authorized",
         )) {
-            val restored = loginStates.decode(codec.encode(state))
+            val restored = loginStates.decode(codec.encrypt(state, approvalContext(user.id, id)), user.id, id)
             assertThat(json.readTree(json.writeValueAsBytes(restored))["stage"].asString()).isEqualTo(stage)
             assertThat(restored::class).isEqualTo(state::class)
             assertThat(restored.device.deviceCode).isEqualTo(waiting.device.deviceCode)
@@ -261,7 +349,7 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         )) {
             jdbc.update(
                 "UPDATE account_authorization SET state = ? WHERE id = ?",
-                codec.encode(unsupported),
+                codec.encrypt(unsupported, approvalContext(user.id, id)),
                 id,
             )
             ready()
@@ -271,6 +359,8 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         }
         assertThat(provider.tokenCalls.get()).isEqualTo(0)
     }
+
+    @Autowired lateinit var transactions: TransactionTemplate
 
     @Test
     fun `stale completion is fenced by lease expiration`() {
@@ -282,12 +372,12 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
         val id = UUID.fromString(json.readTree(started.response.contentAsString)["id"].asString())
         ready()
         val stale = attempts.claim(id, user.id)!!
-        jdbc.update(
-            "UPDATE account_authorization SET lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?",
-            id,
-        )
-        assertFailsWith<DeviceAuthorizationConflict> {
-            attempts.complete(stale, connId)
+        transactions.executeWithoutResult {
+            // Expire after transaction start, before completion. CURRENT_TIMESTAMP would still admit it.
+            jdbc.update("UPDATE account_authorization SET lease_until = clock_timestamp() WHERE id = ?", id)
+            assertFailsWith<DeviceAuthorizationConflictException> {
+                attempts.complete(stale, connId)
+            }
         }
         assertThat(attempts.find(id, user.id)).isInstanceOf(DeviceAuthorizationAttempt.Pending::class.java)
     }
@@ -301,10 +391,10 @@ internal class DeviceLoginTests : ApplicationIntegrationTest() {
             val attemptId = start["id"].asString()
             val code = start["flow"]["userCode"].asString()
             provider.approve(code, 42)
-            provider.userFailure = true
+            provider.userFailureStatus = 503
             ready()
             assertThat(browser.completeAuthorization(attemptId)).hasStatus(502)
-            provider.userFailure = false
+            provider.userFailureStatus = null
             ready()
             assertThat(browser.completeAuthorization(attemptId)).hasStatus(200)
             assertThat(events.map { it.message }).contains(

@@ -27,7 +27,7 @@ export default defineConfig({
           version: 5,
         },
         operations: {
-          listMedia: {
+          listLibraryMovies: {
             query: {
               useQuery: false,
               useInfinite: true,

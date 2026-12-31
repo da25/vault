@@ -12,6 +12,8 @@ import org.springframework.ai.model.tool.DefaultToolCallingManager
 import org.springframework.ai.model.tool.ToolCallingManager
 import org.springframework.ai.openai.OpenAiChatModel
 import org.springframework.ai.openai.responses.OpenAiResponsesChatModel
+import org.springframework.ai.retry.NonTransientAiException
+import org.springframework.ai.retry.TransientAiException
 import org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -19,12 +21,18 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import vault.medialibrary.identification.GeminiConfiguration
+import vault.medialibrary.failure.FailureClassification
+import vault.medialibrary.failure.FailureClassifier
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.OpenAiModelResponseValidator
-import vault.medialibrary.identification.PortableModelResponseValidator
+import vault.medialibrary.identification.providers.GeminiConfiguration
+import vault.medialibrary.identification.providers.GeminiFailureClassifier
+import vault.medialibrary.identification.providers.OpenAiFailureClassifier
+import vault.medialibrary.identification.providers.OpenAiModelResponseValidator
+import vault.medialibrary.identification.providers.PortableModelResponseValidator
+import vault.medialibrary.identification.providers.SpringAiFailureClassifier
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Clock
 
 internal class ChatProviderConfigurationTests {
     private val runner =
@@ -39,10 +47,35 @@ internal class ChatProviderConfigurationTests {
                 ),
             ).withUserConfiguration(
                 Tools::class.java,
+                OpenAiFailureClassifier::class.java,
+                GeminiFailureClassifier::class.java,
+                SpringAiFailureClassifier::class.java,
                 GeminiConfiguration::class.java,
                 PortableModelResponseValidator::class.java,
                 OpenAiModelResponseValidator::class.java,
             ).withPropertyValues("spring.profiles.active=test")
+
+    @Test
+    fun `provider classification precedes the generic Spring AI retry rule`() {
+        for (provider in listOf("openai", "google-genai")) {
+            runner
+                .withPropertyValues(
+                    "spring.ai.model.chat=$provider",
+                    "spring.ai.openai.api-key=synthetic",
+                    "spring.ai.google.genai.api-key=synthetic",
+                ).run { context ->
+                    val classifiers = context.getBeanProvider(FailureClassifier::class.java).orderedStream().toList()
+                    assertThat(classifiers).hasSize(2)
+                    assertThat(classifiers.last()).isInstanceOf(SpringAiFailureClassifier::class.java)
+                    fun classify(error: Throwable) = classifiers.firstNotNullOfOrNull {
+                        it.classify(error, Clock.systemUTC())
+                    }
+                    assertThat(classify(TransientAiException("private")))
+                        .isEqualTo(FailureClassification.Retryable("TransientAiException"))
+                    assertThat(classify(NonTransientAiException("private"))).isNull()
+                }
+        }
+    }
 
     @Test
     fun `selecting OpenAI creates exactly one Responses model and registers OpenAI response validator`() {

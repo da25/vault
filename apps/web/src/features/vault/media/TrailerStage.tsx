@@ -9,7 +9,7 @@ import { m } from "motion/react";
 import { Maximize2, Minimize2, TvMinimal, X } from "lucide-react";
 import { getGetMediaEnrichmentQueryOptions, getGetMediaQueryOptions } from "@/lib/api/vault";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import { setTrailerHandoff } from "../lib/trailerHandoff";
 import { VaultViewTransition } from "../ui/VaultViewTransition";
 import { CinemaArtwork } from "./CinemaArtwork";
@@ -43,7 +43,7 @@ export function TrailerStage({
   anchorId,
   detailHref,
   canPrefetch = true,
-  defaultHasPlayableEntries = false,
+  defaultHasCopies = false,
   footer,
   sound,
   shelfRef,
@@ -52,11 +52,11 @@ export function TrailerStage({
   initialBox,
   onClose,
 }: {
-  media: Media;
+  media: MoviePresentation;
   anchorId?: string;
   detailHref?: string;
   canPrefetch?: boolean;
-  defaultHasPlayableEntries?: boolean;
+  defaultHasCopies?: boolean;
   footer?: React.ReactNode;
   sound: boolean;
   shelfRef: React.RefObject<HTMLElement | null>;
@@ -113,9 +113,9 @@ export function TrailerStage({
     ...getGetMediaQueryOptions(media.id, { query: { staleTime: 60_000 } }),
     enabled: canPrefetch,
   });
-  const hasPlayableEntries = mediaDetailQuery.data
+  const hasCopies = mediaDetailQuery.data
     ? mediaDetailQuery.data.entries.length > 0
-    : defaultHasPlayableEntries;
+    : defaultHasCopies;
 
   useEffect(() => {
     if (!canPrefetch) return;
@@ -327,12 +327,12 @@ export function TrailerStage({
                   captureTrailerHandoff();
                 }}
                 className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border no-underline shadow-[0_6px_22px_rgba(0,0,0,0.45)] transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-[0.94] ${
-                  hasPlayableEntries
+                  hasCopies
                     ? "border-transparent bg-white text-zinc-950 hover:bg-white/90"
                     : "border-white/[0.14] bg-black/45 text-white/80 backdrop-blur-md hover:border-white/30 hover:bg-white/[0.16] hover:text-white"
                 }`}
               >
-                {hasPlayableEntries ? (
+                {hasCopies ? (
                   <CinemaScreenSolidIcon size={20} />
                 ) : (
                   <TvMinimal size={20} strokeWidth={2} aria-hidden="true" />

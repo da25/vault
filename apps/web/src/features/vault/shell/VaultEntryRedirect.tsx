@@ -5,17 +5,11 @@ import { useRouter } from "next/navigation";
 import { useVaultShell } from "./VaultShellContext";
 import { VaultGateStage } from "./VaultGateStage";
 
-/**
- * Smart `/` entry redirector:
- * - No connected accounts -> `/account`
- * - Has any Debrid (`INVENTORY`) account -> `/library`
- * - Only Watchlist (`WATCHLIST`) account -> `/watchlist`
- */
 export function VaultEntryRedirect() {
   const router = useRouter();
   const {
-    allAccounts,
-    debridAccounts,
+    watchlistAccount,
+    inventoryAccounts,
     isConnectionsPending,
     connectionsError,
     refetchConnections,
@@ -23,14 +17,10 @@ export function VaultEntryRedirect() {
 
   useEffect(() => {
     if (isConnectionsPending || connectionsError) return;
-    if (allAccounts.length === 0) {
-      router.replace("/account");
-    } else if (debridAccounts.length > 0) {
-      router.replace("/library");
-    } else {
-      router.replace("/watchlist");
-    }
-  }, [isConnectionsPending, connectionsError, allAccounts.length, debridAccounts.length, router]);
+    router.replace(
+      inventoryAccounts.length > 0 ? "/library" : watchlistAccount ? "/watchlist" : "/account",
+    );
+  }, [isConnectionsPending, connectionsError, watchlistAccount, inventoryAccounts.length, router]);
 
   if (connectionsError) {
     return (

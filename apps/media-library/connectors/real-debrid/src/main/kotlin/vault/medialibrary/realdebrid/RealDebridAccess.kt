@@ -2,104 +2,101 @@ package vault.medialibrary.realdebrid
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
-import vault.medialibrary.CredentialCodec
-import vault.medialibrary.connection.ConnectionBusy
-import vault.medialibrary.connection.ConnectionNotFound
-import vault.medialibrary.connection.ConnectionReauthorizationRequired
-import vault.medialibrary.connection.ConnectionRepository
+import vault.medialibrary.connection.ConnectionBusyException
+import vault.medialibrary.connection.ConnectionNotFoundException
+import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
+import vault.medialibrary.connection.LinkedAccount
+import vault.medialibrary.connection.LinkedAccountRepository
+import vault.medialibrary.connection.refreshOrReuse
+import vault.medialibrary.crypto.EncryptedJson
+import vault.medialibrary.crypto.UnreadablePayloadException
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.jooq.tables.records.LinkedAccountRecord
-import vault.medialibrary.withLeaseCleanup
+import vault.medialibrary.realdebrid.client.RealDebridAuthorizationException
+import vault.medialibrary.realdebrid.client.RealDebridOAuthClient
 import java.time.Clock
-import java.util.UUID
 
 private val logger = KotlinLogging.logger {}
 
 @Service
 class RealDebridAccess(
-    private val connections: ConnectionRepository,
-    private val codec: CredentialCodec,
-    private val provider: RealDebridClient,
-    private val clock: Clock = Clock.systemUTC(),
+    private val connections: LinkedAccountRepository,
+    private val codec: EncryptedJson,
+    private val oauth: RealDebridOAuthClient,
+    private val clock: Clock,
 ) {
-    fun <T> authorized(
-        userId: UUID,
-        connectionId: UUID,
-        authorizationGeneration: UUID? = null,
-        operation: (String) -> T,
-    ): T {
-        val connection = connections.findOwned(userId, connectionId) ?: throw ConnectionNotFound()
-        if (authorizationGeneration != null &&
-            connection.authorizationGeneration != authorizationGeneration
-        ) {
-            throw ConnectionReauthorizationRequired()
-        }
-        return authorized(connection, operation)
-    }
-
-    fun <T> authorized(connection: LinkedAccountRecord, operation: (String) -> T): T {
+    fun <T> authorized(connection: LinkedAccount, operation: (String) -> T): T {
         if (connection.provider != ServiceProvider.real_debrid) {
-            throw ConnectionNotFound()
+            throw ConnectionNotFoundException()
         }
-        val credentials = codec.decode(requireNotNull(connection.credentials), RealDebridCredentials::class.java)
+        if (connection.reauthorizationRequired) {
+            throw ConnectionReauthorizationRequiredException()
+        }
+        val credentials = credentialsFor(connection)
         if (!credentials.expiresAt.isAfter(clock.instant())) {
-            return fetch(connection, refresh(connection).tokens.accessToken, operation)
+            return withRefreshedToken(refresh(connection, credentials), operation)
         }
         return try {
             operation(credentials.tokens.accessToken)
-        } catch (_: RealDebridAuthorizationRejected) {
-            fetch(connection, refresh(connection).tokens.accessToken, operation)
+        } catch (_: RealDebridAuthorizationException) {
+            withRefreshedToken(refresh(connection, credentials), operation)
         }
     }
 
-    private fun <T> fetch(connection: LinkedAccountRecord, token: String, operation: (String) -> T): T = try {
-        operation(token)
-    } catch (_: RealDebridAuthorizationRejected) {
-        connections.markReauthorizationRequired(
-            requireNotNull(connection.userId),
-            requireNotNull(connection.id),
-            requireNotNull(connection.authorizationGeneration),
-        )
-        throw ConnectionReauthorizationRequired()
+    private class RefreshedAccess(
+        val account: LinkedAccount,
+        val token: String,
+    )
+
+    private fun <T> withRefreshedToken(access: RefreshedAccess, operation: (String) -> T): T = try {
+        operation(access.token)
+    } catch (_: RealDebridAuthorizationException) {
+        requireReauthorization(access.account)
     }
 
-    private fun refresh(connection: LinkedAccountRecord): RealDebridCredentials {
-        val claim =
-            connections.claimRefresh(connection) ?: run {
-                // A concurrent request may already have rotated the token. Reuse only the same authorization.
-                val current = connections.findOwned(connection.userId!!, connection.id!!) ?: throw ConnectionNotFound()
-                if (current.authorizationGeneration != connection.authorizationGeneration) {
-                    throw ConnectionReauthorizationRequired()
+    private fun credentialsFor(account: LinkedAccount): RealDebridCredentials = try {
+        codec.decrypt<RealDebridCredentials>(account.credentials, account.credentialContext())
+    } catch (_: UnreadablePayloadException) {
+        requireReauthorization(account)
+    }
+
+    private fun requireReauthorization(account: LinkedAccount): Nothing {
+        connections.markReauthorizationRequired(account)
+        throw ConnectionReauthorizationRequiredException()
+    }
+
+    private fun refresh(connection: LinkedAccount, old: RealDebridCredentials): RefreshedAccess =
+        connections.refreshOrReuse(
+            connection,
+            unavailable = { current ->
+                if (current == null) {
+                    throw ConnectionNotFoundException()
                 }
-                if (!requireNotNull(current.credentials).contentEquals(connection.credentials)) {
-                    val refreshed = codec.decode(current.credentials!!, RealDebridCredentials::class.java)
-                    if (refreshed.expiresAt.isAfter(clock.instant())) {
-                        return refreshed
-                    }
+                throw ConnectionReauthorizationRequiredException()
+            },
+            reuse = { current ->
+                val refreshed = credentialsFor(current)
+                if (!refreshed.expiresAt.isAfter(clock.instant())) {
+                    throw ConnectionBusyException()
                 }
-                throw ConnectionBusy()
-            }
-        return withLeaseCleanup(release = { connections.releaseRefresh(claim) }) {
+                RefreshedAccess(current, refreshed.tokens.accessToken)
+            },
+        ) { claim ->
             try {
-                val old = codec.decode(requireNotNull(claim.credentials), RealDebridCredentials::class.java)
                 val tokens =
                     try {
-                        provider.refresh(old.client, old.tokens.refreshToken)
-                    } catch (_: RealDebridAuthorizationRejected) {
-                        connections.markReauthorizationRequired(
-                            requireNotNull(connection.userId),
-                            requireNotNull(connection.id),
-                            requireNotNull(connection.authorizationGeneration),
-                        )
-                        throw ConnectionReauthorizationRequired()
+                        oauth.refresh(old.client, old.tokens.refreshToken)
+                    } catch (_: RealDebridAuthorizationException) {
+                        connections.markReauthorizationRequired(claim, requireNotNull(claim.refreshLeaseId))
+                        throw ConnectionReauthorizationRequiredException()
                     }
                 val refreshed = RealDebridCredentials(old.client, tokens, clock.instant().plusSeconds(tokens.expiresIn))
-                connections.saveRefreshed(claim, codec.encode(refreshed))
+                val encrypted = codec.encrypt(refreshed, claim.credentialContext())
+                connections.saveRefreshed(claim, encrypted)
                 logger.atInfo {
                     message = "Real-Debrid credentials refreshed"
                     payload = mapOf("connectionId" to connection.id)
                 }
-                refreshed
+                RefreshedAccess(connection.copy(credentials = encrypted), tokens.accessToken)
             } catch (error: Exception) {
                 logger.atWarn {
                     message = "Real-Debrid credential refresh failed"
@@ -108,5 +105,6 @@ class RealDebridAccess(
                 throw error
             }
         }
-    }
 }
+
+private fun LinkedAccount.credentialContext() = credentialContext(userId, externalAccountId)

@@ -6,7 +6,9 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":platform:common"))
+    implementation(project(":features:catalog"))
+    implementation(libs.kotlin.logging.jvm)
+    implementation(project(":platform:infrastructure"))
     implementation(project(":platform:persistence"))
     implementation(project(":connectors:real-debrid"))
     implementation(project(":connectors:simkl"))
@@ -15,19 +17,32 @@ dependencies {
     implementation(project(":features:connections"))
     implementation(project(":features:inventory"))
     implementation(project(":features:identification"))
-    implementation(project(":features:media"))
+    implementation(project(":features:library"))
     implementation(project(":features:watchlist"))
     implementation(project(":features:playback"))
     implementation(project(":features:sync"))
 
+    implementation(libs.temporal.spring.boot.starter) {
+        // The starter includes its embedded test server; keep that out of the deployed application.
+        exclude(group = "io.temporal", module = "temporal-testing")
+    }
+    implementation(libs.spring.boot.http.client)
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.session.jdbc)
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.opentelemetry)
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
+    runtimeOnly(libs.spring.boot.starter.jooq)
+    runtimeOnly(libs.spring.boot.starter.flyway)
+    runtimeOnly(libs.flyway.database.postgresql)
+    runtimeOnly(libs.postgresql)
     developmentOnly(libs.spring.boot.devtools)
     developmentOnly(libs.spring.boot.docker.compose)
 
-    testImplementation(testFixtures(project(":features:inventory")))
+    testImplementation(libs.spring.boot.starter.oauth2.client)
+    testImplementation(libs.spring.ai.starter.model.openai)
+    testImplementation(libs.spring.ai.starter.model.google.genai)
     testImplementation(testFixtures(project(":features:identification")))
     testImplementation(libs.spring.boot.starter.actuator.test)
     testImplementation(libs.spring.boot.starter.flyway.test)
@@ -57,6 +72,8 @@ tasks.named<BootRun>("bootRun") {
 val openApiContract = rootProject.file("openapi.json")
 
 tasks.named<Test>("test") {
+    mustRunAfter("exportOpenApi")
+    inputs.file(openApiContract).withPathSensitivity(PathSensitivity.NONE)
     systemProperty("openapi.contract.path", openApiContract.absolutePath)
 }
 
@@ -78,7 +95,16 @@ tasks.register<Test>("exportOpenApi") {
 
 // Generated database bindings are not application behavior under test.
 kover {
+    // Coverage must never pull the contract writer into build, check or report tasks.
+    currentProject {
+        instrumentation {
+            disabledForTestTasks.add("exportOpenApi")
+        }
+    }
     reports {
+        total {
+            verify { onCheck.set(false) }
+        }
         filters {
             excludes { classes("vault.medialibrary.jooq.*") }
         }

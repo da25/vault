@@ -11,20 +11,17 @@ import {
   getGetCurrentUserQueryKey,
   getGetMediaEnrichmentQueryOptions,
   getGetMediaQueryOptions,
-  getListConnectionsQueryKey,
-  getListMediaInfiniteQueryKey,
-  getListMediaInfiniteQueryOptions,
-  getListProvidersQueryKey,
-  getListSyncsQueryKey,
+  getListLibraryMoviesInfiniteQueryOptions,
 } from "@/lib/api/vault";
 import { playCrtShutdownSound, playZoomEntrySound } from "../lib/ceremonyAudio";
 import { usePlayerPreference, useSoundPreference, type PlayerId } from "../lib/preferences";
 import {
   currentUserQuery,
+  effectiveWatchFilter,
   PAGE_SIZE,
   type AppUser,
-  type MediaSort,
-  type MediaWatchedFilter,
+  type LibrarySort,
+  type LibraryWatchedFilter,
   type Provider,
   type Sync,
 } from "../lib/queries";
@@ -44,11 +41,11 @@ const ENTRY_CEREMONY_DURATION_MS = 880;
 const CRT_EXIT_DURATION_MS = 600;
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-function parseLibrarySort(raw: string | null): MediaSort {
+function parseLibrarySort(raw: string | null): LibrarySort {
   return raw === "TITLE" ? "TITLE" : "RECENT";
 }
 
-function parseLibraryWatched(raw: string | null): MediaWatchedFilter {
+function parseLibraryWatched(raw: string | null): LibraryWatchedFilter {
   if (raw === "WATCHED" || raw === "UNWATCHED") return raw;
   return "ALL";
 }
@@ -90,10 +87,9 @@ export interface VaultShellValue {
   player: PlayerId;
   onPlayerChange: (next: PlayerId) => void;
   providers: Provider[];
-  providersById: Map<Provider["id"], Provider>;
   allAccounts: ConnectedAccount[];
-  debridAccounts: ConnectedAccount[];
-  watchlistAccounts: ConnectedAccount[];
+  inventoryAccounts: ConnectedAccount[];
+  watchlistAccount?: ConnectedAccount;
   isConnectionsPending: boolean;
   connectionsError: unknown;
   refetchConnections: () => void;
@@ -136,7 +132,7 @@ function VaultAuthenticatedShell({
     () => !reducedMotion && !hasShownEntryCeremony(),
   );
   // Wait until `/` (`VaultEntryRedirect`, which renders its own breathing `Vault` splash)
-  // has navigated to `/library`, `/watchlist`, or `/accounts` so two `Vault` wordmarks never overlap.
+  // has navigated to `/library`, `/watchlist`, or `/account` so two `Vault` wordmarks never overlap.
   const entering = entryPending && !conn.isPending && pathname !== "/" && !reducedMotion;
 
   // Trigger the Zoom-Through cinema entry once per tab session once initial connections settle.
@@ -191,10 +187,9 @@ function VaultAuthenticatedShell({
         player,
         onPlayerChange: setPlayer,
         providers: conn.providers,
-        providersById: conn.providersById,
         allAccounts: conn.allAccounts,
-        debridAccounts: conn.debridAccounts,
-        watchlistAccounts: conn.watchlistAccounts,
+        inventoryAccounts: conn.inventoryAccounts,
+        watchlistAccount: conn.watchlistAccount,
         isConnectionsPending: conn.isPending,
         connectionsError: conn.error,
         refetchConnections: conn.refetch,
@@ -271,7 +266,7 @@ function VaultAuthenticatedShell({
 }
 
 /**
- * Shared layout boundary for all Vault routes (`/`, `/library`, `/watchlist`, `/accounts`).
+ * Shared layout boundary for all Vault routes (`/`, `/library`, `/watchlist`, `/account`).
  * Owns authentication, preferences, cinema ceremonies, and connected account state once across route transitions.
  */
 export function VaultShellProvider({ children }: { children: React.ReactNode }) {
@@ -298,10 +293,13 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
     const params = new URLSearchParams(window.location.search);
     if ((pathname === "/library" || pathname === "/") && !params.has("conn")) {
       const sort = pathname === "/" ? "RECENT" : parseLibrarySort(params.get("sort"));
-      const watched = pathname === "/" ? "ALL" : parseLibraryWatched(params.get("watched"));
+      const requested = pathname === "/" ? "ALL" : parseLibraryWatched(params.get("watched"));
+      // A filtered cold load must wait for the account state. LibraryView issues the right query.
+      if (requested !== "ALL" && conn.isPending) return;
+      const watched = effectiveWatchFilter(requested, conn.watchlistAccount?.status === "ACTIVE");
       const search = pathname === "/" ? "" : (params.get("q") ?? "").trim();
       void client.prefetchInfiniteQuery({
-        ...getListMediaInfiniteQueryOptions(
+        ...getListLibraryMoviesInfiniteQueryOptions(
           {
             type: "movie",
             sort,
@@ -361,13 +359,9 @@ export function VaultShellProvider({ children }: { children: React.ReactNode }) 
       clearEntryCeremonyShown();
       // Keep `signingOut` true so the viewport stays pure obsidian `#08080a`
       // until `router.replace("/login")` unmounts `(vault)/layout.tsx` (zero Vault flash).
+      // Detail pages and related-movie queries also contain private copies and watch status.
+      client.clear();
       client.setQueryData(getGetCurrentUserQueryKey(), null);
-      void client.cancelQueries({ queryKey: getListConnectionsQueryKey() });
-      client.removeQueries({ queryKey: getListMediaInfiniteQueryKey() });
-      client.removeQueries({ queryKey: ["watchlist"] });
-      client.removeQueries({ queryKey: getListSyncsQueryKey() });
-      client.removeQueries({ queryKey: getListConnectionsQueryKey() });
-      client.removeQueries({ queryKey: getListProvidersQueryKey() });
       router.replace("/login");
     },
     onError: () => {

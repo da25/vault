@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { RefreshCw } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
 import { measureStageBox, type StageBox } from "./stageBox";
 
@@ -49,10 +49,10 @@ export function MediaGrid({
   isFetchNextPageError,
   onLoadMore,
   sound,
-  defaultHasPlayableEntries = false,
+  defaultHasCopies = false,
   renderStageFooter,
 }: {
-  items: Media[];
+  items: MoviePresentation[];
   filterKey?: string;
   isPending: boolean;
   hasNextPage: boolean;
@@ -60,8 +60,8 @@ export function MediaGrid({
   isFetchNextPageError: boolean;
   onLoadMore: () => void;
   sound: boolean;
-  defaultHasPlayableEntries?: boolean;
-  renderStageFooter?: (media: Media) => React.ReactNode;
+  defaultHasCopies?: boolean;
+  renderStageFooter?: (media: MoviePresentation) => React.ReactNode;
 }) {
   const [openState, setOpenState] = useState<{
     id: string;
@@ -229,7 +229,7 @@ export function MediaGrid({
               <TrailerStage
                 key={activeMedia.id}
                 media={activeMedia}
-                defaultHasPlayableEntries={defaultHasPlayableEntries}
+                defaultHasCopies={defaultHasCopies}
                 footer={renderStageFooter?.(activeMedia)}
                 sound={sound}
                 shelfRef={shelfRef}

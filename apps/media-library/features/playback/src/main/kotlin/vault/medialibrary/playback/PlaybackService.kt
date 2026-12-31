@@ -1,82 +1,68 @@
 package vault.medialibrary.playback
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
-import vault.medialibrary.PlayableFile
-import vault.medialibrary.PlaybackCheckin
-import vault.medialibrary.connection.PlaybackSource
+import vault.medialibrary.connection.ConnectionReauthorizationRequiredException
+import vault.medialibrary.connection.provider.indexByProvider
+import vault.medialibrary.playback.query.PlaybackCopy
+import vault.medialibrary.playback.query.PlaybackQueries
+import vault.medialibrary.playback.ticket.InvalidPlaybackTicketException
+import vault.medialibrary.playback.ticket.PlaybackTicket
+import vault.medialibrary.playback.ticket.PlaybackTickets
 import java.net.URI
-import java.time.Clock
 import java.util.UUID
 
 private val logger = KotlinLogging.logger {}
 
+enum class PlaybackIntent { PLAY, COPY }
+
+fun interface PlaybackCheckin {
+    fun record(userId: UUID, movieId: UUID)
+}
+
 @Service
-class PlaybackService(
-    private val repository: PlaybackRepository,
-    private val source: PlaybackSource,
-    private val tickets: PlaybackTicketService,
-    private val settings: PlaybackSettings,
-    private val checkin: ObjectProvider<PlaybackCheckin>,
+internal class PlaybackService(
+    private val checkin: PlaybackCheckin,
+    private val copies: PlaybackQueries,
+    private val tickets: PlaybackTickets,
+    sources: List<PlaybackSource>,
 ) {
-    fun resolve(userId: UUID, entryId: UUID, intent: PlaybackIntent = PlaybackIntent.PLAY): Playback {
-        val entry = repository.findOwnedEntry(userId, entryId) ?: throw PlaybackEntryNotFound()
-        val playback = source.playableSource(entry.connection, entry.sourceId)
-        val selected = playback.files.filter { it.selected }
-        if (selected.size != playback.links.size) {
-            throw PlaybackUnavailable("Debrid provider did not provide a link for each selected file")
+    private val byProvider = indexByProvider(sources) { it.provider }
+
+    fun create(userId: UUID, copyId: UUID, intent: PlaybackIntent): PlaybackTicket {
+        val copy = requirePlayable(userId, copyId)
+        val source =
+            byProvider[copy.provider] ?: throw PlaybackUnavailableException("This account does not support playback")
+        val target = source.resolve(copy.account, copy.sourceId)
+        // A sync, reconnect or revocation may have completed during provider I/O.
+        if (requirePlayable(userId, copyId).account != copy.account) {
+            throw PlaybackUnavailableException("The account changed. Select the copy again.")
         }
-        val videos = selected.zip(playback.links).filter { (file, _) -> isVideo(file) }
-        if (videos.isEmpty()) {
-            throw PlaybackUnavailable("No selected video was found in this debrid entry")
-        }
-        val (chosenFile, link) = videos.maxBy { (file, _) -> file.bytes }
-        val resolved = source.resolveStream(entry.connection, link)
-        if (selected.size > 1 && basename(chosenFile.path) != resolved.filename) {
-            throw PlaybackUnavailable("Debrid provider returned a link for a different file")
-        }
-        ensureActive(entry)
-        val streamTicket = tickets.issueStream(entry, resolved.downloadUrl)
-        val expiresAt = Clock.systemUTC().instant().plus(settings.ticketLifetime)
+        val ticket = tickets.issue(copyId, copy.account, target)
         logger.atInfo {
-            message = "Playback stream issued"
-            payload = mapOf("entryId" to entry.id, "intent" to intent.name)
+            message = "Playback link issued"
+            payload = mapOf("copyId" to copyId)
         }
         if (intent == PlaybackIntent.PLAY) {
-            checkin.ifAvailable?.recordMovieCheckin(userId, entry.mediaId)
+            checkin.record(userId, copy.movieId)
         }
-        return Playback(
-            streamUrl = URI.create("${PlaybackController.STREAMS_PATH}/$streamTicket"),
-            expiresAt = expiresAt,
-        )
+        return ticket
     }
 
-    fun resolveStream(ticket: String): URI {
-        val payload = tickets.validateStream(ticket)
-        if (!repository.isActive(payload.entryId, payload.connectionId, payload.authorizationGeneration)) {
-            throw InvalidPlaybackTicket()
+    private fun requirePlayable(userId: UUID, copyId: UUID): PlaybackCopy {
+        val copy = copies.findOwnedCopy(userId, copyId) ?: throw PlaybackCopyNotFoundException()
+        if (copy.reauthorizationRequired) {
+            throw ConnectionReauthorizationRequiredException()
         }
-        return URI.create(payload.url)
+        return copy
     }
 
-    private fun ensureActive(entry: PlayableEntry) {
-        if (!repository.isActive(entry.id, entry.connection.connectionId, entry.connection.authorizationGeneration)) {
-            throw PlaybackEntryNotFound()
+    fun redeem(token: String): URI {
+        val grant = tickets.validate(token)
+        val current = copies.findOwnedCopy(grant.account.owner.value, grant.copyId)
+        if (current == null || current.reauthorizationRequired || current.account != grant.account) {
+            throw InvalidPlaybackTicketException()
         }
+        return grant.target
     }
-
-    // Recognize a file format; do not guess media identity or exclude names like 'sample'.
-    private fun isVideo(file: PlayableFile): Boolean {
-        if (!file.selected) {
-            return false
-        }
-        val dot = file.path.lastIndexOf('.')
-        if (dot < 0) {
-            return false
-        }
-        return file.path.substring(dot).lowercase() in settings.videoSuffixes
-    }
-
-    private fun basename(path: String): String = path.substringAfterLast('/')
 }

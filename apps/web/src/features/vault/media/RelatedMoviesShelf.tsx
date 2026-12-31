@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence } from "motion/react";
-import { getGetMediaQueryOptions, resolveMedia } from "@/lib/api/vault";
+import { useGetMedia, resolveMedia } from "@/lib/api/vault";
 import type { RecommendedMovie } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
-import type { Media } from "../lib/queries";
+import type { MoviePresentation } from "../lib/queries";
 import { TitleCard } from "./TitleCard";
 import { WatchStatusToggles } from "./WatchStatusToggles";
 import { measureStageBox, type StageBox } from "./stageBox";
@@ -50,7 +50,6 @@ export function RelatedMoviesShelf({
   onOpenCardKeyChange?: (next: string | null) => void;
   onWatchStatusError?: (err: unknown) => void;
 }) {
-  const client = useQueryClient();
   const shelfRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const trailerPositions = useRef(new Map<string, number>());
@@ -87,11 +86,7 @@ export function RelatedMoviesShelf({
         },
         { signal },
       );
-      return client.fetchQuery(
-        getGetMediaQueryOptions(resolved.mediaId, {
-          query: { staleTime: 60_000 },
-        }),
-      );
+      return resolved.mediaId;
     },
   });
 
@@ -129,20 +124,20 @@ export function RelatedMoviesShelf({
     };
   }, [closePreview, openSimklId]);
 
+  const { data: resolvedDetail } = useGetMedia(resolvedQuery.data ?? "", {
+    query: { enabled: Boolean(resolvedQuery.data), staleTime: 60_000 },
+  });
   if (items.length === 0) return null;
-
-  const resolvedDetail = resolvedQuery.data;
-  const stageMedia: Media | null = activeItem
+  const stageMedia: MoviePresentation | null = activeItem
     ? {
         id: resolvedDetail?.id ?? `simkl-${activeItem.simklId}`,
-        type: "movie",
+
         title: resolvedDetail?.title ?? activeItem.title,
         backdropUrl: resolvedDetail?.backdropUrl ?? activeItem.backdropUrl ?? undefined,
         logoUrl: resolvedDetail?.logoUrl ?? activeItem.logoUrl ?? undefined,
         youtubeTrailerKey: resolvedDetail?.youtubeTrailerKey ?? undefined,
-        connectionIds: [],
+
         watchStatus: resolvedDetail?.watchStatus ?? "NONE",
-        watched: resolvedDetail?.watched ?? false,
         releasedDate: resolvedDetail?.releasedDate ?? undefined,
         runtimeMinutes: resolvedDetail?.runtimeMinutes ?? undefined,
         genres: resolvedDetail?.genres ?? [],

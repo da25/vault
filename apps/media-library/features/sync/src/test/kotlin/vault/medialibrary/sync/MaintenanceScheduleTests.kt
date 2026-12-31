@@ -1,5 +1,7 @@
 package vault.medialibrary.sync
 
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -28,9 +30,21 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.springframework.scheduling.TaskScheduler
+import vault.medialibrary.sync.maintenance.EXPIRED_AUTHORIZATIONS_SCHEDULE_ID
+import vault.medialibrary.sync.maintenance.EXPIRED_AUTHORIZATIONS_WORKFLOW_ID
+import vault.medialibrary.sync.maintenance.MaintenanceActivities
+import vault.medialibrary.sync.maintenance.MaintenanceScheduleRegistrar
+import vault.medialibrary.sync.maintenance.MaintenanceWorkflow
+import vault.medialibrary.sync.maintenance.MaintenanceWorkflowImpl
+import vault.medialibrary.sync.maintenance.STALE_ENTRIES_SCHEDULE_ID
+import vault.medialibrary.sync.temporal.SyncProperties
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertFailsWith
 
 @Timeout(60)
 internal class MaintenanceScheduleTests {
@@ -76,6 +90,26 @@ internal class MaintenanceScheduleTests {
     }
 
     @Test
+    fun `schedule reconciliation retries a temporary outage but surfaces an invalid grant`() {
+        val scheduler = mockk<TaskScheduler>()
+        val client = mockk<ScheduleClient>()
+        val retry = slot<Runnable>()
+        every { scheduler.clock } returns Clock.fixed(Instant.EPOCH, Clock.systemUTC().zone)
+        every { scheduler.schedule(capture(retry), Instant.EPOCH.plusSeconds(60)) } returns mockk()
+        every { client.createSchedule(any(), any(), any<ScheduleOptions>()) } throws
+            Status.UNAVAILABLE.asRuntimeException() andThen mockk<ScheduleHandle>()
+        val registrar = MaintenanceScheduleRegistrar(client, scheduler, SyncProperties(taskQueue = "inventory"))
+        registrar.ensureSchedules()
+        retry.captured.run()
+        verify(exactly = 3) { client.createSchedule(any(), any(), any<ScheduleOptions>()) }
+
+        every { client.createSchedule(any(), any(), any<ScheduleOptions>()) } throws
+            Status.PERMISSION_DENIED.asRuntimeException()
+        assertFailsWith<StatusRuntimeException> { registrar.ensureSchedules() }
+        verify(exactly = 1) { scheduler.schedule(any<Runnable>(), any<Instant>()) }
+    }
+
+    @Test
     fun `registrar creates non-overlapping Temporal schedule with configured interval`() {
         val scheduleClient = mockk<ScheduleClient>()
         val created = slot<Schedule>()
@@ -97,7 +131,8 @@ internal class MaintenanceScheduleTests {
         val registrar =
             MaintenanceScheduleRegistrar(
                 scheduleClient = scheduleClient,
-                settings = SyncSettings(
+                scheduler = mockk(),
+                settings = SyncProperties(
                     taskQueue = "inventory",
                     cleanupInterval = Duration.ofMinutes(5),
                 ),
@@ -140,7 +175,8 @@ internal class MaintenanceScheduleTests {
         val registrar =
             MaintenanceScheduleRegistrar(
                 scheduleClient = scheduleClient,
-                settings = SyncSettings(
+                scheduler = mockk(),
+                settings = SyncProperties(
                     taskQueue = "inventory",
                     cleanupInterval = Duration.ofMinutes(10),
                 ),

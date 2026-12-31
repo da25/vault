@@ -44,6 +44,11 @@
     "tsrs": "^7.1.0-rc.2",
     "typescript": "^7.0.2"
   },
+  "overrides": {
+    "orval": {
+      "js-yaml": "4.3.3"
+    }
+  },
   "browserslist": [
     "chrome >= 120",
     "edge >= 120",

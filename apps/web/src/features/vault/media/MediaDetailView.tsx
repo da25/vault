@@ -16,22 +16,19 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { requiresReconnect } from "../lib/useWatchlistRefresh";
 import { VaultError, formatErrorDiagnostics } from "@/lib/http";
 import {
+  getListLibraryMoviesInfiniteQueryKey,
   getListConnectionsQueryKey,
   useCreatePlayback,
   useGetMedia,
   useGetMediaEnrichment,
 } from "@/lib/api/vault";
-import type { MediaEntry } from "@/lib/api/vault.schemas";
+import type { LibraryCopy } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
-import {
-  PLAYER_OPTIONS,
-  absoluteStreamUrl,
-  extractReleaseBadges,
-  formatBytes,
-  launchInPlayer,
-} from "../lib/preferences";
+import { PLAYER_OPTIONS, extractReleaseBadges, formatBytes } from "../lib/preferences";
+import { absoluteStreamUrl, copyStreamUrl, launchInPlayer } from "../lib/playback";
 import { clearTrailerHandoff, peekTrailerHandoff } from "../lib/trailerHandoff";
 import { useCopyFeedback } from "../lib/useCopyFeedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
@@ -80,7 +77,7 @@ const HERO_LOGO_STYLE = {
 export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const router = useRouter();
   const client = useQueryClient();
-  const { debridAccounts, player, sound } = useVaultShell();
+  const { allAccounts, watchlistAccount, player, sound } = useVaultShell();
   const { copiedKey, markCopied } = useCopyFeedback<string>();
 
   const heroRef = useRef<HTMLDivElement>(null);
@@ -102,7 +99,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const [launchDragging, setLaunchDragging] = useState(false);
   const [launchPaused, setLaunchPaused] = useState(false);
   const [lastPlaybackAttempt, setLastPlaybackAttempt] = useState<{
-    entry: MediaEntry;
+    entry: LibraryCopy;
     mode: "play" | "copy";
   } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -135,7 +132,6 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     query: {
       staleTime: DETAIL_STALE_TIME_MS,
       refetchOnWindowFocus: false,
-      placeholderData: () => findCachedMediaSeed(client, mediaId),
     },
   });
 
@@ -149,7 +145,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const playback = useCreatePlayback({
     mutation: {
       onError: (err) => {
-        if (err instanceof VaultError && err.status === 409) {
+        if (requiresReconnect(err)) {
           void client.invalidateQueries({ queryKey: getListConnectionsQueryKey() });
         }
       },
@@ -158,14 +154,17 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
   const activeError = watchError?.error ?? playback.error;
   const rawError = activeError instanceof Error ? activeError.message : null;
-  const needsAccounts =
-    activeError instanceof VaultError && (activeError.status === 403 || activeError.status === 409);
+  const needsAccounts = requiresReconnect(activeError);
+  const staleCopy =
+    activeError instanceof VaultError &&
+    activeError.problemType === "urn:media-library:playback-copy-unavailable";
   const { visibleMessage, dismiss } = useDismissibleError(
     rawError,
     (watchError?.count ?? 0) + playback.failureCount,
   );
 
-  const movie = mediaQuery.data;
+  const detail = mediaQuery.data;
+  const movie = detail ?? (mediaQuery.isPending ? findCachedMediaSeed(client, mediaId) : undefined);
   const youtubeTrailerKey = movie?.youtubeTrailerKey ?? null;
   const trailerAllowed = !reducedMotion || manualTrailerEnabled;
   const trailerVisible =
@@ -424,27 +423,23 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     scheduleLaunchDismiss();
   }
 
-  async function copyStreamUrl(streamPath: string): Promise<void> {
-    const url = absoluteStreamUrl(streamPath);
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(url);
-      return;
-    }
-    window.prompt("Stream URL", url);
-  }
-
-  function handlePlayCopy(entry: MediaEntry) {
+  function handlePlayCopy(entry: LibraryCopy) {
     feedback(sound, "play");
     setWatchError(null);
     setLastPlaybackAttempt({ entry, mode: "play" });
     setPendingAction({ entryId: entry.id, mode: "play" });
     const playerLabel = PLAYER_OPTIONS.find((p) => p.id === player)?.label ?? "player";
     playback.mutate(
-      { data: { entryId: entry.id, intent: "PLAY" } },
+      { data: { copyId: entry.id, intent: "PLAY" } },
       {
         onSuccess: (result) => {
           const url = absoluteStreamUrl(result.streamUrl);
-          launchInPlayer(player, result.streamUrl);
+          try {
+            launchInPlayer(player, result.streamUrl);
+          } catch (error) {
+            handleWatchStatusError(error);
+            return;
+          }
           showLaunchNotice(playerLabel, url);
         },
         onSettled: () => setPendingAction(null),
@@ -452,17 +447,17 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
     );
   }
 
-  function handleCopyLink(entry: MediaEntry) {
+  function handleCopyLink(entry: LibraryCopy) {
     feedback(sound, "open");
     setWatchError(null);
     setLastPlaybackAttempt({ entry, mode: "copy" });
     setPendingAction({ entryId: entry.id, mode: "copy" });
     playback.mutate(
-      { data: { entryId: entry.id, intent: "COPY" } },
+      { data: { copyId: entry.id, intent: "COPY" } },
       {
         onSuccess: (result) => {
           void copyStreamUrl(result.streamUrl)
-            .then(() => markCopied(`copy:${entry.id}`))
+            .then((status) => status === "copied" && markCopied(`copy:${entry.id}`))
             .catch((err) => {
               handleWatchStatusError(
                 err instanceof Error ? err : new Error("Could not copy stream URL."),
@@ -498,9 +493,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
   const cast = enrichmentQuery.data?.cast ?? [];
   const recommendations = enrichmentQuery.data?.recommendations ?? [];
   const similar = enrichmentQuery.data?.similar ?? [];
-  const { simklUrl, imdbId, tmdbId } = movie.externalIds;
-  const debridAccountById = new Map(debridAccounts.map((a) => [a.id, a]));
-  const entriesWithBadges = movie.entries.map((entry) => ({
+  const { simklUrl, imdbId, tmdbId } = detail?.externalIds ?? {};
+  const accountById = new Map(allAccounts.map((a) => [a.id, a]));
+  const entriesWithBadges = (detail?.entries ?? []).map((entry) => ({
     entry,
     badges: extractReleaseBadges(entry.name),
     sizeLabel: entry.sizeBytes > 0 ? formatBytes(entry.sizeBytes) : "",
@@ -526,7 +521,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
             mediaId={movie.id}
             title={movie.title}
             status={movie.watchStatus}
-            scrolled={scrolledPastHero}
+            scrolled={scrolledPastHero && watchlistAccount?.status === "ACTIVE"}
             sound={sound}
             onError={handleWatchStatusError}
           />
@@ -793,13 +788,13 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
           {/* BELOW THE FOLD — Copies (+ DMM) & Synopsis/Director (side-by-side on lg+, stacked below) → Cast → Recommended & Similar → External Logos */}
           <div className="vault-container flex flex-col gap-12 pt-4">
-            {mediaQuery.isPlaceholderData ? (
+            {!detail ? (
               <DetailCopiesSynopsisSkeleton />
             ) : (
-              (movie.entries.length > 0 || imdbId || movie.overview || movie.director) && (
+              (entriesWithBadges.length > 0 || imdbId || movie.overview || movie.director) && (
                 <div
                   className={
-                    movie.entries.length > 0 && (movie.overview || movie.director)
+                    entriesWithBadges.length > 0 && (movie.overview || movie.director)
                       ? "grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12 xl:gap-16"
                       : "flex flex-col gap-5"
                   }
@@ -809,7 +804,7 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                     title={movie.title}
                     entriesWithBadges={entriesWithBadges}
                     hasOverviewOrDirector={Boolean(movie.overview || movie.director)}
-                    debridAccountById={debridAccountById}
+                    accountById={accountById}
                     specColumns={specColumns}
                     longestSizeLabel={longestSizeLabel}
                     imdbId={imdbId}
@@ -822,7 +817,9 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
 
                   {/* 3. SYNOPSIS + DIRECTOR */}
                   {(movie.overview || movie.director) && (
-                    <section className={movie.entries.length > 0 ? "min-w-0 lg:pt-1" : "min-w-0"}>
+                    <section
+                      className={entriesWithBadges.length > 0 ? "min-w-0 lg:pt-1" : "min-w-0"}
+                    >
                       {movie.overview && (
                         <p className="text-pretty text-[15px] leading-[1.7] text-white/72">
                           {movie.overview}
@@ -1046,7 +1043,8 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
                 onClick={() => {
                   feedback(sound, "open");
                   void copyStreamUrl(launchNotice.streamUrl)
-                    .then(() => {
+                    .then((status) => {
+                      if (status !== "copied") return;
                       setLaunchNotice((prev) => (prev ? { ...prev, copied: true } : null));
                       scheduleLaunchDismiss();
                     })
@@ -1079,19 +1077,27 @@ export function MediaDetailView({ mediaId }: { mediaId: string }) {
       <ErrorToast
         message={visibleMessage}
         diagnostics={visibleMessage && !needsAccounts ? formatErrorDiagnostics(activeError) : null}
-        actionLabel={needsAccounts ? "Accounts" : undefined}
+        actionLabel={needsAccounts ? "Accounts" : staleCopy ? "Refresh copies" : undefined}
         onRetry={
           needsAccounts
             ? () => router.push("/account")
-            : !watchError && playback.error && lastPlaybackAttempt
+            : staleCopy
               ? () => {
-                  if (lastPlaybackAttempt.mode === "play") {
-                    handlePlayCopy(lastPlaybackAttempt.entry);
-                  } else {
-                    handleCopyLink(lastPlaybackAttempt.entry);
-                  }
+                  dismiss();
+                  void mediaQuery.refetch();
+                  void client.invalidateQueries({
+                    queryKey: getListLibraryMoviesInfiniteQueryKey(),
+                  });
                 }
-              : undefined
+              : !watchError && playback.error && lastPlaybackAttempt
+                ? () => {
+                    if (lastPlaybackAttempt.mode === "play") {
+                      handlePlayCopy(lastPlaybackAttempt.entry);
+                    } else {
+                      handleCopyLink(lastPlaybackAttempt.entry);
+                    }
+                  }
+                : undefined
         }
         onDismiss={() => {
           setWatchError(null);

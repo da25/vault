@@ -1,5 +1,6 @@
 spring:
   temporal:
+    start-workers: ${TEMPORAL_START_WORKERS:true}
     connection:
       target: ${TEMPORAL_TARGET:127.0.0.1:${TEMPORAL_PORT:7233}}
     namespace: ${TEMPORAL_NAMESPACE:default}
@@ -12,10 +13,10 @@ spring:
         virtual-threads:
           using-virtual-threads-on-activity-worker: true
         workflow-classes:
-          - vault.medialibrary.sync.ConnectionSyncWorkflowImpl
-          - vault.medialibrary.sync.ConnectionScanWorkflowImpl
-          - vault.medialibrary.sync.MaintenanceWorkflowImpl
-          - vault.medialibrary.sync.StaleEntryPurgeWorkflowImpl
+          - vault.medialibrary.sync.workflows.ConnectionSyncWorkflowImpl
+          - vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
+          - vault.medialibrary.sync.maintenance.MaintenanceWorkflowImpl
+          - vault.medialibrary.sync.maintenance.StaleEntryPurgeWorkflowImpl
         activity-beans:
           - inventoryActivities
           - maintenanceActivities
@@ -27,7 +28,7 @@ spring:
         virtual-threads:
           using-virtual-threads-on-activity-worker: true
         workflow-classes:
-          - vault.medialibrary.sync.IdentificationWorkflowImpl
+          - vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
         activity-beans:
           - identificationActivities
   ai:
@@ -131,6 +132,7 @@ server:
 
 app:
   build:
+    cloud-run-revision: ${K_REVISION:}
     sha: ${APP_BUILD_SHA:dev}
     id: ${APP_BUILD_ID:local}
   http:
@@ -148,8 +150,8 @@ app:
     # When enabling flex in prod, raise GEMINI_REQUEST_TIMEOUT (and IDENTIFICATION_HEARTBEAT_TIMEOUT /
     # IDENTIFICATION_ATTEMPT_TIMEOUT to preserve request < heartbeat < attempt) to absorb Flex queueing spikes.
     service-tier: ${GEMINI_SERVICE_TIER:standard}
-  credentials:
-    encryption-key: ${CONNECTION_ENCRYPTION_KEY:}
+  crypto:
+    keyset-json: ${CONNECTION_ENCRYPTION_KEY:}
   connections:
     refresh-lease: ${CONNECTIONS_REFRESH_LEASE:60s}
   playback:
@@ -177,7 +179,9 @@ app:
       cleanup-timeout: ${INVENTORY_SCAN_CLEANUP_TIMEOUT:2m}
   identification:
     model: ${IDENTIFICATION_MODEL:gpt-6-luna}
-    prompt-version: ${IDENTIFICATION_PROMPT_VERSION:entry-identification-v4}
+    prompt-version: ${IDENTIFICATION_PROMPT_VERSION:entry-identification-v5}
+    identification-version: ${IDENTIFICATION_VERSION:1}
+    metadata-version: ${IDENTIFICATION_METADATA_VERSION:1}
     batch-size: ${IDENTIFICATION_BATCH_SIZE:100}
     concurrency: ${IDENTIFICATION_CONCURRENCY:4}
     tool-call-limit: ${IDENTIFICATION_TOOL_CALL_LIMIT:16}
@@ -190,13 +194,26 @@ app:
     image-base-url: ${TMDB_IMAGE_BASE_URL:https://image.tmdb.org/t/p/}
     backdrop-size: ${TMDB_BACKDROP_SIZE:w1280}
     api-key: ${TMDB_API_KEY:}
+  watchlist:
+    metadata:
+      recent: 7d # Upcoming and released within the past 30 days
+      older: 90d
+      undated: 30d
+      missing: 24h
+      failed: 5m
+    detail-concurrency: ${SIMKL_DETAIL_CONCURRENCY:4}
+    activities-check-interval: ${SIMKL_ACTIVITIES_CHECK_INTERVAL:15m}
+    token-refresh-leeway: 24h
   simkl:
     client-id: ${SIMKL_CLIENT_ID:}
     scope: ${SIMKL_SCOPE:media:read media:write}
+    authorization-lease: ${SIMKL_AUTHORIZATION_LEASE:60s}
+    request-timeout: ${SIMKL_REQUEST_TIMEOUT:10s}
     app-name: ${SIMKL_APP_NAME:vault}
     app-version: ${SIMKL_APP_VERSION:1.0}
-    detail-concurrency: ${SIMKL_DETAIL_CONCURRENCY:4}
-    activities-check-interval: ${SIMKL_ACTIVITIES_CHECK_INTERVAL:60s}
+    # Only authenticated Simkl requests consume this budget.
+    request-interval: ${SIMKL_REQUEST_INTERVAL:110ms}
+    request-wait-timeout: ${SIMKL_REQUEST_WAIT_TIMEOUT:5s}
   real-debrid:
     # Public client ID explicitly published by Real-Debrid for open-source apps.
     client-id: ${REAL_DEBRID_CLIENT_ID:X245A4XAIBGVM}
@@ -251,3 +268,94 @@ logging:
     json:
       add:
         buildSha: ${app.build.sha}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+    import:
+      - optional:configtree:./.local/keys/
+      - optional:file:./.local/application-secrets.yaml
+      - optional:file:./.local/openai-secrets.properties
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:64345}/mydatabase
+    username: myuser
+    password: secret # Public local development credential; never use for a remote database.
+  docker:
+    compose:
+      enabled: true
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local-oidc
+  docker:
+    compose:
+      profiles:
+        active: local-oidc
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: local-client
+            client-secret: local-secret
+        provider:
+          google:
+            issuer-uri: ${GOOGLE_ISSUER_URI:http://127.0.0.1:${OIDC_PORT:8090}/default}
+
+---
+# Google Cloud Platform production profile (Cloud Run Service + Cloud Run Worker Pool + AlloyDB Express + Temporal Cloud).
+spring:
+  config:
+    activate:
+      on-profile: gcp
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: 0
+      idle-timeout: 60000 # Release idle connections quickly so AlloyDB Express can scale to zero.
+  temporal:
+    connection:
+      target: ${TEMPORAL_TARGET}
+      enable-https: ${TEMPORAL_ENABLE_HTTPS:true}
+      api-key: ${TEMPORAL_API_KEY:}
+    namespace: ${TEMPORAL_NAMESPACE}
+  ai:
+    google:
+      genai:
+        vertex-ai: true
+        project-id: ${GOOGLE_CLOUD_PROJECT:}
+        location: ${VERTEX_AI_LOCATION:global}
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+server:
+  address: 0.0.0.0
+  port: ${PORT:8080}
+
+app:
+  gemini:
+    service-tier: ${GEMINI_SERVICE_TIER:flex} # 50% off Vertex AI global PayGo (Gemini 3.x)
+    request-timeout: ${GEMINI_REQUEST_TIMEOUT:3m} # Absorb Flex queueing spikes (< heartbeat-timeout)
+  identification:
+    heartbeat-timeout: ${IDENTIFICATION_HEARTBEAT_TIMEOUT:4m} # Preserves request (3m) < heartbeat (4m) < attempt (10m)
+  sync:
+    stale-entry-cleanup-interval: ${SYNC_STALE_ENTRY_CLEANUP_INTERVAL:7d}
+    deployment-name: ${TEMPORAL_DEPLOYMENT_NAME:}
+    build-id: ${TEMPORAL_BUILD_ID:}

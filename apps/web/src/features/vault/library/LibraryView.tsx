@@ -5,11 +5,15 @@ import { useRouter } from "next/navigation";
 import { ArrowDownAZ, ClockArrowDown, Eye, EyeOff } from "lucide-react";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { getListMediaInfiniteQueryKey, useListMediaInfinite } from "@/lib/api/vault";
-import { VaultError, formatErrorDiagnostics } from "@/lib/http";
+import {
+  getListLibraryMoviesInfiniteQueryKey,
+  useListLibraryMoviesInfinite,
+} from "@/lib/api/vault";
+import { formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
-import { PAGE_SIZE, type Media } from "../lib/queries";
+import { requiresReconnect, useWatchlistRefresh } from "../lib/useWatchlistRefresh";
+import { effectiveWatchFilter, PAGE_SIZE, type LibraryMovie } from "../lib/queries";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import { useSyncState } from "../lib/useSyncState";
 import { MediaGrid } from "../media/MediaGrid";
@@ -50,8 +54,8 @@ export function LibraryView() {
   const client = useQueryClient();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
-    debridAccounts,
-    watchlistAccounts,
+    inventoryAccounts,
+    watchlistAccount,
     sound,
     signOutError,
     isConnectionsPending,
@@ -64,7 +68,7 @@ export function LibraryView() {
     "sort",
     parseAsStringLiteral(LIBRARY_SORT_VALUES).withDefault("RECENT"),
   );
-  const [watched, setWatched] = useQueryState(
+  const [requestedWatchFilter, setWatched] = useQueryState(
     "watched",
     parseAsStringLiteral(WATCHED_FILTER_VALUES).withDefault("ALL"),
   );
@@ -77,14 +81,18 @@ export function LibraryView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
-  const hasDebrid = !isConnectionsPending && debridAccounts.length > 0;
-  const debridIdSet = new Set(debridAccounts.map((a) => a.id));
-  const effectiveConnectionIds = selectedIds.filter((id) => debridIdSet.has(id));
-  const activeDebridIds = debridAccounts.filter((a) => a.status === "ACTIVE").map((a) => a.id);
+  const hasInventory = !isConnectionsPending && inventoryAccounts.length > 0;
+  const inventoryIdSet = new Set(inventoryAccounts.map((a) => a.id));
+  const effectiveConnectionIds = selectedIds.filter((id) => inventoryIdSet.has(id));
+  const activeInventoryIds = inventoryAccounts
+    .filter((a) => a.status === "ACTIVE")
+    .map((a) => a.id);
   const defaultSyncIds =
-    activeDebridIds.length > 0 ? activeDebridIds : debridAccounts.map((a) => a.id);
+    activeInventoryIds.length > 0 ? activeInventoryIds : inventoryAccounts.map((a) => a.id);
 
-  const mediaQuery = useListMediaInfinite(
+  useWatchlistRefresh(watchlistAccount);
+  const watched = effectiveWatchFilter(requestedWatchFilter, watchlistAccount?.status === "ACTIVE");
+  const mediaQuery = useListLibraryMoviesInfinite(
     {
       type: "movie",
       sort,
@@ -95,7 +103,7 @@ export function LibraryView() {
     },
     {
       query: {
-        enabled: isConnectionsPending ? selectedIds.length === 0 : hasDebrid,
+        enabled: isConnectionsPending ? selectedIds.length === 0 : hasInventory,
         initialPageParam: undefined,
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         placeholderData: keepPreviousData,
@@ -105,7 +113,7 @@ export function LibraryView() {
     },
   );
 
-  const items: Media[] = [
+  const items: LibraryMovie[] = [
     ...new Map(
       (mediaQuery.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [item.id, item]),
     ).values(),
@@ -114,7 +122,7 @@ export function LibraryView() {
   const syncState = useSyncState({
     shelfItemCount: items.length,
     onPullUpdates: () => {
-      void client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() });
+      void client.invalidateQueries({ queryKey: getListLibraryMoviesInfiniteQueryKey() });
       if (sort === "RECENT") {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -127,9 +135,7 @@ export function LibraryView() {
     signOutError ??
     syncState.error ??
     (mediaQuery.error instanceof Error ? mediaQuery.error.message : null);
-  const needsSimklAccounts =
-    watchError?.error instanceof VaultError &&
-    (watchError.error.status === 403 || watchError.error.status === 409);
+  const needsSimklAccounts = requiresReconnect(watchError?.error);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
     mediaQuery.errorUpdatedAt + (watchError?.count ?? 0),
@@ -150,18 +156,18 @@ export function LibraryView() {
     );
   }
 
-  const isPending = hasDebrid && mediaQuery.isPending;
+  const isPending = hasInventory && mediaQuery.isPending;
   const hasWatchFilter = watched !== "ALL";
   const hasConnectionFilter = effectiveConnectionIds.length > 0;
   const hasBrowseableItems =
-    hasDebrid &&
+    hasInventory &&
     (items.length > 0 ||
       Boolean(deferredSearch) ||
       hasWatchFilter ||
       hasConnectionFilter ||
       isPending);
   const isEmpty =
-    hasDebrid &&
+    hasInventory &&
     !isPending &&
     !mediaQuery.error &&
     items.length === 0 &&
@@ -169,12 +175,13 @@ export function LibraryView() {
     !hasWatchFilter &&
     !hasConnectionFilter;
   const isNoMatch =
-    hasDebrid &&
+    hasInventory &&
     !isPending &&
     !mediaQuery.error &&
     items.length === 0 &&
     (Boolean(deferredSearch) || hasWatchFilter || hasConnectionFilter);
-  const isEmptyError = hasDebrid && !isPending && Boolean(mediaQuery.error) && items.length === 0;
+  const isEmptyError =
+    hasInventory && !isPending && Boolean(mediaQuery.error) && items.length === 0;
   const filterKey = `${sort}:${watched}:${deferredSearch}:${effectiveConnectionIds.join(",")}`;
 
   return (
@@ -190,7 +197,7 @@ export function LibraryView() {
                 onChange={(next) => void setSort(next)}
               />
             )}
-            {hasBrowseableItems && watchlistAccounts.length > 0 && (
+            {hasBrowseableItems && watchlistAccount?.status === "ACTIVE" && (
               <SortSelect
                 value={watched}
                 options={WATCHED_FILTER_OPTIONS}
@@ -199,19 +206,19 @@ export function LibraryView() {
                 onChange={(next) => void setWatched(next)}
               />
             )}
-            {hasBrowseableItems && debridAccounts.length > 1 && (
+            {hasBrowseableItems && inventoryAccounts.length > 1 && (
               <ConnectionFilterControl
-                accounts={debridAccounts}
+                accounts={inventoryAccounts}
                 selectedIds={effectiveConnectionIds}
                 sound={sound}
                 onChange={(nextIds) => void setSelectedIds(nextIds.length > 0 ? nextIds : null)}
               />
             )}
-            {hasDebrid && (
+            {hasInventory && (
               <TopBarSyncControl
                 syncPhase={syncState.phase}
                 sound={sound}
-                accounts={debridAccounts}
+                accounts={inventoryAccounts}
                 runningConnectionIds={[...syncState.runningConnectionIds]}
                 onSyncTrigger={syncState.startSync}
                 onSyncStop={syncState.stopSync}
@@ -240,7 +247,7 @@ export function LibraryView() {
 
       <VaultPageTransition>
         <div className="flex-1">
-          {!hasDebrid ? (
+          {!hasInventory ? (
             <ConnectFlow
               sound={sound}
               capability="INVENTORY"
@@ -321,7 +328,7 @@ export function LibraryView() {
               isFetchNextPageError={mediaQuery.isFetchNextPageError}
               onLoadMore={() => void mediaQuery.fetchNextPage()}
               sound={sound}
-              defaultHasPlayableEntries
+              defaultHasCopies
               renderStageFooter={(media) => (
                 <WatchStatusToggles
                   mediaId={media.id}

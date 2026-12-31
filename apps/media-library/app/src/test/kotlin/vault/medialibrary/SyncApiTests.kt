@@ -17,14 +17,14 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import vault.medialibrary.identification.IdentificationCommand
 import vault.medialibrary.identification.IdentificationOutcome
-import vault.medialibrary.inventory.InventoryRepository
-import vault.medialibrary.sync.ConnectionScanWorkflowImpl
-import vault.medialibrary.sync.ConnectionSyncWorkflowImpl
-import vault.medialibrary.sync.IdentificationActivities
-import vault.medialibrary.sync.IdentificationWorkflowImpl
-import vault.medialibrary.sync.InventoryActivities
+import vault.medialibrary.inventory.persistence.InventoryCleanup
 import vault.medialibrary.sync.SyncResult
-import vault.medialibrary.sync.connectionSyncWorkflowId
+import vault.medialibrary.sync.activities.IdentificationActivities
+import vault.medialibrary.sync.activities.InventoryActivities
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
+import vault.medialibrary.sync.workflows.ConnectionSyncWorkflowImpl
+import vault.medialibrary.sync.workflows.IdentificationWorkflowImpl
+import vault.medialibrary.sync.workflows.connectionSyncWorkflowId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +37,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
 
     @Autowired lateinit var activities: InventoryActivities
 
-    @Autowired lateinit var inventory: InventoryRepository
+    @Autowired lateinit var cleanup: InventoryCleanup
     private lateinit var workers: WorkerFactory
     private val rejectOne = AtomicBoolean(false)
 
@@ -98,6 +98,25 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
     }
 
     @Test
+    fun `a blocked account does not prevent the healthy account from syncing`() {
+        val browser = Browser()
+        browser.login(42)
+        assertThat(browser.connect(84)).hasStatus(200)
+        val blocked = connectionId(42)
+        val healthy = connectionId(84)
+        jdbc.update("UPDATE linked_account SET reauthorization_required = true WHERE id = ?", blocked)
+        val response = start(browser, listOf(blocked, healthy))
+        assertThat(response).hasStatus(202)
+        val failure = json.readTree(response.response.contentAsString)["failures"].single()
+        assertThat(failure["connectionId"].asString()).isEqualTo(blocked.toString())
+        assertThat(failure["reason"].asString()).isEqualTo("REAUTHORIZATION_REQUIRED")
+        val (account, run) = syncItems(response).single()
+        assertThat(account).isEqualTo(healthy)
+        finish(localUserId(), healthy, run)
+        assertThat(browser.request(get("/api/syncs/$run?connectionId=$blocked"))).hasStatus(404)
+    }
+
+    @Test
     fun `start captures owned accounts returns sync items and completes against the synthetic provider`() {
         val browser = Browser()
         browser.login()
@@ -109,7 +128,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         assertThat(body["connectionId"].asString()).isEqualTo(connId.toString())
         val runId = body["id"].asString()
         finish(localUserId(), connId, runId)
-        val status = browser.request(get("/api/syncs/$runId"))
+        val status = browser.request(get("/api/syncs/$runId?connectionId=$connId"))
         assertThat(status).withFailMessage(status.response.contentAsString).hasStatus(200)
         val statusBody = json.readTree(status.response.contentAsString)
         assertThat(statusBody["status"].asString()).isEqualTo("COMPLETED")
@@ -141,7 +160,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val accepted = start(browser, listOf(connId))
         val id = syncId(accepted)
         finish(localUserId(), connId, id)
-        val status = browser.request(get("/api/syncs/$id"))
+        val status = browser.request(get("/api/syncs/$id?connectionId=$connId"))
         assertThat(status).hasStatusOk()
         val result = json.readTree(status.response.contentAsString)
         assertThat(result["status"].asString()).isEqualTo("COMPLETED")
@@ -167,10 +186,16 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
             val accepted = start(browser, listOf(connId))
             assertThat(accepted).withFailMessage(accepted.response.contentAsString).hasStatus(202)
             runId = syncId(accepted)
+            // Replace the grant while the workflow is pending. The first pass must read it from the DB.
+            jdbc.update(
+                "UPDATE linked_account SET authorization_generation = ? WHERE id = ?",
+                UUID.randomUUID(),
+                connId,
+            )
             val coalesced = start(browser, listOf(connId))
             assertThat(coalesced).withFailMessage(coalesced.response.contentAsString).hasStatus(202)
             assertThat(syncId(coalesced)).isEqualTo(runId)
-            val status = browser.request(get("/api/syncs/$runId"))
+            val status = browser.request(get("/api/syncs/$runId?connectionId=$connId"))
             assertThat(status).hasStatus(200)
             assertThat(json.readTree(status.response.contentAsString)["id"].asString()).isEqualTo(runId)
             assertThat(provider.torrentCalls.get()).isEqualTo(0)
@@ -193,9 +218,9 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         }
         jdbc.update("UPDATE linked_account SET reauthorization_required = true WHERE id = ?", ownedId)
         val stale = start(owner, listOf(ownedId))
-        assertThat(stale).hasStatus(409)
-        assertThat(json.readTree(stale.response.contentAsString)["type"].asString())
-            .isEqualTo("urn:media-library:connection-reauthorization-required")
+        assertThat(stale).hasStatus(202)
+        assertThat(json.readTree(stale.response.contentAsString)["failures"].single()["reason"].asString())
+            .isEqualTo("REAUTHORIZATION_REQUIRED")
         assertThat(provider.torrentCalls.get()).isEqualTo(0)
     }
 
@@ -208,7 +233,9 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val browser = Browser()
         browser.login()
         val validBody = json.writeValueAsString(mapOf("connectionIds" to listOf(connectionId())))
-        assertThat(browser.request(syncPost(validBody), csrf = false)).hasStatus(403)
+        val missingToken = browser.request(syncPost(validBody), csrf = false)
+        assertThat(missingToken).hasStatus(403)
+        assertThat(missingToken.mvcResult.response.getHeader("X-Vault-Csrf-Invalid")).isEqualTo("1")
         browser.csrf()
         for (body in listOf(
             """{"connectionIds":[]}""",
@@ -229,15 +256,27 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val firstConn = connectionId(42)
         val firstRun = syncId(start(first, listOf(firstConn)))
         finish(firstUser, firstConn, firstRun)
+        val decisions = jdbc.queryForList(
+            "SELECT entry_id, scan_epoch, unresolved_reason FROM identification_observation ORDER BY entry_id",
+        )
+        assertThat(decisions.map { it["unresolved_reason"] }).containsOnly("NO_MATCH")
         val secondRun = syncId(start(first, listOf(firstConn)))
         finish(firstUser, firstConn, secondRun)
         assertThat(secondRun).isNotEqualTo(firstRun)
-        val old = first.request(get("/api/syncs/$firstRun"))
+        val latest = first.request(get("/api/syncs/$secondRun?connectionId=$firstConn"))
+        assertThat(json.readTree(latest.response.contentAsString)["result"]["unresolved"].asInt()).isZero()
+        assertThat(
+            jdbc.queryForList(
+                "SELECT entry_id, scan_epoch, unresolved_reason FROM identification_observation ORDER BY entry_id",
+            ),
+        ).isEqualTo(decisions)
+        val old = first.request(get("/api/syncs/$firstRun?connectionId=$firstConn"))
         assertThat(old).hasStatus(200)
         assertThat(json.readTree(old.response.contentAsString)["id"].asString()).isEqualTo(firstRun)
         val other = Browser()
         other.login(84)
-        assertThat(other.request(get("/api/syncs/$firstRun"))).hasStatus(404)
+        assertThat(other.request(get("/api/syncs/$firstRun?connectionId=$firstConn"))).hasStatus(404)
+        assertThat(other.request(post("/api/syncs/$firstRun/cancel?connectionId=$firstConn"))).hasStatus(404)
         val otherUser =
             jdbc.queryForObject<UUID>(
                 "SELECT user_id FROM linked_account WHERE external_account_id = '84'",
@@ -245,7 +284,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         val otherConn = connectionId(84)
         val otherRun = syncId(start(other, listOf(otherConn)))
         finish(otherUser, otherConn, otherRun)
-        assertThat(first.request(get("/api/syncs/$otherRun"))).hasStatus(404)
+        assertThat(first.request(get("/api/syncs/$otherRun?connectionId=$otherConn"))).hasStatus(404)
     }
 
     @Test
@@ -281,14 +320,14 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         finish(userId, connId, secondRun)
 
         val status = json.readTree(
-            browser.request(get("/api/syncs/$secondRun")).response.contentAsString,
+            browser.request(get("/api/syncs/$secondRun?connectionId=$connId")).response.contentAsString,
         )
         assertThat(status["status"].asString()).isEqualTo("COMPLETED")
         assertThat(status["result"]["removed"].asLong()).isEqualTo(1L)
 
         // Stale row still exists until GC sweeps it, and GC removes only the stale row.
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(4)
-        assertThat(inventory.purgeStaleEntries(500)).isEqualTo(1)
+        assertThat(cleanup.purgeStaleEntries(500)).isEqualTo(1)
         assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(3)
     }
 
@@ -309,7 +348,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
                     .build(),
             ).terminate("simulated hard crash")
 
-        val terminatedStatus = browser.request(get("/api/syncs/$terminatedRun"))
+        val terminatedStatus = browser.request(get("/api/syncs/$terminatedRun?connectionId=$connId"))
         assertThat(terminatedStatus).hasStatusOk()
         assertThat(json.readTree(terminatedStatus.response.contentAsString)["status"].asString())
             .isEqualTo("TERMINATED")
@@ -319,7 +358,7 @@ internal class SyncApiTests : ApplicationIntegrationTest() {
         assertThat(recoveredRun).isNotEqualTo(terminatedRun)
         finish(userId, connId, recoveredRun)
 
-        val recoveredStatus = browser.request(get("/api/syncs/$recoveredRun"))
+        val recoveredStatus = browser.request(get("/api/syncs/$recoveredRun?connectionId=$connId"))
         assertThat(recoveredStatus).hasStatusOk()
         assertThat(json.readTree(recoveredStatus.response.contentAsString)["status"].asString())
             .isEqualTo("COMPLETED")

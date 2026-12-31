@@ -1,17 +1,19 @@
 "use client";
 
 import { useDeferredValue, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDownAZ, CalendarArrowDown, ClockArrowDown } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { VaultError, formatErrorDiagnostics } from "@/lib/http";
+import { formatErrorDiagnostics } from "@/lib/http";
 import { ConnectFlow } from "../accounts/ConnectFlow";
 import { feedback } from "../lib/feedback";
 import { useDismissibleError } from "../lib/useDismissibleError";
 import {
   useWatchlistInfinite,
-  watchlistToMedia,
-  type WatchlistMedia,
+  useWatchlistDetails,
+  watchlistRefreshMessage,
+  type WatchlistMovie,
   type WatchlistSort,
 } from "../lib/watchlist";
 import { MediaGrid } from "../media/MediaGrid";
@@ -32,11 +34,13 @@ const WATCHLIST_SORT_OPTIONS: readonly SortOption<WatchlistSort>[] = [
 const WATCHLIST_SORT_VALUES = ["RELEASED", "RECENT", "TITLE"] as const;
 
 /** `/watchlist` route view: mounts ONLY Simkl watchlist hooks. Zero Library/Sync overhead. */
+import { requiresReconnect, useWatchlistRefresh } from "../lib/useWatchlistRefresh";
 export function WatchlistView() {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const {
-    watchlistAccounts,
+    providers,
+    watchlistAccount,
     sound,
     signOutError,
     isConnectionsPending,
@@ -54,20 +58,27 @@ export function WatchlistView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchError, setWatchError] = useState<{ error: unknown; count: number } | null>(null);
 
+  const available = providers.some((p) => p.capabilities.includes("WATCHLIST"));
   const watchlistQuery = useWatchlistInfinite({
     sort,
     search: deferredSearch,
-    enabled: true,
+    enabled: Boolean(watchlistAccount),
   });
 
-  const activeError = watchError?.error ?? watchlistQuery.error;
+  const refresh = useWatchlistRefresh(watchlistAccount);
+  const state = watchlistQuery.data?.pages[0]?.state;
+  useWatchlistDetails(
+    watchlistAccount?.id,
+    watchlistQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    state === "READY" && !refresh.reconnect,
+  );
+  const activeError = watchError?.error ?? watchlistQuery.error ?? refresh.error;
   const rawError =
     (watchError?.error instanceof Error ? watchError.error.message : null) ??
     signOutError ??
+    (refresh.error ? watchlistRefreshMessage(refresh.error) : null) ??
     (watchlistQuery.error instanceof Error ? watchlistQuery.error.message : null);
-  const needsSimklAccounts =
-    watchError?.error instanceof VaultError &&
-    (watchError.error.status === 403 || watchError.error.status === 409);
+  const needsSimklAccounts = requiresReconnect(watchError?.error);
   const { visibleMessage, dismiss, reset } = useDismissibleError(
     rawError,
     watchlistQuery.errorUpdatedAt + (watchError?.count ?? 0),
@@ -88,17 +99,21 @@ export function WatchlistView() {
     );
   }
 
-  const watchlistById = new Map<string, WatchlistMedia>();
+  const watchlistById = new Map<string, WatchlistMovie>();
   for (const page of watchlistQuery.data?.pages ?? []) {
     for (const item of page.items) {
-      watchlistById.set(item.mediaId, item);
+      watchlistById.set(item.id, item);
     }
   }
-  const items = [...watchlistById.values()].map(watchlistToMedia);
-  const firstPage = watchlistQuery.data?.pages[0];
-  const connected = firstPage?.connected ?? watchlistAccounts.length > 0;
-  const isDisconnected =
-    !watchlistQuery.isPending && !watchlistQuery.error && firstPage?.connected === false;
+  const reconnect = refresh.reconnect || state === "RECONNECT_REQUIRED";
+  const connected = !reconnect && state !== "DISCONNECTED" && Boolean(watchlistAccount);
+  const items = connected
+    ? [...watchlistById.values()].map((item) => ({
+        ...item,
+        watchStatus: "PLAN_TO_WATCH" as const,
+      }))
+    : [];
+  const isDisconnected = !connected;
   const hasBrowseableItems =
     connected && (items.length > 0 || Boolean(deferredSearch) || watchlistQuery.isPending);
   const isEmpty =
@@ -145,6 +160,16 @@ export function WatchlistView() {
                 onChange={(next) => void setSearch(next)}
               />
             )}
+            {connected && (
+              <button
+                type="button"
+                className="sym-pill"
+                disabled={refresh.isPending}
+                onClick={refresh.refresh}
+              >
+                Refresh
+              </button>
+            )}
             <DockRightControls />
           </>
         }
@@ -152,12 +177,45 @@ export function WatchlistView() {
 
       <VaultPageTransition>
         <div className="flex-1">
-          {isDisconnected ? (
+          {!available ? (
+            <EmptyState
+              message="Watchlist is unavailable on this installation."
+              action={
+                <Link className="sym-pill" href="/account">
+                  Accounts
+                </Link>
+              }
+            />
+          ) : reconnect ? (
+            <EmptyState
+              message="Reconnect Simkl in Accounts to view your watchlist."
+              action={
+                <Link className="sym-pill" href="/account">
+                  Accounts
+                </Link>
+              }
+            />
+          ) : isDisconnected ? (
             <ConnectFlow
               sound={sound}
               capability="WATCHLIST"
               onConnected={() => refreshConnections()}
             />
+          ) : state === "PENDING" && !refresh.isPending ? (
+            <EmptyState
+              message={
+                refresh.error
+                  ? watchlistRefreshMessage(refresh.error)
+                  : "Your first watchlist refresh is still pending."
+              }
+              action={
+                <button type="button" className="sym-pill" onClick={refresh.refresh}>
+                  Refresh
+                </button>
+              }
+            />
+          ) : state === "PENDING" ? (
+            <GateStatus loading label="Refreshing watchlist" />
           ) : isEmpty ? (
             <EmptyState message="Your Simkl Plan to Watch list is empty." />
           ) : isNoMatch ? (

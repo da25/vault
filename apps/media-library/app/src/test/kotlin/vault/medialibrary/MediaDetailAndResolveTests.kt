@@ -7,11 +7,18 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import vault.medialibrary.catalog.MetadataSource
+import vault.medialibrary.catalog.MovieCatalog
+import vault.medialibrary.catalog.MovieContribution
+import vault.medialibrary.catalog.identity.ExternalMovieId
+import vault.medialibrary.catalog.metadata.MovieMetadata
+import vault.medialibrary.jooq.enums.ServiceProvider
 import java.time.LocalDate
+import java.util.UUID
 
 internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
     @Autowired
-    private lateinit var canonicalMediaStore: CanonicalMediaStore
+    private lateinit var canonicalMediaStore: MovieCatalog
 
     @Test
     fun `getMedia returns full MediaDetail for 0-copy catalog movie`() {
@@ -19,26 +26,28 @@ internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
         browser.signIn("detail-zero-copy")
 
         val mediaId =
-            canonicalMediaStore.upsertMovie(
-                CanonicalMovieUpsert(
-                    source = MediaMetadataSources.SIMKL,
-                    externalIds =
-                    listOf(
-                        ExternalIdRef(MediaMetadataSources.SIMKL, "991001", slug = "the-odyssey"),
-                        ExternalIdRef(MediaMetadataSources.TMDB, "1368337"),
-                        ExternalIdRef(MediaMetadataSources.IMDB, "tt33764258"),
+            canonicalMediaStore.contribute(
+                MovieContribution(
+                    source = MetadataSource.SIMKL,
+                    simklSlug = "the-odyssey",
+                    identifiers = listOf(
+                        ExternalMovieId.Simkl(991001),
+                        ExternalMovieId.Tmdb(1368337),
+                        ExternalMovieId.Imdb("tt33764258"),
                     ),
-                    title = "The Odyssey",
-                    year = 2026,
-                    releasedDate = LocalDate.of(2026, 7, 17),
-                    runtimeMinutes = 173,
-                    director = "Christopher Nolan",
-                    genres = listOf("Action", "Adventure"),
-                    overview = "Odysseus faces his perilous journey home.",
-                    certification = "PG-13",
-                    backdropUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_medium.webp",
-                    logoUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_logo.webp",
-                    youtubeTrailerKey = "Mzw2ttJD2qQ",
+                    metadata = MovieMetadata(
+                        title = "The Odyssey",
+                        year = 2026,
+                        releasedDate = LocalDate.of(2026, 7, 17),
+                        runtimeMinutes = 173,
+                        director = "Christopher Nolan",
+                        genres = listOf("Action", "Adventure"),
+                        overview = "Odysseus faces his perilous journey home.",
+                        certification = "PG-13",
+                        backdropUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_medium.webp",
+                        logoUrl = "https://wsrv.nl/?url=https://simkl.in/fanart/test_logo.webp",
+                        youtubeTrailerKey = "Mzw2ttJD2qQ",
+                    ),
                 ),
             )
 
@@ -91,7 +100,45 @@ internal class MediaDetailAndResolveTests : ApplicationIntegrationTest() {
     }
 
     @Test
-    @Sql(scripts = ["/sql/media-pagination-fixture.sql"], executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    @Sql("/sql/library.sql")
+    fun `movie detail includes all owned copies across accounts without a page limit`() {
+        val browser = Browser()
+        val owner = browser.signIn("google-42").id
+        val other = Browser().signIn("other").id
+        val movie = "0194b8a0-0000-7000-8000-000000000101"
+        fun addCopies(user: UUID, count: Int): UUID {
+            val account = connections.linkInventoryAccount(ServiceProvider.real_debrid, user, "99", byteArrayOf(1))
+            jdbc.update(
+                """
+                WITH copies AS (
+                    INSERT INTO inventory_entry (account_id, source_id, name, hash, size_bytes, status, added_at)
+                    SELECT ?, n::text, 'Copy ' || n, lpad(n::text, 40, '0'), 9000, 'downloaded', now()
+                    FROM generate_series(1, ?) n RETURNING id
+                )
+                INSERT INTO entry_identification
+                    (entry_id, media_id, scan_epoch, model, prompt_version, evidence_summary, video_resolution)
+                SELECT id, '$movie', 1, 'test', 'v1', 'fixture', '2160p' FROM copies
+                """.trimIndent(),
+                account,
+                count,
+            )
+            return account
+        }
+        val second = addCopies(owner, 105)
+        addCopies(other, 1)
+        jdbc.update("UPDATE linked_account SET reauthorization_required = true WHERE id = ?", second)
+        val response = browser.request(get("/api/media/$movie"))
+        assertThat(response).hasStatusOk()
+        val entries = json.readTree(response.response.contentAsString)["entries"].toList()
+        assertThat(entries).hasSize(108)
+        assertThat(entries.take(3).map { it["name"].asString() })
+            .containsExactly("Charlie Remux", "Charlie 4K", "Charlie 1080p")
+        assertThat(entries.drop(3).map { it["connectionId"].asString() }).containsOnly(second.toString())
+        assertThat(entries.drop(3).map { it["id"].asString() }).isSorted.doesNotHaveDuplicates()
+    }
+
+    @Test
+    @Sql(scripts = ["/sql/library.sql"], executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
     fun `getMedia returns active copies sorted by resolution tier then size descending`() {
         val browser = Browser()
         browser.signIn("google-42")

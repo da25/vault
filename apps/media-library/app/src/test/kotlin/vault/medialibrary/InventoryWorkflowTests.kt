@@ -18,14 +18,21 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.queryForObject
-import vault.medialibrary.inventory.InventoryRepository
+import vault.medialibrary.identification.IdentificationCommand
+import vault.medialibrary.identification.IdentificationPolicy
 import vault.medialibrary.inventory.ScanPolicy
 import vault.medialibrary.inventory.ScanRequest
 import vault.medialibrary.inventory.ScanScope
-import vault.medialibrary.sync.ActivityBoundaryInterceptor
-import vault.medialibrary.sync.ConnectionScanWorkflow
-import vault.medialibrary.sync.ConnectionScanWorkflowImpl
-import vault.medialibrary.sync.InventoryActivities
+import vault.medialibrary.inventory.persistence.InventoryScanRepository
+import vault.medialibrary.inventory.scan.InventoryScanner
+import vault.medialibrary.sync.SyncResult
+import vault.medialibrary.sync.activities.InventoryActivities
+import vault.medialibrary.sync.temporal.ActivityBoundaryInterceptor
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflow
+import vault.medialibrary.sync.workflows.ConnectionScanWorkflowImpl
+import vault.medialibrary.sync.workflows.ConnectionSyncCommand
+import vault.medialibrary.sync.workflows.IdentificationBatch
+import vault.medialibrary.sync.workflows.SyncPass
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -39,7 +46,11 @@ import kotlin.test.assertFailsWith
 
 @Timeout(60)
 internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
-    @Autowired lateinit var inventory: InventoryRepository
+    @Autowired lateinit var policy: IdentificationPolicy
+
+    @Autowired lateinit var inventory: InventoryScanRepository
+
+    @Autowired lateinit var scanner: InventoryScanner
 
     @Autowired lateinit var activities: InventoryActivities
 
@@ -57,19 +68,44 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
     )
 
     @Test
-    fun `production request and scope round trip through the standard Temporal converter`() {
+    fun `workflow and activity contracts round trip through the standard Temporal converter`() {
         Browser().login()
         val scope = ScanScope(request(), 42)
         val converter = DefaultDataConverter.newDefaultInstance()
-        val payload = converter.toPayload(scope).orElseThrow()
-        assertThat(converter.fromPayload(payload, ScanScope::class.java, ScanScope::class.java)).isEqualTo(scope)
-        val text = payload.data.toStringUtf8()
-        assertThat(text).doesNotContain("accessToken", "clientSecret")
+        val entryId = UUID.randomUUID()
+        val summary = SyncResult(identified = 1, unresolved = 2, failed = 3, skipped = 4, removed = 5)
+        val contracts = listOf(
+            ConnectionSyncCommand(scope.request.userId, scope.request.connectionId, "identify"),
+            scope,
+            SyncPass(scope, policy),
+            IdentificationBatch(scope, policy, entryId, summary),
+            IdentificationCommand(scope, entryId, policy),
+            summary,
+        )
+        for (value in contracts) {
+            val type = value.javaClass
+            val payload = converter.toPayload(value).orElseThrow()
+            assertThat(converter.fromPayload(payload, type, type)).isEqualTo(value)
+            assertThat(payload.data.toStringUtf8()).doesNotContain(
+                "\"connection\"",
+                "accessToken",
+                "clientSecret",
+                "credentials",
+                "apiKey",
+                "\"name\"",
+                "\"hash\"",
+            )
+        }
     }
 
     @Test
     fun `lost completion acknowledgement returns committed completion without rescanning and history replays`() {
         Browser().login()
+        val previous = scope()
+        inventory.initialize(previous)
+        scanner.scan(previous, 1, Instant.now().plusSeconds(30)) {}
+        provider.torrentStatus = 204
+        val calls = provider.torrentCalls.get()
         val lost = AtomicBoolean()
         val operations =
             object : InventoryActivities by activities {
@@ -91,13 +127,13 @@ internal class InventoryWorkflowTests : ApplicationIntegrationTest() {
             worker.registerActivitiesImplementations(operations)
             environment.start()
             val id = "inventory-test-${UUID.randomUUID()}"
-            stub(environment, id).scan(scope())
-            assertThat(provider.torrentCalls.get()).isEqualTo(3)
+            assertThat(stub(environment, id).scan(scope())).isEqualTo(3L)
+            assertThat(provider.torrentCalls.get()).isEqualTo(calls + 1)
             assertThat(jdbc.queryForObject<Int>("SELECT count(*) FROM inventory_entry")).isEqualTo(3)
             assertThat(open()).isFalse()
             val history = environment.workflowClient.fetchHistory(id)
             WorkflowReplayer.replayWorkflowExecution(history, ConnectionScanWorkflowImpl::class.java)
-            assertThat(provider.torrentCalls.get()).isEqualTo(3)
+            assertThat(provider.torrentCalls.get()).isEqualTo(calls + 1)
             val text = history.toJson(false)
             for (secret in listOf("access-", "refresh-", "client_secret", "原始 Title", "PRIVATE_")) {
                 assertThat(text.contains(secret)).withFailMessage(secret).isFalse()

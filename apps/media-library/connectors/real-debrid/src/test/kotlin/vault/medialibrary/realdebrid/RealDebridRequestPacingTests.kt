@@ -1,5 +1,6 @@
 package vault.medialibrary.realdebrid
 
+import io.github.resilience4j.ratelimiter.RateLimiterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpMethod
@@ -7,6 +8,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.client.ClientHttpRequestExecution
 import org.springframework.mock.http.client.MockClientHttpRequest
 import org.springframework.mock.http.client.MockClientHttpResponse
+import vault.medialibrary.realdebrid.client.RealDebridProperties
+import vault.medialibrary.realdebrid.client.RealDebridRequestPacing
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
@@ -20,7 +23,8 @@ internal class RealDebridRequestPacingTests {
         val interval = Duration.ofMillis(30)
         val pacing =
             RealDebridRequestPacing(
-                RealDebridSettings("synthetic", URI("https://unused.invalid/"), interval, Duration.ofSeconds(5)),
+                RealDebridProperties("synthetic", URI("https://unused.invalid/"), interval, Duration.ofSeconds(5)),
+                RateLimiterRegistry.ofDefaults(),
             )
         val starts = CopyOnWriteArrayList<Long>()
         val entered = CountDownLatch(4)

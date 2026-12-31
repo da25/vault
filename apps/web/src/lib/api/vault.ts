@@ -25,31 +25,40 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ApiErrorResponse,
   AppUser,
+  CancelSyncParams,
+  Completed,
   Connection,
   ConnectionAuthorization,
   CreateConnectionAuthorizationRequest,
   CreatePlaybackRequest,
   CreateSyncRequest,
-  CsrfToken,
-  CursorPageMedia,
-  CursorPageMediaEntry,
+  CsrfHeaders,
+  CursorPageLibraryCopy,
+  CursorPageLibraryMovie,
   CursorPageSync,
+  GetSyncParams,
   ItemsConnection,
   ItemsProvider,
-  ItemsSync,
-  ListMediaEntriesParams,
-  ListMediaParams,
+  LibraryMovie,
+  ListLibraryCopiesParams,
+  ListLibraryMoviesParams,
   ListSyncsParams,
   ListWatchlistParams,
   MediaDetail,
   MediaEnrichment,
   MediaResolveRequest,
   MediaResolveResponse,
-  Playback,
+  Pending,
+  PlaybackLink,
+  RefreshWatchlistParams,
   Sync,
+  SyncSubmission,
   UpdateWatchStatusRequest,
+  WatchlistDetailsRequest,
   WatchlistPage,
+  WatchlistRefresh,
 } from "./vault.schemas.ts";
 
 import { vaultFetch } from "../http.ts";
@@ -113,8 +122,8 @@ export const getGetCsrfTokenUrl = () => {
 
 export const getCsrfToken = async (
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<CsrfToken> => {
-  return vaultFetch<CsrfToken>(getGetCsrfTokenUrl(), {
+): Promise<CsrfHeaders> => {
+  return vaultFetch<CsrfHeaders>(getGetCsrfTokenUrl(), {
     ...options,
     method: "GET",
   });
@@ -126,7 +135,7 @@ export const getGetCsrfTokenQueryKey = () => {
 
 export const getGetCsrfTokenQueryOptions = <
   TData = Awaited<ReturnType<typeof getCsrfToken>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>;
   request?: SecondParameter<typeof vaultFetch>;
@@ -146,11 +155,11 @@ export const getGetCsrfTokenQueryOptions = <
 };
 
 export type GetCsrfTokenQueryResult = NonNullable<Awaited<ReturnType<typeof getCsrfToken>>>;
-export type GetCsrfTokenQueryError = ErrorType<unknown>;
+export type GetCsrfTokenQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetCsrfToken<
   TData = Awaited<ReturnType<typeof getCsrfToken>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>> &
@@ -168,7 +177,7 @@ export function useGetCsrfToken<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCsrfToken<
   TData = Awaited<ReturnType<typeof getCsrfToken>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>> &
@@ -186,7 +195,7 @@ export function useGetCsrfToken<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCsrfToken<
   TData = Awaited<ReturnType<typeof getCsrfToken>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>;
@@ -196,7 +205,7 @@ export function useGetCsrfToken<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCsrfToken<
   TData = Awaited<ReturnType<typeof getCsrfToken>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCsrfToken>>, TError, TData>>;
@@ -220,8 +229,8 @@ export const getCreateConnectionAuthorizationUrl = () => {
 export const createConnectionAuthorization = async (
   createConnectionAuthorizationRequest: CreateConnectionAuthorizationRequest,
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<ConnectionAuthorization> => {
-  return vaultFetch<ConnectionAuthorization>(getCreateConnectionAuthorizationUrl(), {
+): Promise<Pending> => {
+  return vaultFetch<Pending>(getCreateConnectionAuthorizationUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
@@ -233,7 +242,7 @@ export const getCreateConnectionAuthorizationMutationKey = () =>
   ["createConnectionAuthorization"] as const;
 
 export const getCreateConnectionAuthorizationMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -272,12 +281,15 @@ export type CreateConnectionAuthorizationMutationResult = NonNullable<
   Awaited<ReturnType<typeof createConnectionAuthorization>>
 >;
 export type CreateConnectionAuthorizationMutationBody = CreateConnectionAuthorizationRequest;
-export type CreateConnectionAuthorizationMutationError = ErrorType<unknown>;
+export type CreateConnectionAuthorizationMutationError = ErrorType<ApiErrorResponse>;
 export type CreateConnectionAuthorizationMutationVariables = {
   data: CreateConnectionAuthorizationRequest;
 };
 
-export const useCreateConnectionAuthorization = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useCreateConnectionAuthorization = <
+  TError = ErrorType<ApiErrorResponse>,
+  TContext = unknown,
+>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createConnectionAuthorization>>,
@@ -315,7 +327,7 @@ export const getCancelConnectionAuthorizationMutationKey = () =>
   ["cancelConnectionAuthorization"] as const;
 
 export const getCancelConnectionAuthorizationMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -354,10 +366,13 @@ export type CancelConnectionAuthorizationMutationResult = NonNullable<
   Awaited<ReturnType<typeof cancelConnectionAuthorization>>
 >;
 
-export type CancelConnectionAuthorizationMutationError = ErrorType<unknown>;
+export type CancelConnectionAuthorizationMutationError = ErrorType<ApiErrorResponse>;
 export type CancelConnectionAuthorizationMutationVariables = { id: string };
 
-export const useCancelConnectionAuthorization = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useCancelConnectionAuthorization = <
+  TError = ErrorType<ApiErrorResponse>,
+  TContext = unknown,
+>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof cancelConnectionAuthorization>>,
@@ -397,7 +412,7 @@ export const getGetConnectionAuthorizationQueryKey = (id: string) => {
 
 export const getGetConnectionAuthorizationQueryOptions = <
   TData = Awaited<ReturnType<typeof getConnectionAuthorization>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -428,11 +443,11 @@ export const getGetConnectionAuthorizationQueryOptions = <
 export type GetConnectionAuthorizationQueryResult = NonNullable<
   Awaited<ReturnType<typeof getConnectionAuthorization>>
 >;
-export type GetConnectionAuthorizationQueryError = ErrorType<unknown>;
+export type GetConnectionAuthorizationQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetConnectionAuthorization<
   TData = Awaited<ReturnType<typeof getConnectionAuthorization>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options: {
@@ -453,7 +468,7 @@ export function useGetConnectionAuthorization<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetConnectionAuthorization<
   TData = Awaited<ReturnType<typeof getConnectionAuthorization>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -474,7 +489,7 @@ export function useGetConnectionAuthorization<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetConnectionAuthorization<
   TData = Awaited<ReturnType<typeof getConnectionAuthorization>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -487,7 +502,7 @@ export function useGetConnectionAuthorization<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetConnectionAuthorization<
   TData = Awaited<ReturnType<typeof getConnectionAuthorization>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -514,8 +529,8 @@ export const getCompleteConnectionAuthorizationUrl = (id: string) => {
 export const completeConnectionAuthorization = async (
   id: string,
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<ConnectionAuthorization> => {
-  return vaultFetch<ConnectionAuthorization>(getCompleteConnectionAuthorizationUrl(id), {
+): Promise<Completed | Pending> => {
+  return vaultFetch<Completed | Pending>(getCompleteConnectionAuthorizationUrl(id), {
     ...options,
     method: "POST",
   });
@@ -525,7 +540,7 @@ export const getCompleteConnectionAuthorizationMutationKey = () =>
   ["completeConnectionAuthorization"] as const;
 
 export const getCompleteConnectionAuthorizationMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -564,10 +579,13 @@ export type CompleteConnectionAuthorizationMutationResult = NonNullable<
   Awaited<ReturnType<typeof completeConnectionAuthorization>>
 >;
 
-export type CompleteConnectionAuthorizationMutationError = ErrorType<unknown>;
+export type CompleteConnectionAuthorizationMutationError = ErrorType<ApiErrorResponse>;
 export type CompleteConnectionAuthorizationMutationVariables = { id: string };
 
-export const useCompleteConnectionAuthorization = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useCompleteConnectionAuthorization = <
+  TError = ErrorType<ApiErrorResponse>,
+  TContext = unknown,
+>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof completeConnectionAuthorization>>,
@@ -606,7 +624,7 @@ export const getListConnectionsQueryKey = () => {
 
 export const getListConnectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>>;
   request?: SecondParameter<typeof vaultFetch>;
@@ -626,11 +644,11 @@ export const getListConnectionsQueryOptions = <
 };
 
 export type ListConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listConnections>>>;
-export type ListConnectionsQueryError = ErrorType<unknown>;
+export type ListConnectionsQueryError = ErrorType<ApiErrorResponse>;
 
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>> &
@@ -648,7 +666,7 @@ export function useListConnections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>> &
@@ -666,7 +684,7 @@ export function useListConnections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>>;
@@ -676,7 +694,7 @@ export function useListConnections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>>;
@@ -710,7 +728,7 @@ export const deleteConnection = async (
 export const getDeleteConnectionMutationKey = () => ["deleteConnection"] as const;
 
 export const getDeleteConnectionMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -749,10 +767,10 @@ export type DeleteConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteConnection>>
 >;
 
-export type DeleteConnectionMutationError = ErrorType<unknown>;
+export type DeleteConnectionMutationError = ErrorType<ApiErrorResponse>;
 export type DeleteConnectionMutationVariables = { id: string };
 
-export const useDeleteConnection = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useDeleteConnection = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteConnection>>,
@@ -792,7 +810,7 @@ export const getGetConnectionQueryKey = (id: string) => {
 
 export const getGetConnectionQueryOptions = <
   TData = Awaited<ReturnType<typeof getConnection>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -818,11 +836,11 @@ export const getGetConnectionQueryOptions = <
 };
 
 export type GetConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof getConnection>>>;
-export type GetConnectionQueryError = ErrorType<unknown>;
+export type GetConnectionQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetConnection<
   TData = Awaited<ReturnType<typeof getConnection>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options: {
@@ -841,7 +859,7 @@ export function useGetConnection<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetConnection<
   TData = Awaited<ReturnType<typeof getConnection>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -860,7 +878,7 @@ export function useGetConnection<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetConnection<
   TData = Awaited<ReturnType<typeof getConnection>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -871,7 +889,7 @@ export function useGetConnection<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetConnection<
   TData = Awaited<ReturnType<typeof getConnection>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -881,6 +899,473 @@ export function useGetConnection<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetConnectionQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListLibraryMoviesUrl = (params?: ListLibraryMoviesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["connectionId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/library/movies?${stringifiedParams}`
+    : `/api/library/movies`;
+};
+
+export const listLibraryMovies = async (
+  params?: ListLibraryMoviesParams,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<CursorPageLibraryMovie> => {
+  return vaultFetch<CursorPageLibraryMovie>(getListLibraryMoviesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListLibraryMoviesInfiniteQueryKey = (params?: ListLibraryMoviesParams) => {
+  return ["infinite", `/api/library/movies`, ...(params ? [params] : [])] as const;
+};
+
+export const getListLibraryMoviesInfiniteQueryOptions = <
+  TData = InfiniteData<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    ListLibraryMoviesParams["cursor"]
+  >,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  params?: ListLibraryMoviesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof listLibraryMovies>>,
+        TError,
+        TData,
+        QueryKey,
+        ListLibraryMoviesParams["cursor"]
+      >
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListLibraryMoviesInfiniteQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    QueryKey,
+    ListLibraryMoviesParams["cursor"]
+  > = ({ signal, pageParam }) =>
+    listLibraryMovies(
+      { ...params, cursor: pageParam ?? params?.["cursor"] },
+      { signal, ...requestOptions },
+    );
+
+  return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    TError,
+    TData,
+    QueryKey,
+    ListLibraryMoviesParams["cursor"]
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListLibraryMoviesInfiniteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listLibraryMovies>>
+>;
+export type ListLibraryMoviesInfiniteQueryError = ErrorType<ApiErrorResponse>;
+
+export function useListLibraryMoviesInfinite<
+  TData = InfiniteData<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    ListLibraryMoviesParams["cursor"]
+  >,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  params: undefined | ListLibraryMoviesParams,
+  options: {
+    query: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof listLibraryMovies>>,
+        TError,
+        TData,
+        QueryKey,
+        ListLibraryMoviesParams["cursor"]
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLibraryMovies>>,
+          TError,
+          Awaited<ReturnType<typeof listLibraryMovies>>,
+          QueryKey
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListLibraryMoviesInfinite<
+  TData = InfiniteData<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    ListLibraryMoviesParams["cursor"]
+  >,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  params?: ListLibraryMoviesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof listLibraryMovies>>,
+        TError,
+        TData,
+        QueryKey,
+        ListLibraryMoviesParams["cursor"]
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLibraryMovies>>,
+          TError,
+          Awaited<ReturnType<typeof listLibraryMovies>>,
+          QueryKey
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListLibraryMoviesInfinite<
+  TData = InfiniteData<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    ListLibraryMoviesParams["cursor"]
+  >,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  params?: ListLibraryMoviesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof listLibraryMovies>>,
+        TError,
+        TData,
+        QueryKey,
+        ListLibraryMoviesParams["cursor"]
+      >
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListLibraryMoviesInfinite<
+  TData = InfiniteData<
+    Awaited<ReturnType<typeof listLibraryMovies>>,
+    ListLibraryMoviesParams["cursor"]
+  >,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  params?: ListLibraryMoviesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof listLibraryMovies>>,
+        TError,
+        TData,
+        QueryKey,
+        ListLibraryMoviesParams["cursor"]
+      >
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListLibraryMoviesInfiniteQueryOptions(params, options);
+
+  const query = useInfiniteQuery(queryOptions, queryClient) as UseInfiniteQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetLibraryMovieUrl = (id: string) => {
+  return `/api/library/movies/${id}`;
+};
+
+export const getLibraryMovie = async (
+  id: string,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<LibraryMovie> => {
+  return vaultFetch<LibraryMovie>(getGetLibraryMovieUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLibraryMovieQueryKey = (id: string) => {
+  return [`/api/library/movies/${id}`] as const;
+};
+
+export const getGetLibraryMovieQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLibraryMovie>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getLibraryMovie>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetLibraryMovieQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getLibraryMovie>>> = ({ signal }) =>
+    getLibraryMovie(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getLibraryMovie>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetLibraryMovieQueryResult = NonNullable<Awaited<ReturnType<typeof getLibraryMovie>>>;
+export type GetLibraryMovieQueryError = ErrorType<ApiErrorResponse>;
+
+export function useGetLibraryMovie<
+  TData = Awaited<ReturnType<typeof getLibraryMovie>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getLibraryMovie>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLibraryMovie>>,
+          TError,
+          Awaited<ReturnType<typeof getLibraryMovie>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetLibraryMovie<
+  TData = Awaited<ReturnType<typeof getLibraryMovie>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getLibraryMovie>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLibraryMovie>>,
+          TError,
+          Awaited<ReturnType<typeof getLibraryMovie>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetLibraryMovie<
+  TData = Awaited<ReturnType<typeof getLibraryMovie>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getLibraryMovie>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetLibraryMovie<
+  TData = Awaited<ReturnType<typeof getLibraryMovie>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getLibraryMovie>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetLibraryMovieQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListLibraryCopiesUrl = (id: string, params?: ListLibraryCopiesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["connectionId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/library/movies/${id}/copies?${stringifiedParams}`
+    : `/api/library/movies/${id}/copies`;
+};
+
+export const listLibraryCopies = async (
+  id: string,
+  params?: ListLibraryCopiesParams,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<CursorPageLibraryCopy> => {
+  return vaultFetch<CursorPageLibraryCopy>(getListLibraryCopiesUrl(id, params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListLibraryCopiesQueryKey = (id: string, params?: ListLibraryCopiesParams) => {
+  return [`/api/library/movies/${id}/copies`, ...(params ? [params] : [])] as const;
+};
+
+export const getListLibraryCopiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listLibraryCopies>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  params?: ListLibraryCopiesParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listLibraryCopies>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListLibraryCopiesQueryKey(id, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listLibraryCopies>>> = ({ signal }) =>
+    listLibraryCopies(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listLibraryCopies>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListLibraryCopiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listLibraryCopies>>
+>;
+export type ListLibraryCopiesQueryError = ErrorType<ApiErrorResponse>;
+
+export function useListLibraryCopies<
+  TData = Awaited<ReturnType<typeof listLibraryCopies>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  params: undefined | ListLibraryCopiesParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listLibraryCopies>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLibraryCopies>>,
+          TError,
+          Awaited<ReturnType<typeof listLibraryCopies>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListLibraryCopies<
+  TData = Awaited<ReturnType<typeof listLibraryCopies>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  params?: ListLibraryCopiesParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listLibraryCopies>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLibraryCopies>>,
+          TError,
+          Awaited<ReturnType<typeof listLibraryCopies>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListLibraryCopies<
+  TData = Awaited<ReturnType<typeof listLibraryCopies>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  params?: ListLibraryCopiesParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listLibraryCopies>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListLibraryCopies<
+  TData = Awaited<ReturnType<typeof listLibraryCopies>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
+  id: string,
+  params?: ListLibraryCopiesParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listLibraryCopies>>, TError, TData>>;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListLibraryCopiesQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -908,7 +1393,7 @@ export const getGetCurrentUserQueryKey = () => {
 
 export const getGetCurrentUserQueryOptions = <
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>>;
   request?: SecondParameter<typeof vaultFetch>;
@@ -928,11 +1413,11 @@ export const getGetCurrentUserQueryOptions = <
 };
 
 export type GetCurrentUserQueryResult = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
-export type GetCurrentUserQueryError = ErrorType<unknown>;
+export type GetCurrentUserQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>> &
@@ -950,7 +1435,7 @@ export function useGetCurrentUser<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>> &
@@ -968,7 +1453,7 @@ export function useGetCurrentUser<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>>;
@@ -978,7 +1463,7 @@ export function useGetCurrentUser<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>>;
@@ -991,191 +1476,6 @@ export function useGetCurrentUser<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
   };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getListMediaUrl = (params?: ListMediaParams) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["connectionId"];
-
-    if (Array.isArray(value) && explodeParameters.includes(key)) {
-      value.forEach((v) => {
-        normalizedParams.append(key, v === null ? "null" : String(v));
-      });
-      return;
-    }
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? "null" : String(value));
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/media?${stringifiedParams}` : `/api/media`;
-};
-
-export const listMedia = async (
-  params?: ListMediaParams,
-  options?: Parameters<typeof vaultFetch>[1],
-): Promise<CursorPageMedia> => {
-  return vaultFetch<CursorPageMedia>(getListMediaUrl(params), {
-    ...options,
-    method: "GET",
-  });
-};
-
-export const getListMediaInfiniteQueryKey = (params?: ListMediaParams) => {
-  return ["infinite", `/api/media`, ...(params ? [params] : [])] as const;
-};
-
-export const getListMediaInfiniteQueryOptions = <
-  TData = InfiniteData<Awaited<ReturnType<typeof listMedia>>, ListMediaParams["cursor"]>,
-  TError = ErrorType<unknown>,
->(
-  params?: ListMediaParams,
-  options?: {
-    query?: Partial<
-      UseInfiniteQueryOptions<
-        Awaited<ReturnType<typeof listMedia>>,
-        TError,
-        TData,
-        QueryKey,
-        ListMediaParams["cursor"]
-      >
-    >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey = queryOptions?.queryKey ?? getListMediaInfiniteQueryKey(params);
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof listMedia>>,
-    QueryKey,
-    ListMediaParams["cursor"]
-  > = ({ signal, pageParam }) =>
-    listMedia(
-      { ...params, cursor: pageParam ?? params?.["cursor"] },
-      { signal, ...requestOptions },
-    );
-
-  return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
-    Awaited<ReturnType<typeof listMedia>>,
-    TError,
-    TData,
-    QueryKey,
-    ListMediaParams["cursor"]
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type ListMediaInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof listMedia>>>;
-export type ListMediaInfiniteQueryError = ErrorType<unknown>;
-
-export function useListMediaInfinite<
-  TData = InfiniteData<Awaited<ReturnType<typeof listMedia>>, ListMediaParams["cursor"]>,
-  TError = ErrorType<unknown>,
->(
-  params: undefined | ListMediaParams,
-  options: {
-    query: Partial<
-      UseInfiniteQueryOptions<
-        Awaited<ReturnType<typeof listMedia>>,
-        TError,
-        TData,
-        QueryKey,
-        ListMediaParams["cursor"]
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listMedia>>,
-          TError,
-          Awaited<ReturnType<typeof listMedia>>,
-          QueryKey
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMediaInfinite<
-  TData = InfiniteData<Awaited<ReturnType<typeof listMedia>>, ListMediaParams["cursor"]>,
-  TError = ErrorType<unknown>,
->(
-  params?: ListMediaParams,
-  options?: {
-    query?: Partial<
-      UseInfiniteQueryOptions<
-        Awaited<ReturnType<typeof listMedia>>,
-        TError,
-        TData,
-        QueryKey,
-        ListMediaParams["cursor"]
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listMedia>>,
-          TError,
-          Awaited<ReturnType<typeof listMedia>>,
-          QueryKey
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMediaInfinite<
-  TData = InfiniteData<Awaited<ReturnType<typeof listMedia>>, ListMediaParams["cursor"]>,
-  TError = ErrorType<unknown>,
->(
-  params?: ListMediaParams,
-  options?: {
-    query?: Partial<
-      UseInfiniteQueryOptions<
-        Awaited<ReturnType<typeof listMedia>>,
-        TError,
-        TData,
-        QueryKey,
-        ListMediaParams["cursor"]
-      >
-    >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMediaInfinite<
-  TData = InfiniteData<Awaited<ReturnType<typeof listMedia>>, ListMediaParams["cursor"]>,
-  TError = ErrorType<unknown>,
->(
-  params?: ListMediaParams,
-  options?: {
-    query?: Partial<
-      UseInfiniteQueryOptions<
-        Awaited<ReturnType<typeof listMedia>>,
-        TError,
-        TData,
-        QueryKey,
-        ListMediaParams["cursor"]
-      >
-    >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getListMediaInfiniteQueryOptions(params, options);
-
-  const query = useInfiniteQuery(queryOptions, queryClient) as UseInfiniteQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1199,7 +1499,7 @@ export const resolveMedia = async (
 export const getResolveMediaMutationKey = () => ["resolveMedia"] as const;
 
 export const getResolveMediaMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1236,10 +1536,10 @@ export const getResolveMediaMutationOptions = <
 
 export type ResolveMediaMutationResult = NonNullable<Awaited<ReturnType<typeof resolveMedia>>>;
 export type ResolveMediaMutationBody = MediaResolveRequest;
-export type ResolveMediaMutationError = ErrorType<unknown>;
+export type ResolveMediaMutationError = ErrorType<ApiErrorResponse>;
 export type ResolveMediaMutationVariables = { data: MediaResolveRequest };
 
-export const useResolveMedia = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useResolveMedia = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof resolveMedia>>,
@@ -1279,7 +1579,7 @@ export const getGetMediaQueryKey = (id: string) => {
 
 export const getGetMediaQueryOptions = <
   TData = Awaited<ReturnType<typeof getMedia>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1305,11 +1605,11 @@ export const getGetMediaQueryOptions = <
 };
 
 export type GetMediaQueryResult = NonNullable<Awaited<ReturnType<typeof getMedia>>>;
-export type GetMediaQueryError = ErrorType<unknown>;
+export type GetMediaQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetMedia<
   TData = Awaited<ReturnType<typeof getMedia>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options: {
@@ -1328,7 +1628,7 @@ export function useGetMedia<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMedia<
   TData = Awaited<ReturnType<typeof getMedia>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1347,7 +1647,7 @@ export function useGetMedia<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMedia<
   TData = Awaited<ReturnType<typeof getMedia>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1358,7 +1658,7 @@ export function useGetMedia<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMedia<
   TData = Awaited<ReturnType<typeof getMedia>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1396,7 +1696,7 @@ export const getGetMediaEnrichmentQueryKey = (id: string) => {
 
 export const getGetMediaEnrichmentQueryOptions = <
   TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1424,11 +1724,11 @@ export const getGetMediaEnrichmentQueryOptions = <
 export type GetMediaEnrichmentQueryResult = NonNullable<
   Awaited<ReturnType<typeof getMediaEnrichment>>
 >;
-export type GetMediaEnrichmentQueryError = ErrorType<unknown>;
+export type GetMediaEnrichmentQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetMediaEnrichment<
   TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options: {
@@ -1447,7 +1747,7 @@ export function useGetMediaEnrichment<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMediaEnrichment<
   TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1468,7 +1768,7 @@ export function useGetMediaEnrichment<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMediaEnrichment<
   TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1479,7 +1779,7 @@ export function useGetMediaEnrichment<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMediaEnrichment<
   TData = Awaited<ReturnType<typeof getMediaEnrichment>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
   options?: {
@@ -1489,150 +1789,6 @@ export function useGetMediaEnrichment<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetMediaEnrichmentQueryOptions(id, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getListMediaEntriesUrl = (id: string, params?: ListMediaEntriesParams) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["connectionId"];
-
-    if (Array.isArray(value) && explodeParameters.includes(key)) {
-      value.forEach((v) => {
-        normalizedParams.append(key, v === null ? "null" : String(v));
-      });
-      return;
-    }
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? "null" : String(value));
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/api/media/${id}/entries?${stringifiedParams}`
-    : `/api/media/${id}/entries`;
-};
-
-export const listMediaEntries = async (
-  id: string,
-  params?: ListMediaEntriesParams,
-  options?: Parameters<typeof vaultFetch>[1],
-): Promise<CursorPageMediaEntry> => {
-  return vaultFetch<CursorPageMediaEntry>(getListMediaEntriesUrl(id, params), {
-    ...options,
-    method: "GET",
-  });
-};
-
-export const getListMediaEntriesQueryKey = (id: string, params?: ListMediaEntriesParams) => {
-  return [`/api/media/${id}/entries`, ...(params ? [params] : [])] as const;
-};
-
-export const getListMediaEntriesQueryOptions = <
-  TData = Awaited<ReturnType<typeof listMediaEntries>>,
-  TError = ErrorType<unknown>,
->(
-  id: string,
-  params?: ListMediaEntriesParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMediaEntries>>, TError, TData>>;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey = queryOptions?.queryKey ?? getListMediaEntriesQueryKey(id, params);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMediaEntries>>> = ({ signal }) =>
-    listMediaEntries(id, params, { signal, ...requestOptions });
-
-  return {
-    queryKey,
-    queryFn,
-    enabled: id !== null && id !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<Awaited<ReturnType<typeof listMediaEntries>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-};
-
-export type ListMediaEntriesQueryResult = NonNullable<Awaited<ReturnType<typeof listMediaEntries>>>;
-export type ListMediaEntriesQueryError = ErrorType<unknown>;
-
-export function useListMediaEntries<
-  TData = Awaited<ReturnType<typeof listMediaEntries>>,
-  TError = ErrorType<unknown>,
->(
-  id: string,
-  params: undefined | ListMediaEntriesParams,
-  options: {
-    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMediaEntries>>, TError, TData>> &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listMediaEntries>>,
-          TError,
-          Awaited<ReturnType<typeof listMediaEntries>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMediaEntries<
-  TData = Awaited<ReturnType<typeof listMediaEntries>>,
-  TError = ErrorType<unknown>,
->(
-  id: string,
-  params?: ListMediaEntriesParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMediaEntries>>, TError, TData>> &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listMediaEntries>>,
-          TError,
-          Awaited<ReturnType<typeof listMediaEntries>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMediaEntries<
-  TData = Awaited<ReturnType<typeof listMediaEntries>>,
-  TError = ErrorType<unknown>,
->(
-  id: string,
-  params?: ListMediaEntriesParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMediaEntries>>, TError, TData>>;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMediaEntries<
-  TData = Awaited<ReturnType<typeof listMediaEntries>>,
-  TError = ErrorType<unknown>,
->(
-  id: string,
-  params?: ListMediaEntriesParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMediaEntries>>, TError, TData>>;
-    request?: SecondParameter<typeof vaultFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getListMediaEntriesQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -1661,7 +1817,7 @@ export const updateWatchStatus = async (
 export const getUpdateWatchStatusMutationKey = () => ["updateWatchStatus"] as const;
 
 export const getUpdateWatchStatusMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1700,10 +1856,10 @@ export type UpdateWatchStatusMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateWatchStatus>>
 >;
 export type UpdateWatchStatusMutationBody = UpdateWatchStatusRequest;
-export type UpdateWatchStatusMutationError = ErrorType<unknown>;
+export type UpdateWatchStatusMutationError = ErrorType<ApiErrorResponse>;
 export type UpdateWatchStatusMutationVariables = { id: string; data: UpdateWatchStatusRequest };
 
-export const useUpdateWatchStatus = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useUpdateWatchStatus = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateWatchStatus>>,
@@ -1730,8 +1886,8 @@ export const getCreatePlaybackUrl = () => {
 export const createPlayback = async (
   createPlaybackRequest: CreatePlaybackRequest,
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<Playback> => {
-  return vaultFetch<Playback>(getCreatePlaybackUrl(), {
+): Promise<PlaybackLink> => {
+  return vaultFetch<PlaybackLink>(getCreatePlaybackUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
@@ -1742,7 +1898,7 @@ export const createPlayback = async (
 export const getCreatePlaybackMutationKey = () => ["createPlayback"] as const;
 
 export const getCreatePlaybackMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1779,10 +1935,10 @@ export const getCreatePlaybackMutationOptions = <
 
 export type CreatePlaybackMutationResult = NonNullable<Awaited<ReturnType<typeof createPlayback>>>;
 export type CreatePlaybackMutationBody = CreatePlaybackRequest;
-export type CreatePlaybackMutationError = ErrorType<unknown>;
+export type CreatePlaybackMutationError = ErrorType<ApiErrorResponse>;
 export type CreatePlaybackMutationVariables = { data: CreatePlaybackRequest };
 
-export const useCreatePlayback = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useCreatePlayback = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createPlayback>>,
@@ -1821,7 +1977,7 @@ export const getListProvidersQueryKey = () => {
 
 export const getListProvidersQueryOptions = <
   TData = Awaited<ReturnType<typeof listProviders>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviders>>, TError, TData>>;
   request?: SecondParameter<typeof vaultFetch>;
@@ -1841,11 +1997,11 @@ export const getListProvidersQueryOptions = <
 };
 
 export type ListProvidersQueryResult = NonNullable<Awaited<ReturnType<typeof listProviders>>>;
-export type ListProvidersQueryError = ErrorType<unknown>;
+export type ListProvidersQueryError = ErrorType<ApiErrorResponse>;
 
 export function useListProviders<
   TData = Awaited<ReturnType<typeof listProviders>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviders>>, TError, TData>> &
@@ -1863,7 +2019,7 @@ export function useListProviders<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProviders<
   TData = Awaited<ReturnType<typeof listProviders>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviders>>, TError, TData>> &
@@ -1881,7 +2037,7 @@ export function useListProviders<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProviders<
   TData = Awaited<ReturnType<typeof listProviders>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviders>>, TError, TData>>;
@@ -1891,7 +2047,7 @@ export function useListProviders<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProviders<
   TData = Awaited<ReturnType<typeof listProviders>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviders>>, TError, TData>>;
@@ -1928,7 +2084,7 @@ export const getLogoQueryKey = (provider: "real_debrid" | "simkl") => {
 
 export const getLogoQueryOptions = <
   TData = Awaited<ReturnType<typeof logo>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   provider: "real_debrid" | "simkl",
   options?: {
@@ -1954,9 +2110,12 @@ export const getLogoQueryOptions = <
 };
 
 export type LogoQueryResult = NonNullable<Awaited<ReturnType<typeof logo>>>;
-export type LogoQueryError = ErrorType<unknown>;
+export type LogoQueryError = ErrorType<ApiErrorResponse>;
 
-export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
+export function useLogo<
+  TData = Awaited<ReturnType<typeof logo>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
   provider: "real_debrid" | "simkl",
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>> &
@@ -1972,7 +2131,10 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
+export function useLogo<
+  TData = Awaited<ReturnType<typeof logo>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
   provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>> &
@@ -1988,7 +2150,10 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
+export function useLogo<
+  TData = Awaited<ReturnType<typeof logo>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
   provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>>;
@@ -1996,7 +2161,10 @@ export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = Error
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useLogo<TData = Awaited<ReturnType<typeof logo>>, TError = ErrorType<unknown>>(
+export function useLogo<
+  TData = Awaited<ReturnType<typeof logo>>,
+  TError = ErrorType<ApiErrorResponse>,
+>(
   provider: "real_debrid" | "simkl",
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof logo>>, TError, TData>>;
@@ -2043,7 +2211,7 @@ export const getListSyncsQueryKey = (params?: ListSyncsParams) => {
 
 export const getListSyncsQueryOptions = <
   TData = Awaited<ReturnType<typeof listSyncs>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListSyncsParams,
   options?: {
@@ -2066,11 +2234,11 @@ export const getListSyncsQueryOptions = <
 };
 
 export type ListSyncsQueryResult = NonNullable<Awaited<ReturnType<typeof listSyncs>>>;
-export type ListSyncsQueryError = ErrorType<unknown>;
+export type ListSyncsQueryError = ErrorType<ApiErrorResponse>;
 
 export function useListSyncs<
   TData = Awaited<ReturnType<typeof listSyncs>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params: undefined | ListSyncsParams,
   options: {
@@ -2089,7 +2257,7 @@ export function useListSyncs<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListSyncs<
   TData = Awaited<ReturnType<typeof listSyncs>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListSyncsParams,
   options?: {
@@ -2108,7 +2276,7 @@ export function useListSyncs<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListSyncs<
   TData = Awaited<ReturnType<typeof listSyncs>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListSyncsParams,
   options?: {
@@ -2119,7 +2287,7 @@ export function useListSyncs<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListSyncs<
   TData = Awaited<ReturnType<typeof listSyncs>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListSyncsParams,
   options?: {
@@ -2144,8 +2312,8 @@ export const getCreateSyncUrl = () => {
 export const createSync = async (
   createSyncRequest: CreateSyncRequest,
   options?: Parameters<typeof vaultFetch>[1],
-): Promise<ItemsSync> => {
-  return vaultFetch<ItemsSync>(getCreateSyncUrl(), {
+): Promise<SyncSubmission> => {
+  return vaultFetch<SyncSubmission>(getCreateSyncUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
@@ -2156,7 +2324,7 @@ export const createSync = async (
 export const getCreateSyncMutationKey = () => ["createSync"] as const;
 
 export const getCreateSyncMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2193,10 +2361,10 @@ export const getCreateSyncMutationOptions = <
 
 export type CreateSyncMutationResult = NonNullable<Awaited<ReturnType<typeof createSync>>>;
 export type CreateSyncMutationBody = CreateSyncRequest;
-export type CreateSyncMutationError = ErrorType<unknown>;
+export type CreateSyncMutationError = ErrorType<ApiErrorResponse>;
 export type CreateSyncMutationVariables = { data: CreateSyncRequest };
 
-export const useCreateSync = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useCreateSync = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createSync>>,
@@ -2216,29 +2384,43 @@ export const useCreateSync = <TError = ErrorType<unknown>, TContext = unknown>(
   return useMutation(getCreateSyncMutationOptions(options), queryClient);
 };
 
-export const getGetSyncUrl = (id: string) => {
-  return `/api/syncs/${id}`;
+export const getGetSyncUrl = (id: string, params: GetSyncParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/syncs/${id}?${stringifiedParams}`
+    : `/api/syncs/${id}`;
 };
 
 export const getSync = async (
   id: string,
+  params: GetSyncParams,
   options?: Parameters<typeof vaultFetch>[1],
 ): Promise<Sync> => {
-  return vaultFetch<Sync>(getGetSyncUrl(id), {
+  return vaultFetch<Sync>(getGetSyncUrl(id, params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getGetSyncQueryKey = (id: string) => {
-  return [`/api/syncs/${id}`] as const;
+export const getGetSyncQueryKey = (id: string, params?: GetSyncParams) => {
+  return [`/api/syncs/${id}`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetSyncQueryOptions = <
   TData = Awaited<ReturnType<typeof getSync>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
+  params: GetSyncParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSync>>, TError, TData>>;
     request?: SecondParameter<typeof vaultFetch>;
@@ -2246,10 +2428,10 @@ export const getGetSyncQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetSyncQueryKey(id);
+  const queryKey = queryOptions?.queryKey ?? getGetSyncQueryKey(id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getSync>>> = ({ signal }) =>
-    getSync(id, { signal, ...requestOptions });
+    getSync(id, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -2262,13 +2444,14 @@ export const getGetSyncQueryOptions = <
 };
 
 export type GetSyncQueryResult = NonNullable<Awaited<ReturnType<typeof getSync>>>;
-export type GetSyncQueryError = ErrorType<unknown>;
+export type GetSyncQueryError = ErrorType<ApiErrorResponse>;
 
 export function useGetSync<
   TData = Awaited<ReturnType<typeof getSync>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
+  params: GetSyncParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSync>>, TError, TData>> &
       Pick<
@@ -2285,9 +2468,10 @@ export function useGetSync<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSync<
   TData = Awaited<ReturnType<typeof getSync>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
+  params: GetSyncParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSync>>, TError, TData>> &
       Pick<
@@ -2304,9 +2488,10 @@ export function useGetSync<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSync<
   TData = Awaited<ReturnType<typeof getSync>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
+  params: GetSyncParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSync>>, TError, TData>>;
     request?: SecondParameter<typeof vaultFetch>;
@@ -2315,16 +2500,17 @@ export function useGetSync<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetSync<
   TData = Awaited<ReturnType<typeof getSync>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   id: string,
+  params: GetSyncParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSync>>, TError, TData>>;
     request?: SecondParameter<typeof vaultFetch>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetSyncQueryOptions(id, options);
+  const queryOptions = getGetSyncQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -2333,15 +2519,28 @@ export function useGetSync<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getCancelSyncUrl = (id: string) => {
-  return `/api/syncs/${id}/cancel`;
+export const getCancelSyncUrl = (id: string, params: CancelSyncParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/syncs/${id}/cancel?${stringifiedParams}`
+    : `/api/syncs/${id}/cancel`;
 };
 
 export const cancelSync = async (
   id: string,
+  params: CancelSyncParams,
   options?: Parameters<typeof vaultFetch>[1],
 ): Promise<Sync> => {
-  return vaultFetch<Sync>(getCancelSyncUrl(id), {
+  return vaultFetch<Sync>(getCancelSyncUrl(id, params), {
     ...options,
     method: "POST",
   });
@@ -2350,7 +2549,7 @@ export const cancelSync = async (
 export const getCancelSyncMutationKey = () => ["cancelSync"] as const;
 
 export const getCancelSyncMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2377,9 +2576,9 @@ export const getCancelSyncMutationOptions = <
     Awaited<ReturnType<typeof cancelSync>>,
     CancelSyncMutationVariables
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, params } = props ?? {};
 
-    return cancelSync(id, requestOptions);
+    return cancelSync(id, params, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -2387,10 +2586,10 @@ export const getCancelSyncMutationOptions = <
 
 export type CancelSyncMutationResult = NonNullable<Awaited<ReturnType<typeof cancelSync>>>;
 
-export type CancelSyncMutationError = ErrorType<unknown>;
-export type CancelSyncMutationVariables = { id: string };
+export type CancelSyncMutationError = ErrorType<ApiErrorResponse>;
+export type CancelSyncMutationVariables = { id: string; params: CancelSyncParams };
 
-export const useCancelSync = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useCancelSync = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof cancelSync>>,
@@ -2440,7 +2639,7 @@ export const getListWatchlistQueryKey = (params?: ListWatchlistParams) => {
 
 export const getListWatchlistQueryOptions = <
   TData = Awaited<ReturnType<typeof listWatchlist>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListWatchlistParams,
   options?: {
@@ -2463,11 +2662,11 @@ export const getListWatchlistQueryOptions = <
 };
 
 export type ListWatchlistQueryResult = NonNullable<Awaited<ReturnType<typeof listWatchlist>>>;
-export type ListWatchlistQueryError = ErrorType<unknown>;
+export type ListWatchlistQueryError = ErrorType<ApiErrorResponse>;
 
 export function useListWatchlist<
   TData = Awaited<ReturnType<typeof listWatchlist>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params: undefined | ListWatchlistParams,
   options: {
@@ -2486,7 +2685,7 @@ export function useListWatchlist<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWatchlist<
   TData = Awaited<ReturnType<typeof listWatchlist>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListWatchlistParams,
   options?: {
@@ -2505,7 +2704,7 @@ export function useListWatchlist<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWatchlist<
   TData = Awaited<ReturnType<typeof listWatchlist>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListWatchlistParams,
   options?: {
@@ -2516,7 +2715,7 @@ export function useListWatchlist<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWatchlist<
   TData = Awaited<ReturnType<typeof listWatchlist>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiErrorResponse>,
 >(
   params?: ListWatchlistParams,
   options?: {
@@ -2533,3 +2732,175 @@ export function useListWatchlist<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getEnrichWatchlistUrl = () => {
+  return `/api/watchlist/details`;
+};
+
+export const enrichWatchlist = async (
+  watchlistDetailsRequest: WatchlistDetailsRequest,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<number> => {
+  return vaultFetch<number>(getEnrichWatchlistUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(watchlistDetailsRequest),
+  });
+};
+
+export const getEnrichWatchlistMutationKey = () => ["enrichWatchlist"] as const;
+
+export const getEnrichWatchlistMutationOptions = <
+  TError = ErrorType<ApiErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof enrichWatchlist>>,
+    TError,
+    EnrichWatchlistMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof vaultFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof enrichWatchlist>>,
+  TError,
+  EnrichWatchlistMutationVariables,
+  TContext
+> => {
+  const mutationKey = getEnrichWatchlistMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof enrichWatchlist>>,
+    EnrichWatchlistMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return enrichWatchlist(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EnrichWatchlistMutationResult = NonNullable<
+  Awaited<ReturnType<typeof enrichWatchlist>>
+>;
+export type EnrichWatchlistMutationBody = WatchlistDetailsRequest;
+export type EnrichWatchlistMutationError = ErrorType<ApiErrorResponse>;
+export type EnrichWatchlistMutationVariables = { data: WatchlistDetailsRequest };
+
+export const useEnrichWatchlist = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof enrichWatchlist>>,
+      TError,
+      EnrichWatchlistMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof enrichWatchlist>>,
+  TError,
+  EnrichWatchlistMutationVariables,
+  TContext
+> => {
+  return useMutation(getEnrichWatchlistMutationOptions(options), queryClient);
+};
+
+export const getRefreshWatchlistUrl = (params?: RefreshWatchlistParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/watchlist/refresh?${stringifiedParams}`
+    : `/api/watchlist/refresh`;
+};
+
+export const refreshWatchlist = async (
+  params?: RefreshWatchlistParams,
+  options?: Parameters<typeof vaultFetch>[1],
+): Promise<WatchlistRefresh> => {
+  return vaultFetch<WatchlistRefresh>(getRefreshWatchlistUrl(params), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRefreshWatchlistMutationKey = () => ["refreshWatchlist"] as const;
+
+export const getRefreshWatchlistMutationOptions = <
+  TError = ErrorType<ApiErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshWatchlist>>,
+    TError,
+    RefreshWatchlistMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof vaultFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof refreshWatchlist>>,
+  TError,
+  RefreshWatchlistMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRefreshWatchlistMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof refreshWatchlist>>,
+    RefreshWatchlistMutationVariables
+  > = (props) => {
+    const { params } = props ?? {};
+
+    return refreshWatchlist(params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RefreshWatchlistMutationResult = NonNullable<
+  Awaited<ReturnType<typeof refreshWatchlist>>
+>;
+
+export type RefreshWatchlistMutationError = ErrorType<ApiErrorResponse>;
+export type RefreshWatchlistMutationVariables = { params?: RefreshWatchlistParams };
+
+export const useRefreshWatchlist = <TError = ErrorType<ApiErrorResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof refreshWatchlist>>,
+      TError,
+      RefreshWatchlistMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof vaultFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof refreshWatchlist>>,
+  TError,
+  RefreshWatchlistMutationVariables,
+  TContext
+> => {
+  return useMutation(getRefreshWatchlistMutationOptions(options), queryClient);
+};

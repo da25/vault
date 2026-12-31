@@ -8,31 +8,53 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
-import vault.medialibrary.CredentialCodec
-import vault.medialibrary.connection.ConnectionAuthorization
-import vault.medialibrary.connection.ConnectionRepository
-import vault.medialibrary.connection.DeviceCodeFlow
+import vault.medialibrary.connection.LinkedAccountRepository
+import vault.medialibrary.connection.authorization.ConnectionAuthorization
+import vault.medialibrary.connection.authorization.DeviceCodeFlow
+import vault.medialibrary.crypto.EncryptedJson
 import vault.medialibrary.jooq.enums.ServiceProvider
-import vault.medialibrary.realdebrid.DeviceAuthorizationState.Authorized
-import vault.medialibrary.realdebrid.DeviceAuthorizationState.AwaitingApproval
+import vault.medialibrary.realdebrid.authorization.ClaimedDeviceAuthorizationAttempt
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationAttempt
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationRepository
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationService
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.Authorized
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationState.AwaitingApproval
+import vault.medialibrary.realdebrid.authorization.DeviceAuthorizationStateCodec
+import vault.medialibrary.realdebrid.client.DeviceCode
+import vault.medialibrary.realdebrid.client.DeviceCredentials
+import vault.medialibrary.realdebrid.client.RealDebridClient
+import vault.medialibrary.realdebrid.client.RealDebridOAuthClient
+import vault.medialibrary.realdebrid.client.RealDebridTokens
+import vault.medialibrary.realdebrid.client.RealDebridUser
 import java.net.URI
+import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertFailsWith
 
 internal class DeviceAuthorizationServiceTests {
+    private val oauth = mockk<RealDebridOAuthClient>()
     private val provider = mockk<RealDebridClient>()
     private val attempts = mockk<DeviceAuthorizationRepository>()
     private val states = mockk<DeviceAuthorizationStateCodec>()
-    private val credentials = mockk<CredentialCodec>()
-    private val connections = mockk<ConnectionRepository>()
+    private val credentials = mockk<EncryptedJson>()
+    private val connections = mockk<LinkedAccountRepository>()
     private val transactions =
         object : TransactionTemplate() {
             override fun <T> execute(action: TransactionCallback<T>): T =
                 action.doInTransaction(mockk<TransactionStatus>(relaxed = true))
         }
     private val service =
-        DeviceAuthorizationService(provider, attempts, states, credentials, connections, transactions)
+        DeviceAuthorizationService(
+            oauth,
+            provider,
+            attempts,
+            states,
+            credentials,
+            connections,
+            transactions,
+            clock = Clock.systemUTC(),
+        )
     private val userId = UUID.randomUUID()
     private val device = DeviceCode("synthetic-device", "TEST", URI("https://real-debrid.com/device"), 300, 1)
     private val attemptId = UUID.randomUUID()
@@ -66,7 +88,7 @@ internal class DeviceAuthorizationServiceTests {
     init {
         every { attempts.find(attempt.id, userId) } returns pending
         every { attempts.claim(attempt.id, userId) } returns attempt
-        every { states.decode(attempt.state) } returns authorized
+        every { states.decode(attempt.state, userId, attempt.id) } returns authorized
     }
 
     @Test
@@ -75,9 +97,9 @@ internal class DeviceAuthorizationServiceTests {
         val connectionId = UUID.randomUUID()
         val encoded = byteArrayOf(9, 9)
         every { provider.user(authorized.tokens.accessToken) } returns account
-        every { credentials.encode(any()) } returns encoded
+        every { credentials.encrypt(any(), any()) } returns encoded
         every {
-            connections.connectDebrid(ServiceProvider.real_debrid, userId, account.id.toString(), encoded)
+            connections.linkInventoryAccount(ServiceProvider.real_debrid, userId, account.id.toString(), encoded)
         } returns connectionId
         every { attempts.complete(attempt, connectionId) } returns Unit
 
@@ -108,8 +130,8 @@ internal class DeviceAuthorizationServiceTests {
 
     @Test
     fun `pending approval releases its lease and preserves the polling interval`() {
-        every { states.decode(attempt.state) } returns AwaitingApproval(device)
-        every { provider.credentials(device.deviceCode) } returns null
+        every { states.decode(attempt.state, userId, attempt.id) } returns AwaitingApproval(device)
+        every { oauth.credentials(device.deviceCode) } returns null
         every { attempts.release(attempt) } returns Unit
 
         val expectedPending =
@@ -132,8 +154,8 @@ internal class DeviceAuthorizationServiceTests {
     @Test
     fun `failed pending release is reported without retrying cleanup`() {
         val failure = IllegalStateException("synthetic release failure")
-        every { states.decode(attempt.state) } returns AwaitingApproval(device)
-        every { provider.credentials(device.deviceCode) } returns null
+        every { states.decode(attempt.state, userId, attempt.id) } returns AwaitingApproval(device)
+        every { oauth.credentials(device.deviceCode) } returns null
         every { attempts.release(attempt) } throws failure
 
         assertThat(assertFailsWith<IllegalStateException> { service.complete(userId, attempt.id) }).isSameAs(failure)

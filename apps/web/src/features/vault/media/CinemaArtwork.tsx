@@ -1,6 +1,5 @@
 "use client";
 
-import type { Media } from "../lib/queries";
 import {
   ArtworkImage,
   CARD_BACKDROP_ARTWORK,
@@ -27,7 +26,7 @@ export function CinemaArtwork({
   eager = false,
   priority,
 }: {
-  media: Media;
+  media: { title: string; backdropUrl?: string | null };
   logoUrl?: string | null;
   showTitleOverlay?: boolean;
   decorative?: boolean;

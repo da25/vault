@@ -29,16 +29,17 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Configuration
 import tools.jackson.databind.json.JsonMapper
-import vault.medialibrary.identification.AiFailureClassification
+import vault.medialibrary.failure.FailureClassification
 import vault.medialibrary.identification.EntrySnapshot
 import vault.medialibrary.identification.Identification
-import vault.medialibrary.identification.IdentificationChat
 import vault.medialibrary.identification.IdentificationPolicy
-import vault.medialibrary.identification.IdentificationRejected
-import vault.medialibrary.identification.IdentificationTools
-import vault.medialibrary.identification.OpenAiFailureClassifier
-import vault.medialibrary.identification.OpenAiModelResponseValidator
-import vault.medialibrary.identification.PortableModelResponseValidator
+import vault.medialibrary.identification.IdentificationRejectedException
+import vault.medialibrary.identification.UnresolvedReason
+import vault.medialibrary.identification.inference.IdentificationChat
+import vault.medialibrary.identification.inference.IdentificationTools
+import vault.medialibrary.identification.providers.OpenAiFailureClassifier
+import vault.medialibrary.identification.providers.OpenAiModelResponseValidator
+import vault.medialibrary.identification.providers.PortableModelResponseValidator
 import vault.medialibrary.identification.testEntrySnapshot
 import java.time.Clock
 import java.time.Duration
@@ -116,12 +117,12 @@ internal class OpenAiTransportTests {
             assertThat(error).isInstanceOf(Exception::class.java)
             val classified = classifier.classify(error, Clock.systemUTC())!!
             if (status in setOf(408, 409, 429, 500, 503)) {
-                assertThat(classified).isInstanceOf(AiFailureClassification.Retryable::class.java)
-                assertThat((classified as AiFailureClassification.Retryable).retryAfter).isEqualTo(
+                assertThat(classified).isInstanceOf(FailureClassification.Retryable::class.java)
+                assertThat((classified as FailureClassification.Retryable).retryAfter).isEqualTo(
                     Duration.ofSeconds(12),
                 )
             } else {
-                assertThat(classified).isInstanceOf(AiFailureClassification.NonRetryable::class.java)
+                assertThat(classified).isInstanceOf(FailureClassification.NonRetryable::class.java)
             }
             server.verify(1, postRequestedFor(urlEqualTo("/v1/responses")))
         }
@@ -143,8 +144,10 @@ internal class OpenAiTransportTests {
             val classifier = OpenAiFailureClassifier()
             val model = context.getBean(OpenAiResponsesChatModel::class.java)
             val quota = catchThrowable { model.call(Prompt("synthetic")) }
-            assertThat(classifier.classify(quota, Clock.systemUTC()))
-                .isInstanceOf(AiFailureClassification.NonRetryable::class.java)
+            val rejected = classifier.classify(quota, Clock.systemUTC())
+            assertThat(rejected).isInstanceOf(FailureClassification.NonRetryable::class.java)
+            assertThat(classifier.classify(IllegalStateException("wrapped", quota), Clock.systemUTC()))
+                .isEqualTo(rejected)
             server.resetAll()
             server.stubFor(
                 post(urlEqualTo("/v1/responses")).willReturn(
@@ -160,7 +163,7 @@ internal class OpenAiTransportTests {
             )
             val failed = catchThrowable { model.call(Prompt("synthetic")) }
             assertThat(classifier.classify(failed, Clock.systemUTC()))
-                .isInstanceOf(AiFailureClassification.Retryable::class.java)
+                .isInstanceOf(FailureClassification.Retryable::class.java)
         }
     }
 
@@ -174,7 +177,7 @@ internal class OpenAiTransportTests {
            "name":"source_details","arguments":"{}"}
         ]"""
         val terminal = """[{"type":"function_call","id":"fc_terminal","status":"completed",
-          "call_id":"call_terminal","name":"report_unresolved","arguments":"{\"reason\":\"Synthetic ambiguity\"}"}]"""
+          "call_id":"call_terminal","name":"report_unresolved","arguments":"{\"category\":\"AMBIGUOUS\",\"reason\":\"Synthetic ambiguity\"}"}]"""
         server.stubFor(
             post(urlEqualTo("/v1/responses"))
                 .inScenario("tools")
@@ -194,7 +197,9 @@ internal class OpenAiTransportTests {
             val tools =
                 IdentificationTools(mapper, mockk(), { mapper.readTree("""{"filename":"Synthetic title"}""") }, {})
             chat(context.getBean(OpenAiResponsesChatModel::class.java), mapper).run(snapshot(policy), tools)
-            assertThat(tools.decision).isEqualTo(Identification.Unresolved("Synthetic ambiguity"))
+            assertThat(
+                tools.decision,
+            ).isEqualTo(Identification.Unresolved(UnresolvedReason.AMBIGUOUS, "Synthetic ambiguity"))
             val requests = server.findAll(postRequestedFor(urlEqualTo("/v1/responses")))
             assertThat(requests).hasSize(2)
             val replay = requests
@@ -215,7 +220,7 @@ internal class OpenAiTransportTests {
     @Test
     fun `incomplete terminal decisions are rejected even when tool arguments are valid`() {
         val terminal = """[{"type":"function_call","id":"fc_terminal","status":"completed",
-          "call_id":"call_terminal","name":"report_unresolved","arguments":"{\"reason\":\"Synthetic ambiguity\"}"}]"""
+          "call_id":"call_terminal","name":"report_unresolved","arguments":"{\"category\":\"AMBIGUOUS\",\"reason\":\"Synthetic ambiguity\"}"}]"""
         server.stubFor(
             post(urlEqualTo("/v1/responses")).willReturn(
                 aResponse()
@@ -231,7 +236,7 @@ internal class OpenAiTransportTests {
                     chat(context.getBean(OpenAiResponsesChatModel::class.java), mapper)
                         .run(snapshot(context.getBean(IdentificationPolicy::class.java)), tools)
                 },
-            ).isInstanceOf(IdentificationRejected::class.java)
+            ).isInstanceOf(IdentificationRejectedException::class.java)
         }
     }
 
@@ -241,6 +246,7 @@ internal class OpenAiTransportTests {
         ObservationRegistry.NOOP,
         mapper,
         listOf(PortableModelResponseValidator(), OpenAiModelResponseValidator()),
+        clock = Clock.systemUTC(),
     )
 
     private fun snapshot(policy: IdentificationPolicy): EntrySnapshot = testEntrySnapshot(

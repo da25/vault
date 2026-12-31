@@ -5,119 +5,38 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
 import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.databind.JsonNode
-import tools.jackson.databind.node.StringNode
-import vault.medialibrary.CastMember
-import vault.medialibrary.MediaCatalog
-import vault.medialibrary.MovieMetadata
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 
-private const val API_KEY_PARAM = "api_key"
-private const val APPEND_TO_RESPONSE_PARAM = "append_to_response"
-private const val MOVIE_DETAILS_APPEND = "release_dates,alternative_titles,credits"
-private const val CANONICAL_MOVIE_APPEND = "videos"
-private const val TRAILER_SITE = "YouTube"
-private const val TRAILER_TYPE = "Trailer"
-private const val ENGLISH_LANGUAGE = "en"
-
-internal class TmdbInvalidResponse : RuntimeException("TMDB returned an invalid response")
+internal class TmdbInvalidResponseException : RuntimeException("TMDB returned an invalid response")
 
 @Component
 class TmdbClient(
     builder: RestClient.Builder,
-    private val settings: TmdbSettings,
-) : MediaCatalog {
-    private val http =
-        builder
-            .clone()
-            .baseUrl(settings.baseUrl.toString())
-            .build()
+    private val settings: TmdbProperties,
+) {
+    private val http = builder.clone().build()
+    private val images = TmdbImages(settings.imageBaseUrl, settings.backdropSize)
 
-    override fun searchMovies(arguments: Map<String, JsonNode>): JsonNode = get("search/movie", arguments)
+    fun searchMovies(query: String, page: Int? = null, year: String? = null): JsonNode =
+        search("movie", query, page, year)
 
-    override fun searchTv(arguments: Map<String, JsonNode>): JsonNode = get("search/tv", arguments)
+    fun searchTv(query: String, page: Int? = null): JsonNode = search("tv", query, page)
 
-    override fun searchMulti(arguments: Map<String, JsonNode>): JsonNode = get("search/multi", arguments)
+    fun searchMulti(query: String, page: Int? = null): JsonNode = search("multi", query, page)
 
-    override fun movieDetails(id: Long, arguments: Map<String, JsonNode>): JsonNode {
-        val params = arguments.toMutableMap()
-        params.putIfAbsent(APPEND_TO_RESPONSE_PARAM, StringNode.valueOf(MOVIE_DETAILS_APPEND))
-        return get("movie/$id", params).also {
-            check(it.path("id").asLong() == id) { "TMDB identity mismatch" }
-        }
-    }
-
-    internal fun get(path: String, arguments: Map<String, JsonNode> = emptyMap()): JsonNode {
-        // Expand encoded values, never interpret a model-supplied title as a URI template.
-        val uri =
-            UriComponentsBuilder
-                .fromUri(settings.baseUrl)
-                .path(path)
-                .queryParam(API_KEY_PARAM, "{$API_KEY_PARAM}")
-        val values = mutableMapOf<String, Any>(API_KEY_PARAM to settings.apiKey)
-        arguments.forEach { (name, value) ->
-            uri.queryParam(name, "{$name}")
-            values[name] = if (value.isString) {
-                value.asString()
-            } else {
-                value.toString()
-            }
-        }
-        val response =
-            http
-                .get()
-                .uri(
-                    uri
-                        .encode()
-                        .buildAndExpand(values)
-                        .toUri(),
-                ).retrieve()
-                .body<JsonNode>()
-                ?: throw TmdbInvalidResponse()
-        if (!response.isObject) {
-            throw TmdbInvalidResponse()
-        }
-        if (path.startsWith("search/")) {
-            val results = response.path("results")
-            if (!results.isArray ||
-                results.any { !it.isObject || !it.path("id").isIntegralNumber || it.path("id").asLong() <= 0 }
-            ) {
-                throw TmdbInvalidResponse()
-            }
+    private fun search(kind: String, query: String, page: Int?, year: String? = null): JsonNode {
+        val response = get("search/$kind", "query" to query, "page" to page, "year" to year)
+        val results = response.path("results")
+        if (!results.isArray || results.any { it.positiveId() == null }) {
+            throw TmdbInvalidResponseException()
         }
         return response
     }
 
-    override fun canonicalMovie(id: Long): MovieMetadata {
-        val detail =
-            get(
-                "movie/$id",
-                mapOf(APPEND_TO_RESPONSE_PARAM to StringNode.valueOf(CANONICAL_MOVIE_APPEND)),
-            )
-        if (!detail.path("id").isIntegralNumber || detail.path("id").asLong() != id) {
-            throw TmdbInvalidResponse()
-        }
-        val title = detail.optionalText("title")?.takeIf { it.isNotBlank() } ?: throw TmdbInvalidResponse()
-        val trailer = selectTrailer(detail.path("videos"))
-        val artworkUrl = detail.optionalText("backdrop_path")?.let(settings::backdropUrl)
-        val date = detail.optionalText("release_date")
-        val year =
-            try {
-                date?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it).year }
-            } catch (_: DateTimeParseException) {
-                throw TmdbInvalidResponse()
-            }
-        return MovieMetadata(
-            tmdbId = id,
-            imdbId = detail.optionalText("imdb_id"),
-            title = title,
-            year = year,
-            backdropUrl = artworkUrl,
-            youtubeTrailerKey = trailer,
-        )
-    }
+    fun movieEvidence(id: Long): JsonNode = details(id, "release_dates,alternative_titles,credits")
 
-    override fun movieCast(tmdbId: Long, limit: Int): List<CastMember> {
+    fun movie(id: Long): TmdbMovie = details(id, "videos,images", "en,null").toMovie(id, images)
+
+    fun movieCast(tmdbId: Long, limit: Int): List<CastMember> {
         if (tmdbId <= 0L || limit <= 0) {
             return emptyList()
         }
@@ -133,13 +52,13 @@ class TmdbClient(
                     return@mapNotNull null
                 }
                 val id = member.path("id").asLong(0L)
-                val name = member.optionalText("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val name = member.textOrNull("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 if (id <= 0L) {
                     return@mapNotNull null
                 }
-                val character = member.optionalText("character")?.takeIf { it.isNotBlank() }
+                val character = member.textOrNull("character")?.takeIf { it.isNotBlank() }
                 val profilePath =
-                    member.optionalText("profile_path")?.takeIf { it.startsWith("/") && !it.startsWith("//") }
+                    member.textOrNull("profile_path")?.takeIf { it.startsWith("/") && !it.startsWith("//") }
                 CastMember(
                     id = id,
                     name = name,
@@ -149,50 +68,39 @@ class TmdbClient(
             }.take(limit)
     }
 
-    private fun selectTrailer(videos: JsonNode): String? {
-        if (videos.isMissingNode || videos.isNull) {
-            return null
+    private fun details(id: Long, append: String, imageLanguages: String? = null): JsonNode {
+        require(id > 0)
+        val response = get("movie/$id", "append_to_response" to append, "include_image_language" to imageLanguages)
+        if (response.positiveId() != id || response.textOrNull("title") == null) {
+            throw TmdbInvalidResponseException()
         }
-        if (!videos.isObject || !videos.path("results").isArray) {
-            throw TmdbInvalidResponse()
-        }
-        val candidates =
-            videos.path("results").mapNotNull { item ->
-                if (!item.isObject) {
-                    throw TmdbInvalidResponse()
-                }
-                val site = item.optionalText("site")
-                val type = item.optionalText("type")
-                val key = item.optionalText("key")?.takeIf { it.isNotBlank() }
-                if (site == TRAILER_SITE && type == TRAILER_TYPE && key != null) {
-                    TrailerCandidate(
-                        key = key,
-                        official = item.path("official").asBoolean(false),
-                        english = item.optionalText("iso_639_1") == ENGLISH_LANGUAGE,
-                    )
-                } else {
-                    null
-                }
+        return response
+    }
+
+    private fun get(path: String, vararg parameters: Pair<String, Any?>): JsonNode {
+        // Treat braces and reserved characters in titles as data, never as URI templates.
+        val uri = UriComponentsBuilder.fromUri(settings.baseUrl).path(path).queryParam("api_key", "{api_key}")
+        val values = mutableMapOf<String, Any>("api_key" to settings.apiKey)
+        for ((name, value) in parameters) {
+            if (value != null) {
+                uri.queryParam(name, "{$name}")
+                values[name] = value
             }
-        return candidates
-            .maxWithOrNull(compareBy({ it.official }, { it.english }, { it.key }))
-            ?.key
-    }
-
-    private fun JsonNode.optionalText(name: String): String? {
-        val value = path(name)
-        if (value.isMissingNode || value.isNull) {
-            return null
         }
-        if (!value.isString) {
-            throw TmdbInvalidResponse()
-        }
-        return value.asString()
+        return http
+            .get()
+            .uri(uri.encode().buildAndExpand(values).toUri())
+            .retrieve()
+            .body<JsonNode>()
+            ?.takeIf { it.isObject } ?: throw TmdbInvalidResponseException()
     }
-
-    private data class TrailerCandidate(
-        val key: String,
-        val official: Boolean,
-        val english: Boolean,
-    )
 }
+
+private fun JsonNode.positiveId(): Long? =
+    path("id").takeIf { it.isIntegralNumber && it.canConvertToLong() }?.asLong()?.takeIf { it > 0 }
+
+internal fun JsonNode.textOrNull(name: String): String? = path(name)
+    .takeIf { it.isString }
+    ?.asString()
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }

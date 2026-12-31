@@ -1,13 +1,13 @@
 "use client";
 
 import { ArrowUpRight, Check, Copy, LoaderCircle, Play } from "lucide-react";
-import type { MediaEntry } from "@/lib/api/vault.schemas";
-import type { ConnectedAccount } from "../lib/useVaultConnections";
+import type { LibraryCopy } from "@/lib/api/vault.schemas";
+import { supportsPlayback, type ConnectedAccount } from "../lib/linkedAccounts";
 import { ProviderLogo } from "../ui/BrandLogos";
 import { ReleaseSpecGlyphs, type SpecColumnMask } from "./MediaSpecGlyphs";
 
 export interface EntryWithBadges {
-  entry: MediaEntry;
+  entry: LibraryCopy;
   badges: string[];
   sizeLabel: string;
 }
@@ -16,7 +16,7 @@ export function MediaCopiesSection({
   title,
   entriesWithBadges,
   hasOverviewOrDirector,
-  debridAccountById,
+  accountById,
   specColumns,
   longestSizeLabel,
   imdbId,
@@ -29,15 +29,15 @@ export function MediaCopiesSection({
   title: string;
   entriesWithBadges: EntryWithBadges[];
   hasOverviewOrDirector: boolean;
-  debridAccountById: Map<string, ConnectedAccount>;
+  accountById: Map<string, ConnectedAccount>;
   specColumns: SpecColumnMask;
   longestSizeLabel: string;
   imdbId?: string | null;
   isPlaybackPending: boolean;
   pendingAction: { entryId: string; mode: "play" | "copy" } | null;
   copiedKey: string | null;
-  onPlayCopy: (entry: MediaEntry) => void;
-  onCopyLink: (entry: MediaEntry) => void;
+  onPlayCopy: (entry: LibraryCopy) => void;
+  onCopyLink: (entry: LibraryCopy) => void;
 }) {
   if (entriesWithBadges.length === 0 && !imdbId) return null;
 
@@ -49,7 +49,20 @@ export function MediaCopiesSection({
       }`}
     >
       {entriesWithBadges.map(({ entry, badges, sizeLabel }) => {
-        const account = debridAccountById.get(entry.connectionId);
+        const account = accountById.get(entry.connectionId);
+        if (!supportsPlayback(account)) {
+          return (
+            <div
+              key={entry.id}
+              className="flex items-center gap-3 rounded-xl border border-white/[0.06] px-3 py-3"
+            >
+              <span className="min-w-0 flex-1 truncate text-sm" title={entry.name}>
+                {entry.name}
+              </span>
+              <span className="text-xs text-white/60">Playback unavailable</span>
+            </div>
+          );
+        }
         const isOpening =
           isPlaybackPending && pendingAction?.entryId === entry.id && pendingAction.mode === "play";
         const isCopying =

@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { getListMediaInfiniteQueryKey } from "@/lib/api/vault";
-import type { Media, MediaDetail, WatchlistMedia } from "@/lib/api/vault.schemas";
+import { getListLibraryMoviesInfiniteQueryKey } from "@/lib/api/vault";
+import type { LibraryMovie, MediaDetail, WatchlistMovie } from "@/lib/api/vault.schemas";
 
 export function formatRuntime(minutes: number): string {
   const hrs = Math.floor(minutes / 60);
@@ -10,59 +10,33 @@ export function formatRuntime(minutes: number): string {
   return `${hrs}h ${mins}m`;
 }
 
+type MovieHero = Omit<MediaDetail, "entries" | "externalIds" | "type" | "watched">;
+
 /**
  * Seeds `/media/[id]` immediately from already-cached library or watchlist infinite queries
  * so the hero renders on frame 1 without waiting for `GET /api/media/{id}`.
  */
-export function findCachedMediaSeed(client: QueryClient, mediaId: string): MediaDetail | undefined {
-  const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: Media[] }> }>({
-    queryKey: getListMediaInfiniteQueryKey(),
+export function findCachedMediaSeed(client: QueryClient, mediaId: string): MovieHero | undefined {
+  const libraryQueries = client.getQueriesData<{ pages?: Array<{ items?: LibraryMovie[] }> }>({
+    queryKey: getListLibraryMoviesInfiniteQueryKey(),
   });
   for (const [, data] of libraryQueries) {
     for (const page of data?.pages ?? []) {
       const hit = page.items?.find((item) => item.id === mediaId);
       if (hit) {
-        return {
-          id: hit.id,
-          type: hit.type,
-          title: hit.title,
-          backdropUrl: hit.backdropUrl,
-          logoUrl: hit.logoUrl,
-          youtubeTrailerKey: hit.youtubeTrailerKey,
-          watchStatus: hit.watchStatus,
-          watched: hit.watched,
-          releasedDate: hit.releasedDate,
-          runtimeMinutes: hit.runtimeMinutes,
-          genres: hit.genres,
-          entries: [],
-          externalIds: {},
-        };
+        return hit;
       }
     }
   }
 
-  const watchlistQueries = client.getQueriesData<{ pages?: Array<{ items?: WatchlistMedia[] }> }>({
+  const watchlistQueries = client.getQueriesData<{ pages?: Array<{ items?: WatchlistMovie[] }> }>({
     queryKey: ["watchlist"],
   });
   for (const [, data] of watchlistQueries) {
     for (const page of data?.pages ?? []) {
-      const hit = page.items?.find((item) => item.mediaId === mediaId);
+      const hit = page.items?.find((item) => item.id === mediaId);
       if (hit) {
-        return {
-          id: hit.mediaId,
-          type: "movie",
-          title: hit.title,
-          backdropUrl: hit.backdropUrl,
-          logoUrl: hit.logoUrl,
-          youtubeTrailerKey: hit.youtubeTrailerKey,
-          watchStatus: "PLAN_TO_WATCH",
-          watched: false,
-          releasedDate: hit.releasedDate,
-          runtimeMinutes: hit.runtimeMinutes,
-          genres: hit.genres,
-          entries: [],
-          externalIds: {},
-        };
+        return { ...hit, watchStatus: "PLAN_TO_WATCH" };
       }
     }
   }

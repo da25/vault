@@ -2,14 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
 import { m } from "motion/react";
 import { Bookmark, Eye, Film } from "lucide-react";
-import {
-  getGetMediaQueryKey,
-  getListMediaInfiniteQueryKey,
-  useUpdateWatchStatus,
-} from "@/lib/api/vault";
+import { useWatchStatus } from "../lib/useWatchStatus";
 import type { MediaDetailWatchStatus } from "@/lib/api/vault.schemas";
 import { feedback } from "../lib/feedback";
 
@@ -48,37 +43,14 @@ export function DetailDockMorph({
   onError?: (err: unknown) => void;
 }) {
   const filterId = useId();
-  const client = useQueryClient();
   const titleMeasureRef = useRef<HTMLSpanElement>(null);
   const [titleWidth, setTitleWidth] = useState(0);
-  const [optimistic, setOptimistic] = useState<MediaDetailWatchStatus | null>(null);
-
-  const current = optimistic ?? status;
-  const inWatchlist = current === "PLAN_TO_WATCH";
-  const watched = current === "WATCHED";
-
-  const mutation = useUpdateWatchStatus({
-    mutation: {
-      onSuccess: async () => {
-        await Promise.all([
-          client.invalidateQueries({ queryKey: getGetMediaQueryKey(mediaId) }),
-          client.invalidateQueries({ queryKey: getListMediaInfiniteQueryKey() }),
-          client.invalidateQueries({ queryKey: ["watchlist"] }),
-        ]);
-        setOptimistic(null);
-      },
-      onError: (err) => {
-        setOptimistic(null);
-        onError?.(err);
-      },
-    },
-  });
-
-  function toggleStatus(next: MediaDetailWatchStatus) {
-    feedback(sound, next === "NONE" ? "close" : "open");
-    setOptimistic(next);
-    mutation.mutate({ id: mediaId, data: { status: next } });
-  }
+  const { inWatchlist, watched, isPending, toggle } = useWatchStatus(
+    mediaId,
+    status,
+    sound,
+    onError,
+  );
 
   useEffect(() => {
     const el = titleMeasureRef.current;
@@ -213,14 +185,14 @@ export function DetailDockMorph({
           </Link>
           <button
             type="button"
-            disabled={mutation.isPending}
+            disabled={!scrolled || isPending}
             tabIndex={scrolled ? 0 : -1}
             aria-hidden={!scrolled}
             aria-pressed={inWatchlist}
             aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
             title={inWatchlist ? "In Watchlist" : "Add to Watchlist"}
-            onClick={() => toggleStatus(inWatchlist ? "NONE" : "PLAN_TO_WATCH")}
-            className={`col-start-1 row-start-1 grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full border border-white/[0.12] text-white/80 transition-[opacity,transform,background-color,color] duration-200 hover:bg-white/[0.08] hover:text-white active:scale-[0.95] disabled:opacity-60 ${
+            onClick={() => toggle(inWatchlist ? "NONE" : "PLAN_TO_WATCH")}
+            className={`col-start-1 row-start-1 grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full border border-white/[0.12] text-white/80 transition-[opacity,transform,background-color,color] duration-200 hover:bg-white/[0.08] hover:text-white active:scale-[0.95] disabled:aria-[hidden=false]:opacity-60 ${
               scrolled ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
             }`}
           >
@@ -251,14 +223,14 @@ export function DetailDockMorph({
           </Link>
           <button
             type="button"
-            disabled={mutation.isPending}
+            disabled={!scrolled || isPending}
             tabIndex={scrolled ? 0 : -1}
             aria-hidden={!scrolled}
             aria-pressed={watched}
             aria-label={watched ? "Mark as unwatched" : "Mark as watched"}
             title={watched ? "Watched" : "Mark as Watched"}
-            onClick={() => toggleStatus(watched ? "NONE" : "WATCHED")}
-            className={`col-start-1 row-start-1 grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full border transition-[opacity,transform,background-color,border-color,color] duration-200 hover:bg-white/[0.08] active:scale-[0.95] disabled:opacity-60 ${
+            onClick={() => toggle(watched ? "NONE" : "WATCHED")}
+            className={`col-start-1 row-start-1 grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-full border transition-[opacity,transform,background-color,border-color,color] duration-200 hover:bg-white/[0.08] active:scale-[0.95] disabled:aria-[hidden=false]:opacity-60 ${
               watched
                 ? "border-emerald-400/40 text-emerald-300"
                 : "border-white/[0.12] text-white/75 hover:text-white"
