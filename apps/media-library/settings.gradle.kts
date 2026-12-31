@@ -5,6 +5,5 @@ include(
     ":platform:persistence",
     ":connectors:simkl",
     ":connectors:tmdb",
-    ":features:catalog",
     ":app",
 )
