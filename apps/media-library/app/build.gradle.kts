@@ -16,7 +16,9 @@ dependencies {
     implementation(project(":features:identity"))
     implementation(project(":features:connections"))
     implementation(project(":features:inventory"))
-    implementation(project(":features:identification"))
+    implementation(libs.spring.ai.starter.model.openai)
+    implementation(libs.spring.ai.starter.model.google.genai)
+    implementation(libs.json.schema.validator)
     implementation(libs.swagger.annotations.jakarta)
     implementation(libs.guava)
     constraints {
@@ -52,7 +54,7 @@ dependencies {
     testImplementation(libs.spring.boot.starter.oauth2.client)
     testImplementation(libs.spring.ai.starter.model.openai)
     testImplementation(libs.spring.ai.starter.model.google.genai)
-    testImplementation(testFixtures(project(":features:identification")))
+    testImplementation(testFixtures(project(":features:inventory")))
     testImplementation(libs.spring.boot.starter.actuator.test)
     testImplementation(libs.spring.boot.starter.flyway.test)
     testImplementation(libs.spring.boot.starter.jooq.test)
@@ -74,6 +76,7 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.assertj.core)
     testImplementation(libs.junit.jupiter.params)
+    testImplementation(libs.temporal.sdk)
 }
 
 tasks.named<BootRun>("bootRun") {
