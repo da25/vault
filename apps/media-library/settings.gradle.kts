@@ -14,6 +14,5 @@ include(
     ":features:library",
     ":features:watchlist",
     ":features:playback",
-    ":features:sync",
     ":app",
 )

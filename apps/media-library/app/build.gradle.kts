@@ -20,7 +20,12 @@ dependencies {
     implementation(project(":features:library"))
     implementation(project(":features:watchlist"))
     implementation(project(":features:playback"))
-    implementation(project(":features:sync"))
+    implementation(libs.spring.tx)
+    implementation(libs.temporal.sdk)
+    // Temporal loads Kotlin method reference support at runtime for Async.function.
+    runtimeOnly(libs.temporal.kotlin)
+    implementation(libs.temporal.spring.boot.autoconfigure)
+    implementation(libs.spring.boot.starter.validation)
 
     implementation(libs.temporal.spring.boot.starter) {
         // The starter includes its embedded test server; keep that out of the deployed application.
@@ -63,6 +68,8 @@ dependencies {
     }
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.assertj.core)
+    testImplementation(libs.junit.jupiter.params)
 }
 
 tasks.named<BootRun>("bootRun") {
