@@ -3,7 +3,6 @@ rootProject.name = "media-library"
 include(
     ":platform:infrastructure",
     ":platform:persistence",
-    ":connectors:real-debrid",
     ":connectors:simkl",
     ":connectors:tmdb",
     ":features:catalog",
