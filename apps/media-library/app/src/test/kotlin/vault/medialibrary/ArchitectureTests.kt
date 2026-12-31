@@ -13,6 +13,7 @@ import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.springframework.web.bind.annotation.RestController
+import kotlin.test.assertEquals
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ArchitectureTests {
     private val classes =
@@ -35,10 +36,27 @@ class ArchitectureTests {
             .haveSimpleNameNotEndingWith("Repository")
             .and()
             .haveSimpleNameNotEndingWith("RepositoryKt")
+            .and()
+            .haveSimpleNameNotEndingWith("MediaLibraryKt")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("vault.medialibrary.jooq.tables.records..")
             .check(classes)
+    }
+
+    @Test
+    fun `top-level functions that touch generated records are only the repository snapshot mappers`() {
+        val facade = classes["vault.medialibrary.MediaLibraryKt"]
+        val touching =
+            facade.methods
+                .filter { method ->
+                    val types =
+                        method.rawParameterTypes + method.rawReturnType +
+                            method.methodCallsFromSelf.map { it.targetOwner }
+                    types.any { it.packageName.startsWith("vault.medialibrary.jooq.tables.records") }
+                }.map { it.name }
+                .toSortedSet()
+        assertEquals(sortedSetOf("access\$snapshot", "snapshot"), touching)
     }
 
     @Test
