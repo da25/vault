@@ -8,6 +8,5 @@ include(
     ":features:catalog",
     ":features:identity",
     ":features:connections",
-    ":features:inventory",
     ":app",
 )
