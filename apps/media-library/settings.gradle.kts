@@ -6,6 +6,5 @@ include(
     ":connectors:simkl",
     ":connectors:tmdb",
     ":features:catalog",
-    ":features:identity",
     ":app",
 )

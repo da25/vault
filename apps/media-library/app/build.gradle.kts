@@ -12,7 +12,9 @@ dependencies {
     implementation(project(":platform:persistence"))
     implementation(project(":connectors:simkl"))
     implementation(project(":connectors:tmdb"))
-    implementation(project(":features:identity"))
+    // AppPrincipal extends DefaultOidcUser. Login and filter configuration stay here.
+    implementation(libs.spring.security.oauth2.core)
+    implementation(libs.spring.boot.starter.oauth2.client)
     implementation(libs.spring.boot.starter.restclient)
     implementation(libs.resilience4j.ratelimiter)
     implementation(libs.spring.ai.starter.model.openai)
