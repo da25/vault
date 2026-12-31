@@ -18,8 +18,13 @@ dependencies {
     implementation(project(":features:inventory"))
     implementation(project(":features:identification"))
     implementation(project(":features:library"))
-    implementation(project(":features:watchlist"))
     implementation(project(":features:playback"))
+    implementation(libs.guava)
+    constraints {
+        implementation("com.google.errorprone:error_prone_annotations:2.48.0") {
+            because("Align Guava annotations with the verified runtime version")
+        }
+    }
     implementation(libs.spring.tx)
     implementation(libs.temporal.sdk)
     // Temporal loads Kotlin method reference support at runtime for Async.function.
